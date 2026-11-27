@@ -83,3 +83,48 @@ export function schedule<M extends { players: string[] }>(matches: M[], start: D
 export function lineupWindow(tieAt: Date) {
   return { opens: new Date(tieAt.getTime() - 30 * 60_000), closes: tieAt };
 }
+
+// ---------------------------------------------------------------- dependency-aware scheduler
+export type SchedItem = {
+  key: string;
+  players: string[];       // entries/players on court; none may be double-booked
+  after: string[];         // keys that must finish first (feeder matches in a bracket)
+  len?: number;            // consecutive slots on ONE court (a team tie plays its games back to back)
+  order: number;           // priority; lower is placed first
+};
+export type Placement = { slot: number; court: number; len: number };
+
+/**
+ * List scheduling over a slot grid. Each item goes to the earliest slot where a court is free for its whole
+ * length, none of its players is on another court, and all feeder matches have finished. Respects order as a
+ * priority but back-fills idle courts, so bracket rounds stay in sequence and courts stay busy.
+ */
+export function scheduleDag(items: SchedItem[], courts: number): Map<string, Placement> {
+  const placed = new Map<string, Placement>();
+  const byKey = new Map(items.map((i) => [i.key, i]));
+  const courtBusy: Set<number>[] = Array.from({ length: Math.max(1, courts) }, () => new Set());
+  const playerBusy = new Map<string, Set<number>>();
+  const indeg = new Map(items.map((i) => [i.key, i.after.filter((a) => byKey.has(a)).length]));
+  const children = new Map<string, string[]>();
+  for (const i of items) for (const a of i.after) if (byKey.has(a)) children.set(a, [...(children.get(a) ?? []), i.key]);
+  const ready = items.filter((i) => indeg.get(i.key) === 0).map((i) => i.key);
+  while (ready.length) {
+    ready.sort((x, y) => byKey.get(x)!.order - byKey.get(y)!.order);
+    const key = ready.shift()!, it = byKey.get(key)!, len = Math.max(1, it.len ?? 1);
+    let s = Math.max(0, ...it.after.filter((a) => placed.has(a)).map((a) => placed.get(a)!.slot + placed.get(a)!.len));
+    let court = -1;
+    for (let guard = 0; guard < 20000 && court < 0; guard++, s++) {
+      const slots = Array.from({ length: len }, (_, k) => s + k);
+      if (it.players.some((p) => slots.some((x) => playerBusy.get(p)?.has(x)))) continue;
+      court = courtBusy.findIndex((b) => slots.every((x) => !b.has(x)));
+      if (court >= 0) break;
+    }
+    for (let k = 0; k < len; k++) {
+      courtBusy[court].add(s + k);
+      for (const p of it.players) { const b = playerBusy.get(p) ?? new Set(); b.add(s + k); playerBusy.set(p, b); }
+    }
+    placed.set(key, { slot: s, court: court + 1, len });
+    for (const c of children.get(key) ?? []) { indeg.set(c, indeg.get(c)! - 1); if (indeg.get(c) === 0) ready.push(c); }
+  }
+  return placed;
+}

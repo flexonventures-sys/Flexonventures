@@ -1,16 +1,19 @@
-// POST /api/auth/otp  { phone? | email?, channel?: "whatsapp"|"sms", role?: "player"|"team_owner"|"organiser" }
-// Sends a 6-digit login code through Supabase Auth: email, or mobile delivered on WhatsApp.
-//   Players: mobile (WhatsApp/SMS) or email. Team owners: registered mobile, WhatsApp.
-//   Organisers: work email, and only if already registered as organiser.
+// POST /api/auth/otp  { phone? | email?, channel?: "whatsapp"|"sms", role?: "player"|"team_owner"|"organiser", purpose? }
+// Sends a 6-digit login/verification code:
+//   - Mobile (WhatsApp): uses Meta WhatsApp Cloud API directly (via whatsapp_otps) when configured,
+//     or falls back to Supabase Auth's Send SMS hook when SEND_SMS_HOOK_SECRET is configured.
+//   - Email: uses Supabase Auth email OTP.
 import { z } from "zod";
 import { body, clientIp, HttpError, normPhone, ok, rateLimit, route } from "@/lib/http";
 import { db, userClient } from "@/lib/supabase";
+import { getWhatsAppConfig, issueWhatsAppOtp } from "@/lib/otp";
 
 const In = z.object({
   phone: z.string().optional(),
   email: z.string().email("Enter a valid email").optional().or(z.literal("")),
   channel: z.enum(["whatsapp", "sms"]).default("whatsapp"),
   role: z.enum(["player", "team_owner", "organiser"]).default("player"),
+  purpose: z.enum(["login", "register", "verify_phone", "team_owner"]).optional(),
 });
 
 export const POST = route(async (req: Request) => {
@@ -18,26 +21,40 @@ export const POST = route(async (req: Request) => {
   const phone = i.phone ? normPhone(i.phone) : "";
   const email = i.email?.toLowerCase().trim() ?? "";
   if (!phone && !email) throw new HttpError(400, "Enter your mobile number or email");
-  rateLimit("otp:ip:" + clientIp(req), 10, 15 * 60_000);
-  rateLimit("otp:to:" + (phone || email), 3, 10 * 60_000);
+  rateLimit("otp:ip:" + clientIp(req), 12, 15 * 60_000);
+  rateLimit("otp:to:" + (phone || email), 4, 10 * 60_000);
 
   if (i.role === "organiser") {
     if (!email) throw new HttpError(400, "Organisers log in with their work email");
     const { data } = await db().from("profiles").select("id").eq("email", email).in("role", ["organiser", "admin"]).maybeSingle();
-    // Same response either way so the endpoint does not reveal who is an organiser.
     if (!data) return ok({ sent: true });
   }
   if (i.role === "team_owner") {
     if (!phone) throw new HttpError(400, "Team owners log in with their registered mobile");
     const { data } = await db().from("teams").select("id").eq("owner_phone", phone).eq("owner_access", true).limit(1);
-    if (!data?.length) return ok({ sent: true });
+    if (!data?.length) return ok({ sent: true, channel: "whatsapp" });
+  }
+
+  if (phone) {
+    const cfg = await getWhatsAppConfig();
+    if (cfg.token && cfg.phoneNumberId) {
+      const purpose = i.purpose ?? (i.role === "team_owner" ? "team_owner" : "login");
+      return ok(await issueWhatsAppOtp(phone, purpose));
+    }
+    if (!process.env.SEND_SMS_HOOK_SECRET) {
+      throw new HttpError(
+        503,
+        "WhatsApp OTP delivery is not configured yet. Ask the admin to add the Meta Permanent Access Token and Phone Number ID in Console → WhatsApp & OTP.",
+      );
+    }
+    const sb = await userClient();
+    const { error } = await sb.auth.signInWithOtp({ phone, options: { channel: "sms", shouldCreateUser: true } });
+    if (error) throw new HttpError(error.status === 429 ? 429 : 400, error.message);
+    return ok({ sent: true, channel: "whatsapp" });
   }
 
   const sb = await userClient();
-  const { error } = phone
-    // Supabase issues the code; its Send SMS hook (/api/hooks/send-sms) delivers it on WhatsApp.
-    ? await sb.auth.signInWithOtp({ phone, options: { channel: "sms", shouldCreateUser: true } })
-    : await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: i.role !== "organiser" } });
+  const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: i.role !== "organiser" } });
   if (error) throw new HttpError(error.status === 429 ? 429 : 400, error.message);
-  return ok({ sent: true });
+  return ok({ sent: true, channel: "email" });
 });

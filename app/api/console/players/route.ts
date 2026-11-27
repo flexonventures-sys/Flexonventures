@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export const GET = route(async (req: Request) => {
   await requireStaff();
   const q = new URL(req.url).searchParams.get("q")?.trim();
-  let query = db().from("players").select("id, code, full_name, gender, rating, locality, phone, profile_id, played, won, titles").order("full_name").limit(500);
+  let query = db().from("players").select("id, code, full_name, gender, rating, locality, phone, phone_verified_at, profile_id, played, won, titles").order("full_name").limit(500);
   if (q) query = query.ilike("full_name", `%${q}%`);
   const { data } = await query;
   return ok({ players: data ?? [] });

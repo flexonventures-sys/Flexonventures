@@ -77,6 +77,7 @@ export function doubleElim(entryIds: string[], opts: { reset?: boolean } = {}) {
   if (W.losersByRound.length === 1) {
     // two players: winner of the only match vs loser in a decider
     specs.push({ key: "gf", bracket: "GF", round: 1, position: 1, label: "Grand final", a: W.champion, b: W.losersByRound[0][0] });
+    if (opts.reset) specs.push({ key: "gf2", bracket: "GF", round: 2, position: 1, label: "Grand final reset (if needed)", a: { w: "gf" }, b: { l: "gf" } });
     return resolve(specs);
   }
   survivors = pair(W.losersByRound[0], "");
@@ -90,7 +91,7 @@ export function doubleElim(entryIds: string[], opts: { reset?: boolean } = {}) {
   return resolve(specs);
 }
 
-const COMPASS = ["East", "West", "North", "South", "Northeast", "Northwest", "Southeast", "Southwest"];
+const COMPASS: [string, string][] = [["East", "E"], ["West", "W"], ["North", "N"], ["South", "S"], ["Northeast", "NE"], ["Northwest", "NW"], ["Southeast", "SE"], ["Southwest", "SW"]];
 /** Compass draw: every round's losers drop into a new direction bracket; everyone plays the same number of matches. */
 export function compass(entryIds: string[]) {
   const n = pow2(Math.max(2, entryIds.length));
@@ -100,22 +101,32 @@ export function compass(entryIds: string[]) {
   const queue: { srcs: Src[] }[] = [{ srcs }];
   while (queue.length) {
     const { srcs: s } = queue.shift()!;
-    const name = COMPASS[next] ?? `Flight ${next + 1}`, code = name.replace(/[a-z]/g, "") || `F${next + 1}`;
+    const [name, code] = COMPASS[next] ?? [`Flight ${next + 1}`, `F${next + 1}`];
     next++;
-    const b = elim(s, code, `${code.toLowerCase()}`, `${name} `);
+    const b = elim(s, code, `${code.toLowerCase()}f${next}`, `${name} `);
     specs.push(...b.specs);
     b.losersByRound.slice(0, -1).forEach((losers) => { if (losers.length >= 2) queue.push({ srcs: losers }); });
   }
   return resolve(specs);
 }
 
-/** Main draw plus a consolation bracket for first-round losers. */
+/**
+ * Main draw plus a consolation bracket fed by every player's first-match loss: round-1 losers and
+ * top seeds that had a bye and lost their opening match. Everyone plays at least twice.
+ */
 export function consolation(entryIds: string[]) {
   const n = pow2(Math.max(2, entryIds.length));
   const srcs = seedOrder(n).map((s) => (s <= entryIds.length ? { e: entryIds[s - 1] } : BYE));
   const main = elim(srcs, "W", "w");
-  const cons = main.losersByRound[0].length >= 2 ? elim(main.losersByRound[0], "C", "c", "Consolation ").specs : [];
-  return resolve([...main.specs, ...cons]);
+  const kept = resolve(main.specs).matches;
+  const lastRound = Math.max(...kept.map((m) => m.round));
+  // matches that include a direct entry (first appearance) and are not the final
+  const first = kept.filter((m) => m.round < lastRound && ("e" in m.a || "e" in m.b)).sort((x, y) => x.round - y.round || x.position - y.position);
+  const losers: Src[] = first.map((m) => ({ l: m.key }));
+  if (losers.length < 2) return resolve(main.specs);
+  const size = pow2(losers.length);
+  const padded: Src[] = [...losers, ...Array(size - losers.length).fill(BYE)];
+  return resolve([...main.specs, ...elim(padded, "C", "c", "Consolation ").specs]);
 }
 
 /**

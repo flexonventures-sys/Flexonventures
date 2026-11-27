@@ -1,7 +1,6 @@
 /* Flexon API bridge.
- * The approved prototype UI (hub = public view, organiser = admin + referee view) keeps its own
- * rendering. This file wraps its actions so each one also goes to the Next.js API, subscribes to
- * Supabase Realtime for live scores, and queues referee taps offline (proposal sections 9, 10, 13).
+ * Bridges the public hub & organiser matchday app to Next.js APIs, WhatsApp Cloud API OTP,
+ * Supabase Realtime live scores, and offline-first referee rally queuing.
  */
 (function () {
   "use strict";
@@ -10,7 +9,7 @@
   const { Acts, M, render, toast, parse } = X;
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
   const isAdmin = location.pathname.startsWith("/admin") || location.pathname.startsWith("/organiser");
-  const live = !!F.live; // false when the DB is not configured: prototype runs on demo data
+  const live = !!F.live;
 
   async function api(path, body, method) {
     const r = await fetch("/api/" + path, {
@@ -24,8 +23,6 @@
     return j;
   }
   const otp = () => $$("[data-otp]").map((i) => i.value).join("");
-  const pressed = (act) => { const b = $$(`[data-act=${act}]`).find((x) => x.getAttribute("aria-pressed") === "true"); return b ? b.textContent.trim().toLowerCase() : ""; };
-  // wrap(name, before): run `before`; if it returns false (or throws) the prototype action is skipped
   function wrap(name, before) {
     const orig = Acts[name];
     Acts[name] = async (a, e) => {
@@ -38,31 +35,95 @@
 
   /* ------------------------------------------------------------- public view */
   if (!isAdmin) {
-    const reg = { phone: "", email: "" };
+    const reg = { phone: "", email: "", name: "", dob: "", tshirt: "M", gender: "M", dupr: "" };
+    const syncMe = async () => {
+      try {
+        const me = await api("auth/me");
+        window.__FLX_ME = me;
+        if (window.__FLX_STATE) window.__FLX_STATE.loggedIn = !!me.loggedIn;
+        if (me.loggedIn) {
+          if (!reg.name && me.name) reg.name = me.name;
+          if (!reg.phone && me.phone) reg.phone = String(me.phone).replace(/^\+91/, "");
+          if (!reg.email && me.email) reg.email = me.email;
+        }
+        render();
+      } catch {}
+    };
+    if (live) syncMe();
+
     wrap("send", async () => {
-      const phone = ($("#l-p") || {}).value, email = ($("#l-e") || {}).value;
-      await api("auth/otp", { phone, email, channel: "whatsapp", role: "player" });
+      const phone = ($("#l-p") || {}).value || reg.phone, email = ($("#l-e") || {}).value || reg.email;
+      await api("auth/otp", { phone, email, channel: "whatsapp", role: "player", purpose: "login" });
       reg.phone = phone; reg.email = email;
+      toast("Code sent on WhatsApp");
     });
-    wrap("pwlogin", async () => { await api("auth/password", { email: ($("#l-e") || {}).value, password: ($("#l-pw") || {}).value, role: "player" }); });
-    wrap("login", async () => { await api("auth/verify", { phone: reg.phone, email: reg.email, code: otp() }); });
+    wrap("pwlogin", async () => {
+      await api("auth/password", { email: ($("#l-e") || {}).value, password: ($("#l-pw") || {}).value, role: "player" });
+      await syncMe();
+    });
+    wrap("login", async () => {
+      await api("auth/verify", { phone: reg.phone, email: reg.email, code: otp() });
+      await syncMe();
+    });
+    wrap("resend-otp", async () => {
+      const phone = reg.phone || (window.__FLX_STATE && window.__FLX_STATE.reg.p) || "";
+      await api("auth/otp", { phone, channel: "whatsapp", role: "player", purpose: "register" });
+      toast("New WhatsApp code sent");
+    });
     wrap("next", async () => {
       const step = $(".step-l") ? +($(".step-l").textContent.match(/Step (\d)/) || [])[1] : 0;
-      if (step === 2) { reg.phone = $("#f-p").value; reg.name = $("#f-n").value; reg.email = $("#f-e").value;
-        reg.dob = ($("#f-b") || {}).value; reg.tshirt = ($("#f-t") || {}).value;
-        await api("auth/otp", { phone: reg.phone, channel: "whatsapp", role: "player" }); }
-      if (step === 3) await api("auth/verify", { phone: reg.phone, code: otp(), name: reg.name, email: reg.email });
       if (step === 1) { const c = $("input[name=cat]:checked"); reg.cat = c && c.value; }
-      if (step === 4) { reg.partnerName = ($("#f-pn") || {}).value; reg.partnerPhone = ($("#f-pp") || {}).value;
-        reg.teamName = ($("#f-tn") || {}).value; const fp = $$(".opt input[type=checkbox]").find(Boolean); reg.findPartner = !!(fp && fp.checked); }
+      if (step === 2) {
+        reg.phone = ($("#f-p") || {}).value || "";
+        reg.name = ($("#f-n") || {}).value || "";
+        reg.email = ($("#f-e") || {}).value || "";
+        reg.dob = ($("#f-b") || {}).value || "";
+        reg.tshirt = ($("#f-t") || {}).value || "M";
+        reg.dupr = ($("#f-d") || {}).value || "";
+        const fem = $$("[data-act=ch]").find((b) => b.getAttribute("aria-pressed") === "true");
+        reg.gender = fem && fem.textContent.trim() === "Female" ? "F" : "M";
+        if (!reg.name.trim()) throw new Error("Enter your full name");
+        const me = window.__FLX_ME || {};
+        const sameVerified = me.loggedIn && me.phoneVerified && String(me.phone || "").replace(/^\+91/, "") === reg.phone.replace(/\D/g, "").slice(-10);
+        if (sameVerified) {
+          if (window.__FLX_STATE) window.__FLX_STATE.reg.skipOtp = true;
+          return;
+        }
+        await api("auth/otp", { phone: reg.phone, channel: "whatsapp", role: "player", purpose: "register" });
+        toast("6-digit verification code sent on WhatsApp");
+      }
+      if (step === 3) {
+        await api("auth/verify", {
+          phone: reg.phone, code: otp(), name: reg.name, email: reg.email,
+          gender: reg.gender, ...(reg.dob ? { dob: reg.dob } : {}),
+        });
+        await syncMe();
+        toast("Mobile verified on WhatsApp");
+      }
+      if (step === 4) {
+        reg.partnerName = ($("#f-pn") || {}).value;
+        reg.partnerPhone = ($("#f-pp") || {}).value;
+        reg.teamName = ($("#f-tn") || {}).value;
+        const fp = $("#f-fp") || $$(".opt input[type=checkbox]").find(Boolean);
+        reg.findPartner = !!(fp && fp.checked);
+      }
     });
-    // Real Razorpay checkout replaces the prototype's mock payment sheet
     wrap("pay", async () => {
-      if (!$("#f-ok").checked) return true; // let the prototype show its "tick the box" toast
+      if (!$("#f-ok").checked) return true;
       const t = parse().arg;
-      const res = await api("entries", { tournament: t, category: reg.cat, partnerName: reg.partnerName, partnerPhone: reg.partnerPhone,
-        teamName: reg.teamName, findPartner: reg.findPartner, rulesAccepted: true, answers: { email: reg.email, dob: reg.dob, tshirt: reg.tshirt } });
-      if (!res.order) { Acts.paid(); return false; }       // free / auto-confirmed entry
+      const res = await api("entries", {
+        tournament: t, category: reg.cat, partnerName: reg.partnerName, partnerPhone: reg.partnerPhone,
+        teamName: reg.teamName, findPartner: reg.findPartner, rulesAccepted: true,
+        answers: { email: reg.email, dob: reg.dob, tshirt: reg.tshirt, dupr: reg.dupr, gender: reg.gender },
+      });
+      if (window.__FLX_STATE) window.__FLX_STATE.reg.lastReceipt = res;
+      if (!res.order) {
+        await syncMe();
+        if (window.__FLX_STATE) window.__FLX_STATE.reg.step = 6;
+        toast(res.status === "waitlist" ? "Added to waitlist" : res.status === "review" ? "Entry submitted for review" : "Entry confirmed");
+        render(); scrollTo(0, 0);
+        return false;
+      }
       await loadScript("https://checkout.razorpay.com/v1/checkout.js");
       await new Promise((resolve, reject) => {
         const rz = new window.Razorpay({
@@ -74,30 +135,46 @@
         rz.on("payment.failed", (r) => reject(new Error(r.error.description)));
         rz.open();
       });
-      Acts.paid(); return false;
+      await syncMe();
+      if (window.__FLX_STATE) window.__FLX_STATE.reg.step = 6;
+      toast("Payment successful");
+      render(); scrollTo(0, 0);
+      return false;
     });
     wrap("follow", (a) => api("follows", { match: a.dataset.id, toggle: true }));
     wrap("followt2", (a) => api("follows", { tournament: a.dataset.id, categories: $$("input[name=fc]:checked").map((i) => i.value) }));
     wrap("unfollowt", (a) => api("follows", { tournament: a.dataset.id, remove: true }));
-    wrap("logout", () => api("auth/logout", {}));
-    // Account setup: verify the mobile on WhatsApp (Supabase phone_change code delivered by the Send SMS hook)
+    wrap("logout", async () => {
+      await api("auth/logout", {});
+      window.__FLX_ME = { loggedIn: false };
+    });
+
+    // Account setup: verify mobile on WhatsApp for users who logged in with email, and load live tournament details
+    window.__FLX_DETAIL = window.__FLX_DETAIL || {};
     const prevAfter = X.App.after;
-    X.App.after = (r) => { prevAfter && prevAfter(r); if (r && r.name === "me") verifyCard(); };
-    if (parse().name === "me") setTimeout(verifyCard, 0); // first render happened before this file loaded
+    X.App.after = (r) => {
+      prevAfter && prevAfter(r);
+      if (r && r.name === "me") verifyCard();
+      if (live && r && r.name === "t" && r.arg && !window.__FLX_DETAIL[r.arg]) {
+        window.__FLX_DETAIL[r.arg] = { loading: true };
+        api("tournaments/" + r.arg + "/live").then((d) => { window.__FLX_DETAIL[r.arg] = d; render(); }).catch(() => {});
+      }
+    };
+    if (parse().name === "me") setTimeout(verifyCard, 0);
     async function verifyCard() {
       if (!live || $("#vp-card")) return;
       let me; try { me = await api("auth/me"); } catch { return; }
       const host = $("#app .page"); if (!me.loggedIn || me.phoneVerified || !host) return;
       const card = document.createElement("div"); card.id = "vp-card"; card.className = "note warn"; card.style.cssText = "display:block;margin:14px 0";
-      card.innerHTML = '<b>Verify your mobile</b><p class="muted" style="margin:4px 0 10px;font-size:13px">We send a 6-digit code on WhatsApp. Needed to enter tournaments and receive team invites.</p>' +
+      card.innerHTML = '<b>Verify your mobile on WhatsApp</b><p class="muted" style="margin:4px 0 10px;font-size:13px">We send a 6-digit code on WhatsApp. Needed to enter tournaments and receive team invites.</p>' +
         '<div id="vp-step1"><div class="phone"><span>+91</span><input id="vp-p" class="inp" inputmode="numeric" maxlength="10" placeholder="98300 00000" autocomplete="tel-national" value="' + String(me.phone || "").replace(/^\+91/, "") + '"></div>' +
         '<button class="btn full" id="vp-send" style="margin-top:8px">Send code on WhatsApp</button></div>' +
         '<div id="vp-step2" hidden><input id="vp-c" class="inp" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code" style="text-align:center;letter-spacing:.4em">' +
-        '<button class="btn full" id="vp-ok" style="margin-top:8px">Verify</button></div>';
+        '<button class="btn full" id="vp-ok" style="margin-top:8px">Verify mobile</button></div>';
       host.insertBefore(card, host.children[2] || null);
       let phone = "";
       $("#vp-send").onclick = async () => { try { phone = $("#vp-p").value; await api("auth/phone", { phone }); $("#vp-step1").hidden = true; $("#vp-step2").hidden = false; toast("Code sent on WhatsApp"); } catch (e) { toast(e.message); } };
-      $("#vp-ok").onclick = async () => { try { await api("auth/phone", { phone, code: $("#vp-c").value }, "PUT"); card.remove(); toast("Mobile verified"); } catch (e) { toast(e.message); } };
+      $("#vp-ok").onclick = async () => { try { await api("auth/phone", { phone, code: $("#vp-c").value }, "PUT"); card.remove(); await syncMe(); toast("Mobile verified on WhatsApp"); } catch (e) { toast(e.message); } };
     }
     if ("Notification" in window && F.vapidKey) setTimeout(subscribePush, 4000);
   }
@@ -115,7 +192,6 @@
     });
     wrap("logout", () => api("auth/logout", {}));
 
-    // Offline-first rally queue: taps are stored locally with a client id and replayed in order.
     const QK = "flx-rally-queue";
     const load = () => { try { return JSON.parse(localStorage.getItem(QK) || "[]"); } catch { return []; } };
     const save = (q) => { try { localStorage.setItem(QK, JSON.stringify(q)); } catch {} };
@@ -132,7 +208,7 @@
     wrap("timeout", (a) => { push({ match: parse().arg, kind: "timeout", side: +(a.dataset.w || 0) }); });
     wrap("lock", async (a) => { await flush(); const m = X.mById(a.dataset.id); await api(`matches/${a.dataset.id}/action`, { action: "lock", games: X.st(m).games }); });
     wrap("start", (a) => api(`matches/${a.dataset.id}/action`, { action: "start" }));
-    wrap("moved", (a) => api(`matches/${a.dataset.id}/action`, { action: "move", time: $("#mv-t").value, court: +$("#mv-c").value.replace(/\D/g, "") }));
+    wrap("moved", () => api(`matches/${parse().arg}/action`, { action: "move", time: $("#mv-t").value, court: +$("#mv-c").value.replace(/\D/g, "") }));
     wrap("wo", (a) => api(`matches/${a.dataset.id}/action`, { action: "walkover", winner: +a.dataset.w }));
     wrap("approve", (a) => api(`entries/${a.dataset.id}`, { action: "approve" }, "PATCH"));
     wrap("reject", (a) => api(`entries/${a.dataset.id}`, { action: "reject" }, "PATCH"));
@@ -167,7 +243,7 @@
   async function subscribePush() {
     try {
       const reg = await navigator.serviceWorker.ready;
-      if (Notification.permission === "default") return; // asked only after the user follows something
+      if (Notification.permission === "default") return;
       if (Notification.permission !== "granted") return;
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: F.vapidKey });
       await api("push", sub.toJSON());

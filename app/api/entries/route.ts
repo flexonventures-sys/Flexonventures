@@ -1,6 +1,6 @@
 // POST /api/entries  — a logged-in player enters a tournament (proposal section 4 "Entering").
-// Validates the organiser's form, applies capacity/waitlist/approval rules, and creates a Razorpay
-// order when online payment is on. Status becomes confirmed/review only after verified payment.
+// Uses category.participant ("player" | "pair" | "team") so individual mixers/singles,
+// doubles pairs, and team leagues all work cleanly with every format in the catalog.
 import { z } from "zod";
 import { body, HttpError, normPhone, ok, route } from "@/lib/http";
 import { db } from "@/lib/supabase";
@@ -34,7 +34,6 @@ export const POST = route(async (req: Request) => {
     : await db().from("categories").select("*").eq("tournament_id", t.id).order("sort").limit(1).maybeSingle();
   if (!cat) throw new HttpError(400, "Pick a category");
 
-  // Organiser's form: required fields must be present; off fields are dropped.
   const fields = (t.form_fields ?? []) as Field[];
   const answers: Record<string, unknown> = {};
   for (const f of fields) {
@@ -44,51 +43,65 @@ export const POST = route(async (req: Request) => {
     if (v !== undefined && f.options && !f.options.includes(String(v))) throw new HttpError(400, `Pick a valid ${f.label}`);
     if (v !== undefined) answers[f.key] = v;
   }
+  for (const k of ["email", "dob", "tshirt", "dupr", "gender"]) {
+    if (i.answers[k] !== undefined && i.answers[k] !== null && i.answers[k] !== "") answers[k] = i.answers[k];
+  }
 
+  const { data: prof } = await db().from("profiles").select("phone_verified_at").eq("id", me.profileId).maybeSingle();
   const { data: player } = await db().from("players").select("id, full_name").eq("profile_id", me.profileId).maybeSingle();
-  if (!player) throw new HttpError(400, "Verify your mobile first");
+  if (!player || !prof?.phone_verified_at) throw new HttpError(400, "Verify your mobile on WhatsApp first");
 
-  const league = t.type === "league";
+  // Sync optional registration profile updates onto player/profile
+  const playerPatch: Record<string, unknown> = {};
+  if (typeof i.answers.gender === "string" && ["M", "F", "X"].includes(i.answers.gender)) playerPatch.gender = i.answers.gender;
+  if (typeof i.answers.dob === "string" && /^\d{4}-\d{2}-\d{2}$/.test(i.answers.dob)) playerPatch.dob = i.answers.dob;
+  if (Object.keys(playerPatch).length) await db().from("players").update(playerPatch).eq("id", player.id);
+
+  const participant = (cat.participant ?? (cat.kind === "league" ? "team" : cat.kind === "singles" ? "player" : "pair")) as "player" | "pair" | "team";
+  const league = participant === "team";
   let partnerId: string | null = null, teamId: string | null = null, display = player.full_name;
+  let playerIds: string[] = [player.id];
+
   if (league) {
-    if (!i.teamName) throw new HttpError(400, "Enter a team name");
+    if (!i.teamName?.trim()) throw new HttpError(400, "Enter a team name");
     const { data: team, error } = await db().from("teams").insert({
-      tournament_id: t.id, name: i.teamName, owner_name: me.name || player.full_name, owner_phone: me.phone, owner_profile: me.profileId, owner_verified: true,
+      tournament_id: t.id, name: i.teamName.trim(), owner_name: me.name || player.full_name, owner_phone: me.phone, owner_profile: me.profileId, owner_verified: true,
     }).select("id").single();
     if (error?.code === "23505") throw new HttpError(409, "That team name is taken");
     if (error) throw error;
-    teamId = team.id; display = i.teamName;
+    teamId = team.id; display = i.teamName.trim();
     await db().from("team_players").insert({ team_id: team.id, player_id: player.id });
     if (me.role === "player") await db().from("profiles").update({ role: "team_owner" }).eq("id", me.profileId);
-  } else if (cat.kind === "doubles" && !i.findPartner) {
-    if (!i.partnerName || !i.partnerPhone) throw new HttpError(400, "Add your partner, or ask to be paired");
+  } else if (participant === "pair" && !i.findPartner) {
+    if (!i.partnerName?.trim() || !i.partnerPhone?.trim()) throw new HttpError(400, "Add your partner, or ask to be paired");
     const phone = normPhone(i.partnerPhone);
+    if (phone === me.phone) throw new HttpError(400, "Partner mobile cannot be your own number");
     const { data: existing } = await db().from("players").select("id, full_name").eq("phone", phone).maybeSingle();
     const partner = existing ?? (await db().from("players").insert({
-      code: "p" + crypto.randomUUID().replace(/-/g, "").slice(0, 10), full_name: i.partnerName, phone,
+      code: "p" + crypto.randomUUID().replace(/-/g, "").slice(0, 10), full_name: i.partnerName.trim(), phone,
     }).select("id, full_name").single()).data!;
-    partnerId = partner.id; display = `${player.full_name} and ${partner.full_name}`;
+    partnerId = partner.id;
+    playerIds = [player.id, partner.id];
+    display = `${player.full_name} and ${partner.full_name}`;
   }
 
-  // Duplicate protection
   const { data: dup } = await db().from("entries").select("id").eq("category_id", cat.id)
     .or(`player1_id.eq.${player.id},player2_id.eq.${player.id}`).not("status", "in", "(rejected,withdrawn)").limit(1);
   if (dup?.length && !league) throw new HttpError(409, "You are already entered in this category");
 
-  // Capacity -> waitlist or closed
-  const cap = league ? t.team_count : cat.capacity ?? t.capacity;
+  const cap = league ? t.team_count ?? cat.capacity : cat.capacity ?? t.capacity;
   let full = false;
   if (cap) {
     const { count } = await db().from("entries").select("id", { count: "exact", head: true })
-      .eq(league ? "tournament_id" : "category_id", league ? t.id : cat.id).in("status", ["confirmed", "review", "pending_payment"]);
+      .eq("category_id", cat.id).in("status", ["confirmed", "review", "pending_payment"]);
     full = (count ?? 0) >= cap;
     if (full && t.when_full === "close") throw new HttpError(409, "This category is full");
   }
 
-  const amount = full ? 0 : t.online_payment ? t.fee_paise : 0;
+  const amount = full ? 0 : t.online_payment && t.fee_paise > 0 ? t.fee_paise : 0;
   const status = full ? "waitlist" : amount > 0 ? "pending_payment" : t.approval === "auto" ? "confirmed" : "review";
   const { data: entry, error } = await db().from("entries").insert({
-    tournament_id: t.id, category_id: cat.id, team_id: teamId, player1_id: player.id, player2_id: partnerId,
+    tournament_id: t.id, category_id: cat.id, team_id: teamId, player1_id: player.id, player2_id: partnerId, player_ids: playerIds,
     display_name: display, status, amount_paise: t.fee_paise, form_answers: answers, looking_for_partner: i.findPartner,
     rules_accepted: true, submitted_by: me.profileId, contact_phone: me.phone,
   }).select("id, entry_no").single();

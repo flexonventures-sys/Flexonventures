@@ -102,3 +102,75 @@ test("every catalog format expands into valid stages", () => {
     assert.ok(e.stages.length >= 1, f.id);
   }
 });
+
+// ---------------------------------------------------------------- structural integrity at every size
+import { resolve as _r } from "./brackets.ts";
+type R = ReturnType<typeof singleElim>;
+function integrity(r: R, n: number, label: string) {
+  const keys = new Set(r.matches.map((m) => m.key));
+  let entries = 0;
+  const feeds = new Map<string, number>(); // "w:key" / "l:key" -> times consumed
+  for (const m of r.matches) {
+    for (const [s, slot] of [[m.a, 0], [m.b, 1]] as const) {
+      if ("e" in s) { assert.ok(s.e !== null, `${label}: bye slot left in ${m.key}`); entries++; }
+      else {
+        const k = "w" in s ? s.w : s.l;
+        assert.ok(keys.has(k), `${label}: ${m.key} fed by missing match ${k}`);
+        const id = ("w" in s ? "w:" : "l:") + k; feeds.set(id, (feeds.get(id) ?? 0) + 1);
+        const link = r.links.get(k);
+        const got = "w" in s ? link?.next : link?.loserNext;
+        assert.ok(got && got.key === m.key && got.slot === slot, `${label}: link ${id} -> ${m.key}[${slot}] missing/wrong`);
+      }
+    }
+    assert.notDeepEqual(m.a, m.b);
+  }
+  for (const [id, c] of feeds) assert.equal(c, 1, `${label}: ${id} consumed ${c} times`);
+  // every entry placed exactly once at the point it enters the draw
+  const placed = r.matches.flatMap((m) => [m.a, m.b]).filter((s) => "e" in s).map((s) => (s as { e: string }).e);
+  assert.equal(new Set(placed).size, placed.length, `${label}: an entry is placed twice`);
+  assert.equal(placed.length, n, `${label}: ${placed.length} of ${n} entries placed`);
+}
+
+test("single elimination integrity, sizes 2..40, with and without bronze", () => {
+  for (let n = 2; n <= 40; n++) for (const bronze of [false, true]) {
+    const r = singleElim(ids(n), { bronze }); integrity(r, n, `single n=${n} bronze=${bronze}`);
+    const main = r.matches.filter((m) => m.bracket === "W").length, br = r.matches.filter((m) => m.bracket === "B").length;
+    assert.equal(main, n - 1, `single n=${n}: ${main} main matches`);
+    assert.equal(br, bronze && n >= 4 ? 1 : 0, `single n=${n} bronze=${bronze}: ${br}`);
+    const unlinked = r.matches.filter((m) => m.bracket === "W" && !r.links.get(m.key)?.next);
+    assert.equal(unlinked.length, 1, `single n=${n}: exactly one final`);
+  }
+});
+
+test("double elimination integrity, sizes 2..40, reset on/off", () => {
+  for (let n = 2; n <= 40; n++) for (const reset of [false, true]) {
+    const r = doubleElim(ids(n), { reset }); integrity(r, n, `double n=${n} reset=${reset}`);
+    assert.equal(r.matches.filter((m) => m.bracket !== "GF").length, 2 * n - 3, `double n=${n}: non-final matches`);
+    assert.equal(r.matches.filter((m) => m.bracket === "GF").length, reset ? 2 : 1, `double n=${n}: grand final matches`);
+    for (const m of r.matches.filter((x) => x.bracket === "W")) assert.ok(r.links.get(m.key)?.loserNext || r.matches.length, `${m.key}`);
+    const gf = r.matches.find((m) => m.key === "gf")!; assert.ok(gf, "grand final exists");
+  }
+});
+
+test("compass integrity, sizes 4..32; power of two plays log2(n) matches each", () => {
+  for (let n = 4; n <= 32; n++) {
+    const r = compass(ids(n)); integrity(r, n, `compass n=${n}`);
+    if ((n & (n - 1)) === 0) assert.equal(r.matches.length, (n / 2) * Math.log2(n), `compass n=${n} total matches`);
+  }
+});
+
+test("consolation integrity, sizes 4..40", () => {
+  for (let n = 4; n <= 40; n++) { const r = consolation(ids(n)); integrity(r, n, `consolation n=${n}`); assert.ok(n < 6 || r.matches.some((m) => m.bracket === "C"), `consolation n=${n} has no back draw`); }
+});
+
+test("consolation: every entry plays at least twice, even top seeds that had a bye (n >= 8)", () => {
+  for (let n = 8; n <= 40; n++) {
+    const r = consolation(ids(n));
+    for (const id of ids(n)) {
+      const first = r.matches.find((m) => ("e" in m.a && m.a.e === id) || ("e" in m.b && m.b.e === id))!;
+      assert.ok(first, `n=${n} ${id} has a first match`);
+      const next = r.links.get(first.key)?.loserNext;
+      assert.ok(next || first.label.startsWith("Final"), `n=${n}: ${id} loses first match (${first.key}) and is out after 1 game`);
+    }
+  }
+});

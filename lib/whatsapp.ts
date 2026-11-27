@@ -1,47 +1,140 @@
-// WhatsApp Cloud API (Meta) delivery for login / verification codes.
-// Supabase Auth generates, stores, rate-limits and verifies every code; this module only delivers
-// the code Supabase hands to the Send SMS hook (app/api/hooks/send-sms).
+// WhatsApp Cloud API (Meta) pure client & HMAC helpers (no DB dependency so unit tests run directly).
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 const graph = () => process.env.WHATSAPP_API_BASE || "https://graph.facebook.com/v21.0";
+
+export type WhatsAppConfig = {
+  token: string;
+  phoneNumberId: string;
+  wabaId: string;
+  template: string;
+  lang: string;
+  mode: "template" | "text";
+  appSecret: string;
+  verifyToken: string;
+  source: "env" | "console" | "mixed" | "none";
+};
+
+export function envWhatsAppConfig(): WhatsAppConfig {
+  const env = process.env;
+  const pick = (v?: string) => (v && v.trim()) || "";
+  const token = pick(env.WHATSAPP_TOKEN);
+  const phoneNumberId = pick(env.WHATSAPP_PHONE_NUMBER_ID);
+  const wabaId = pick(env.WHATSAPP_BUSINESS_ACCOUNT_ID);
+  const template = pick(env.WHATSAPP_OTP_TEMPLATE) || "flexon_login_code";
+  const lang = pick(env.WHATSAPP_OTP_LANG) || "en";
+  const mode = (pick(env.WHATSAPP_OTP_MODE) === "text" ? "text" : "template") as "template" | "text";
+  const appSecret = pick(env.WHATSAPP_APP_SECRET);
+  const verifyToken = pick(env.WHATSAPP_VERIFY_TOKEN);
+  return {
+    token, phoneNumberId, wabaId, template, lang, mode, appSecret, verifyToken,
+    source: token || phoneNumberId || wabaId ? "env" : "none",
+  };
+}
+
+export function whatsappStatus(cfg: WhatsAppConfig) {
+  const mask = (s: string) => (s.length > 10 ? `${s.slice(0, 6)}…${s.slice(-4)}` : s ? "configured" : "");
+  return {
+    configured: Boolean(cfg.token && cfg.phoneNumberId),
+    hasToken: Boolean(cfg.token),
+    tokenPreview: mask(cfg.token),
+    phoneNumberId: cfg.phoneNumberId,
+    wabaId: cfg.wabaId,
+    template: cfg.template,
+    lang: cfg.lang,
+    mode: cfg.mode,
+    hasAppSecret: Boolean(cfg.appSecret),
+    hasVerifyToken: Boolean(cfg.verifyToken),
+    verifyToken: cfg.verifyToken,
+    source: cfg.source,
+    supabaseSmsHookConfigured: Boolean(process.env.SEND_SMS_HOOK_SECRET),
+  };
+}
 
 export function whatsappConfigured() {
   return Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
 }
 
-/**
- * Sends an "authentication" category template with a copy-code button.
- * Create the template in WhatsApp Manager (category Authentication, "Copy code" button) and set
- * WHATSAPP_OTP_TEMPLATE to its name. Meta requires the code in both the body and the button.
- */
-export async function sendWhatsAppOtp(phoneE164: string, otp: string) {
-  const to = phoneE164.replace(/\D/g, "");
-  const r = await fetch(`${graph()}/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${process.env.WHATSAPP_TOKEN}`, "content-type": "application/json" },
-    body: JSON.stringify({
-      messaging_product: "whatsapp",
-      to,
-      type: "template",
-      template: {
-        name: process.env.WHATSAPP_OTP_TEMPLATE || "flexon_login_code",
-        language: { code: process.env.WHATSAPP_OTP_LANG || "en" },
-        components: [
-          { type: "body", parameters: [{ type: "text", text: otp }] },
-          { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: otp }] },
-        ],
-      },
-    }),
+async function metaFetch(path: string, token: string, init?: RequestInit) {
+  const r = await fetch(`${graph()}/${path}`, {
+    ...init,
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...(init?.headers ?? {}) },
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j?.error?.message ?? `WhatsApp send failed (${r.status})`);
+  if (!r.ok) {
+    const detail = j?.error?.error_user_msg || j?.error?.message || `Meta WhatsApp API error (${r.status})`;
+    throw Object.assign(new Error(detail), { code: j?.error?.code, status: r.status });
+  }
+  return j;
+}
+
+export async function sendWhatsAppOtp(phoneE164: string, otp: string, cfg?: WhatsAppConfig) {
+  const c = cfg ?? envWhatsAppConfig();
+  if (!c.token || !c.phoneNumberId) throw new Error("WhatsApp Cloud API credentials are not configured");
+  const to = phoneE164.replace(/\D/g, "");
+  const payload =
+    c.mode === "text"
+      ? {
+          messaging_product: "whatsapp",
+          to,
+          type: "text",
+          text: { preview_url: false, body: `Your Flexon Sports Hub verification code is *${otp}*. It expires in 10 minutes. Do not share this code.` },
+        }
+      : {
+          messaging_product: "whatsapp",
+          to,
+          type: "template",
+          template: {
+            name: c.template || "flexon_login_code",
+            language: { code: c.lang || "en" },
+            components: [
+              { type: "body", parameters: [{ type: "text", text: otp }] },
+              { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: otp }] },
+            ],
+          },
+        };
+  const j = await metaFetch(`${c.phoneNumberId}/messages`, c.token, { method: "POST", body: JSON.stringify(payload) });
   return j?.messages?.[0]?.id as string | undefined;
 }
 
-/**
- * Verifies a Supabase Auth hook request (Standard Webhooks: "v1,whsec_<base64>" secret,
- * HMAC-SHA256 over "<id>.<timestamp>.<body>", 5-minute tolerance).
- */
+export async function createOtpTemplate(cfg: WhatsAppConfig) {
+  if (!cfg.token || !cfg.wabaId) throw new Error("Set WHATSAPP_TOKEN and WhatsApp Business Account ID (WABA ID) first");
+  return metaFetch(`${cfg.wabaId}/message_templates`, cfg.token, {
+    method: "POST",
+    body: JSON.stringify({
+      name: cfg.template || "flexon_login_code",
+      language: cfg.lang || "en",
+      category: "AUTHENTICATION",
+      components: [
+        { type: "BODY", add_security_recommendation: true },
+        { type: "FOOTER", code_expiration_minutes: 10 },
+        { type: "BUTTONS", buttons: [{ type: "OTP", otp_type: "COPY_CODE", text: "Copy code" }] },
+      ],
+    }),
+  });
+}
+
+export async function getMetaStatus(cfg: WhatsAppConfig) {
+  if (!cfg.token) throw new Error("WhatsApp Permanent Access Token is not set");
+  const [phone, templates] = await Promise.all([
+    cfg.phoneNumberId ? metaFetch(`${cfg.phoneNumberId}?fields=display_phone_number,verified_name,quality_rating,code_verification_status,status`, cfg.token).catch((e) => ({ error: e.message })) : null,
+    cfg.wabaId ? metaFetch(`${cfg.wabaId}/message_templates?name=${encodeURIComponent(cfg.template || "flexon_login_code")}&fields=name,language,status,category,rejected_reason`, cfg.token).catch((e) => ({ error: e.message })) : null,
+  ]);
+  return { phone, templates: templates?.data ?? templates };
+}
+
+const otpSecret = () => process.env.SUPABASE_JWT_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || "flexon-dev-otp-secret";
+
+export function hashOtp(phone: string, otp: string) {
+  return createHmac("sha256", otpSecret()).update(`${phone}:${otp}`).digest("hex");
+}
+
+export function verifyOtpHash(phone: string, otp: string, expectedHex: string) {
+  const got = Buffer.from(hashOtp(phone, otp), "hex");
+  const exp = Buffer.from(expectedHex, "hex");
+  return got.length === exp.length && timingSafeEqual(got, exp);
+}
+
 export function verifyAuthHook(raw: string, headers: Headers, secret = process.env.SEND_SMS_HOOK_SECRET ?? "") {
   const id = headers.get("webhook-id"), ts = headers.get("webhook-timestamp"), sigs = headers.get("webhook-signature");
   if (!secret || !id || !ts || !sigs) return false;

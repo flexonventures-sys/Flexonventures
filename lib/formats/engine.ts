@@ -38,15 +38,18 @@ async function stageMatches(stageId: string): Promise<MatchRow[]> {
   return (data ?? []) as MatchRow[];
 }
 
-/** Replace a category's stages with the expansion of a format. */
-export async function applyFormat(categoryId: string, formatId: string, config: Record<string, unknown>, main: Scoring, playoff?: Scoring, entry?: "player" | "pair") {
+/** Replace a category's stages with the expansion of a format. Pass force=true for admin override. */
+export async function applyFormat(categoryId: string, formatId: string, config: Record<string, unknown>, main: Scoring, playoff?: Scoring, entry?: "player" | "pair", opts?: { force?: boolean }) {
   const f = formatById(formatId);
   if (!f) throw new HttpError(400, "Unknown format");
-  const { data: started } = await db().from("matches").select("id").eq("category_id", categoryId).neq("status", "upcoming").limit(1);
-  if (started?.length) throw new HttpError(409, "Matches have started; the format is locked");
+  if (!opts?.force) {
+    const { data: started } = await db().from("matches").select("id").eq("category_id", categoryId).neq("status", "upcoming").limit(1);
+    if (started?.length) throw new HttpError(409, "Matches have started; the format is locked");
+  }
   const ex = expand(formatId, config, main, playoff);
   const participant = entry && f.allows?.includes(entry) ? entry : f.participant;
   await db().from("matches").delete().eq("category_id", categoryId);
+  await db().from("ties").delete().eq("category_id", categoryId).is("stage_id", null).then(() => {});
   await db().from("stages").delete().eq("category_id", categoryId);
   await db().from("categories").update({ format_id: formatId, format_config: ex.config, participant,
     kind: participant === "team" ? "league" : participant === "player" && !INDIVIDUAL.includes(ex.stages[0].kind) ? "singles" : "doubles",
@@ -84,6 +87,7 @@ async function insertSpecs(st: Stage, specs: Spec[], links: Map<string, any>, en
   const cat = await category(st.category_id);
   const sc = st.scoring;
   const doubles = INDIVIDUAL.includes(st.kind) || cat.participant !== "player";
+  const isSingles = (s: Spec) => /singles|dreambreaker/i.test(s.event ?? "");
   const rows = specs.map((s, i) => {
     const ea = "e" in s.a ? s.a.e : null, eb = "e" in s.b ? s.b.e : null;
     return {
@@ -92,7 +96,7 @@ async function insertSpecs(st: Stage, specs: Spec[], links: Map<string, any>, en
       bracket: s.bracket, round_no: s.round, position: s.position ?? i + 1, court_no: s.court ?? null, event: s.event ?? null,
       entry_a: ea, entry_b: eb, side_a: s.sideA ?? sidesOf(ea ? entries.get(ea) : undefined), side_b: s.sideB ?? sidesOf(eb ? entries.get(eb) : undefined),
       scoring: sc.type, points_to: sc.to, best_of: sc.bo, win_by: sc.winBy ?? 2, cap: sc.cap ?? null, freeze_at: sc.freeze ?? null, timed_minutes: sc.timed ?? null,
-      doubles, ...extra(s),
+      doubles: doubles && !isSingles(s), ...extra(s),
     };
   });
   if (!rows.length) return [];
@@ -153,7 +157,22 @@ export async function generateStage(stageId: string) {
       if (!ROUND_BASED.includes(st.kind)) throw new HttpError(400, "Unsupported stage");
       const individual = INDIVIDUAL.includes(st.kind);
       const roster = individual ? playersOf() : ids;
-      await db().from("stages").update({ state: { roster, round: 0, byes: [] }, status: "active" }).eq("id", st.id);
+      const cat0 = await category(st.category_id);
+      const avail = Math.max(1, Math.min(st.config.courts ?? cat0.tournament.courts ?? 4, 64));
+      let courts = avail;
+      if (st.kind === "king_court") {
+        if (roster.length % 2) throw new HttpError(409, `King of the Court needs an even number of teams (you have ${roster.length})`);
+        courts = roster.length / 2;
+        if (courts > avail) throw new HttpError(409, `${roster.length} teams need ${courts} courts, but only ${avail} are set. Raise the courts or remove entries.`);
+      } else if (st.kind === "shootout") {
+        if (roster.length % 4) throw new HttpError(409, `Shootout needs a multiple of 4 players (you have ${roster.length})`);
+        courts = roster.length / 4;
+        if (courts > avail) throw new HttpError(409, `${roster.length} players need ${courts} courts, but only ${avail} are set. Raise the courts or remove entries.`);
+      } else if (st.kind !== "swiss") {
+        if (roster.length < 4) throw new HttpError(409, "Need at least 4 players");
+        courts = Math.min(avail, Math.floor(roster.length / 4));
+      }
+      await db().from("stages").update({ state: { roster, round: 0, byes: [], courts }, status: "active" }).eq("id", st.id);
       return nextRound(st.id);
     }
   }
@@ -169,7 +188,7 @@ export async function nextRound(stageId: string) {
   if (ms.some((m) => m.round_no === round && !["done", "walkover", "cancelled"].includes(m.status))) throw new HttpError(409, `Finish round ${round} first`);
   if (st.config.rounds && round >= st.config.rounds) throw new HttpError(409, "All rounds are played");
   const cat = await category(st.category_id);
-  const courts = Math.max(1, Math.min(st.config.courts ?? cat.tournament.courts ?? 4, 64));
+  const courts = st.state.courts ?? Math.max(1, Math.min(st.config.courts ?? cat.tournament.courts ?? 4, 64));
   const last = ms.filter((m) => m.round_no === round);
   const roster: string[] = st.state.roster ?? [];
   const r = round + 1;
@@ -206,13 +225,15 @@ export async function nextRound(stageId: string) {
 }
 
 // ---------------------------------------------------------------- team ties
-async function createTie(st: Stage, a: Entry, b: Entry, round: number, label: string) {
+async function createTie(st: Stage, a: Entry, b: Entry, round: number, label: string, groupId?: string) {
   const cat = await category(st.category_id);
-  const { data: tie, error } = await db().from("ties").insert({ tournament_id: cat.tournament.id, stage_id: st.id, team_a: a.team_id, team_b: b.team_id, round: label }).select("id").single();
+  const { data: tie, error } = await db().from("ties").insert({
+    tournament_id: cat.tournament.id, stage_id: st.id, group_id: groupId ?? null, team_a: a.team_id, team_b: b.team_id, round: label,
+  }).select("id").single();
   if (error) throw error;
   const events: string[] = st.config.events ?? ["Doubles"];
   const specs: Spec[] = events.map((ev, i) => ({ key: `t${tie.id.slice(0, 6)}e${i + 1}`, bracket: "T", round, position: i + 1, label: `${label}: ${ev}`, event: ev, a: { e: a.id }, b: { e: b.id }, sideA: [], sideB: [] }));
-  await insertSpecs(st, specs, new Map(), new Map(), () => ({ tie_id: tie.id }));
+  await insertSpecs(st, specs, new Map(), new Map(), () => ({ tie_id: tie.id, ...(groupId ? { group_id: groupId } : {}) }));
   return tie.id as string;
 }
 
@@ -228,11 +249,18 @@ async function generateTeamStage(st: Stage, teams: Entry[]) {
     await db().from("stages").update({ state: { byes: advanced, round: 1 }, status: "active" }).eq("id", st.id);
     return { ties };
   }
-  const groups = Math.max(1, st.config.groups ?? 1);
+  const groups = Math.max(1, Math.min(st.config.groups ?? 1, Math.floor(teams.length / 2) || 1));
   const buckets: Entry[][] = Array.from({ length: groups }, () => []);
   teams.forEach((t, i) => buckets[Math.floor(i / groups) % 2 ? groups - 1 - (i % groups) : i % groups].push(t));
-  for (const [gi, b] of buckets.entries())
-    for (const m of roundRobinPairs(b)) { await createTie(st, m.a, m.b, m.round, `${groups > 1 ? `Pool ${String.fromCharCode(65 + gi)}, ` : ""}Round ${m.round}`); ties++; }
+  for (const [gi, b] of buckets.entries()) {
+    const gName = groups === 1 ? "Team round robin" : `Pool ${String.fromCharCode(65 + gi)}`;
+    const { data: g } = await db().from("groups").insert({ category_id: st.category_id, stage_id: st.id, name: gName, sort: gi }).select("id").single();
+    if (g) await db().from("group_members").insert(b.map((e) => ({ group_id: g.id, entry_id: e.id })));
+    for (const m of roundRobinPairs(b)) {
+      await createTie(st, m.a, m.b, m.round, `${groups > 1 ? `${gName}, ` : ""}Round ${m.round}`, g?.id);
+      ties++;
+    }
+  }
   await db().from("stages").update({ status: "active" }).eq("id", st.id);
   return { ties };
 }
@@ -288,12 +316,15 @@ export async function onMatchLocked(matchId: string) {
         await db().from("matches").insert({
           code: `${m.code.split("-").slice(0, 2).join("-")}-db-${m.tie_id.slice(0, 6)}`, tournament_id: m.tournament_id, category_id: m.category_id, stage_id: st.id,
           tie_id: m.tie_id, stage: `${m.stage.split(":")[0]}: DreamBreaker`, event: "DreamBreaker", bracket: "T", round_no: m.round_no, position: 99,
-          entry_a: first.entry_a, entry_b: first.entry_b, side_a: [...new Set(all.flatMap((x) => x.side_a))], side_b: [...new Set(all.flatMap((x) => x.side_b))],
+          entry_a: first.entry_a, entry_b: first.entry_b, side_a: [], side_b: [], // singles decider: the organiser names one player per team
           scoring: "rally", points_to: 21, best_of: 1, win_by: 2, freeze_at: 20, doubles: false, court_no: m.court_no, scheduled_at: m.scheduled_at,
         });
       }
     }
   }
+  // Double elimination grand final: the reset is played only if the losers-bracket team wins the first final.
+  if (m.bracket === "GF" && m.round_no === 1 && m.next_match && m.winner === 0)
+    await db().from("matches").update({ status: "cancelled", entry_a: null, entry_b: null, side_a: [], side_b: [] }).eq("id", m.next_match);
   if (st.kind === "ladder" && m.entry_a && m.entry_b && m.winner !== null) {
     // entry_a is always the challenger
     const order = ladderAfter(st.state.ladder ?? [], m.entry_a, m.entry_b, m.winner === 0);
@@ -337,17 +368,34 @@ export async function standings(stageId: string): Promise<{ kind: StageKind; gro
     return { kind: st.kind, groups: [{ name: st.name, rows: rows.map((r) => ({ ...r, name: nm(r.id) })) }] };
   }
   if (st.kind === "team_ties") {
-    const { data: ties } = await db().from("ties").select("team_a, team_b, winner_team").eq("stage_id", st.id);
+    const [{ data: ties }, { data: groups }] = await Promise.all([
+      db().from("ties").select("team_a, team_b, winner_team, group_id").eq("stage_id", st.id),
+      db().from("groups").select("id, name, group_members(entry_id)").eq("stage_id", st.id).order("sort"),
+    ]);
+    const calcRows = (teamEntries: Entry[], groupTies: { team_a: string; team_b: string; winner_team: string | null }[]) =>
+      teamEntries.map((e) => {
+        const mine = groupTies.filter((t) => t.winner_team && (t.team_a === e.team_id || t.team_b === e.team_id));
+        const won = mine.filter((t) => t.winner_team === e.team_id).length;
+        const games = ms.filter((m) => (m.entry_a === e.id || m.entry_b === e.id) && m.event !== "DreamBreaker");
+        const gf = games.filter((m) => (m.entry_a === e.id ? 0 : 1) === m.winner).length;
+        return { id: e.id, name: e.display_name, played: mine.length, won, lost: mine.length - won, gf, ga: games.length - gf, pf: 0, pa: 0, pts: won * ppw };
+      }).sort((a, b) => b.pts - a.pts || (b.gf - b.ga) - (a.gf - a.ga));
+
+    if (groups?.length) {
+      return {
+        kind: st.kind,
+        groups: groups.map((g) => {
+          const memberSet = new Set(g.group_members.map((x: { entry_id: string }) => x.entry_id));
+          const teamEntries = entries.filter((e) => memberSet.has(e.id));
+          const teamIdSet = new Set(teamEntries.map((e) => e.team_id));
+          const gTies = (ties ?? []).filter((t) => t.group_id === g.id || (!t.group_id && teamIdSet.has(t.team_a) && teamIdSet.has(t.team_b)));
+          return { name: g.name, rows: calcRows(teamEntries, gTies) };
+        }),
+      };
+    }
     const inStage = new Set((ties ?? []).flatMap((t) => [t.team_a, t.team_b]));
     const teamEntries = entries.filter((e) => e.team_id && inStage.has(e.team_id));
-    const rows = teamEntries.map((e) => {
-      const mine = (ties ?? []).filter((t) => t.winner_team && (t.team_a === e.team_id || t.team_b === e.team_id));
-      const won = mine.filter((t) => t.winner_team === e.team_id).length;
-      const games = ms.filter((m) => (m.entry_a === e.id || m.entry_b === e.id) && m.event !== "DreamBreaker");
-      const gf = games.filter((m) => (m.entry_a === e.id ? 0 : 1) === m.winner).length;
-      return { id: e.id, name: e.display_name, played: mine.length, won, lost: mine.length - won, gf, ga: games.length - gf, pf: 0, pa: 0, pts: won * ppw };
-    }).sort((a, b) => b.pts - a.pts || (b.gf - b.ga) - (a.gf - a.ga));
-    return { kind: st.kind, groups: [{ name: st.name, rows }] };
+    return { kind: st.kind, groups: [{ name: st.name, rows: calcRows(teamEntries, ties ?? []) }] };
   }
   if (st.kind === "ladder") {
     const order: string[] = st.state.ladder ?? [];
@@ -385,3 +433,28 @@ export async function standings(stageId: string): Promise<{ kind: StageKind; gro
 }
 
 export { resolve };
+
+/** Regenerate unplayed round-robin matches for a single manually-edited group/pool. */
+export async function rebuildGroupMatches(groupId: string) {
+  const { data: g } = await db().from("groups").select("id, name, stage_id, category_id, group_members(entry_id)").eq("id", groupId).maybeSingle();
+  if (!g || !g.stage_id) throw new HttpError(404, "Group not found");
+  const st = await stageById(g.stage_id);
+  const { data: started } = await db().from("matches").select("id").eq("group_id", g.id).neq("status", "upcoming").limit(1);
+  if (started?.length) throw new HttpError(409, "Matches in this group have started; reset or edit individual matches instead");
+  await db().from("matches").delete().eq("group_id", g.id);
+  const members = (g.group_members ?? []).map((m: { entry_id: string }) => m.entry_id);
+  if (members.length < 2) return { created: 0 };
+  const all = await confirmedEntries(st.category_id);
+  const map = new Map(all.map((e) => [e.id, e]));
+  const specs: Spec[] = roundRobinPairs(members, !!st.config.double).map((m, k) => ({
+    key: `gm${g.id.slice(0, 6)}m${k}`,
+    bracket: "P",
+    round: m.round,
+    position: k + 1,
+    label: g.name,
+    a: { e: m.a },
+    b: { e: m.b },
+  }));
+  const rows = await insertSpecs(st, specs, new Map(), map, () => ({ group_id: g.id }));
+  return { created: rows.length };
+}

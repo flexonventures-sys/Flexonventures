@@ -51,8 +51,26 @@ Referees score rally by rally, and the engine applies the right rules for the fo
 5. **Public.** `/t/<code>` shows every category with its bracket, pools, rounds, ties and standings, refreshing
    live. `/scoreboard/<match>` is a full-screen scoreboard for court TVs and streams.
 
-## Verified end to end
+## Scheduling
 
-`scripts/demo-formats.mjs` drives the real API as an organiser. It creates *Flexon Format Showcase*, enters
-players and teams, plays every stage of 10 formats, and prints the standings. This includes a team tie that
-goes 2-2, so a DreamBreaker is created automatically.
+**Console -> tournament -> Schedule matches on courts** (or `POST /api/tournaments/<code>/schedule`) places every unplayed match:
+bracket rounds wait for the matches that feed them (winners and losers links), no player is on two courts at once, a team tie's
+games play back to back on one court, and each tie gets its start time and court, which opens the owners' 30-minute lineup window.
+With a daily finish time, play continues from the first-match time on the next day.
+
+## Field-size rules
+
+- King of the Court: an even number of teams, one court per two teams.
+- Shootout: a multiple of 4 players, one court per four players.
+- Mixer, Americano, Mexicano, Scramble: at least 4 players; extra players sit out in rotation.
+- Brackets (single, double, compass, consolation) work for any field of 2 or more; byes go to the top seeds.
+- Double elimination's grand-final reset is played only if the losers-bracket team wins the first final; otherwise it is marked "Not needed".
+- Consolation draw: first-match losers, including top seeds that had a bye, so everyone plays at least twice.
+
+## Verification
+
+- `npm test`: bracket integrity for every generator at every field size from 2 to 40 (each slot filled or fed exactly once, correct match
+  counts, byes resolved, winner/loser links consistent), scoring rules, standings, and the scheduler.
+- `node scripts/verify-formats.mjs`: plays 47 scenarios across all 22 formats through the real API, each in its own tournament, with
+  odd field sizes, byes, multiple pools, 2-2 team ties and invalid sizes. It checks structure, match counts, scheduling conflicts,
+  standings consistency, and that the public view matches the console. `scripts/demo-formats.mjs` is the original 10-format demo.

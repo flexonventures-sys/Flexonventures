@@ -72,11 +72,9 @@ export const POST = route(async (req: Request) => {
 
   // Name, verified mobile, partner/team and rules are always required (not configurable).
   const form = [...i.form, ...i.custom.map((c, n) => ({ key: `q${n + 1}`, label: c.label, type: c.type, mode: c.required ? "required" : "optional", options: c.options }))];
-  let code = slug(i.name, i.start);
-  const { data: clash } = await db().from("tournaments").select("code").like("code", code + "%");
-  if (clash?.length) code += clash.length + 1;
+  const base = slug(i.name, i.start);
 
-  const { data: t, error } = await db().from("tournaments").insert({
+  const rowFor = (code: string) => ({
     code, org_id: org.id, sport_id: sport!.id, venue_id: venue?.id, name: i.name, type: i.type,
     status: i.publish ? "upcoming" : "draft", progress_step: i.publish ? 1 : 0,
     start_date: i.start, end_date: i.end, courts: i.courts,
@@ -87,8 +85,14 @@ export const POST = route(async (req: Request) => {
     refund_policy: i.refunds, find_partner: !!i.findp,
     team_count: i.teams ?? null, team_min: i.pmin ?? null, team_max: i.pmax ?? null, tie_events: i.tie ?? [],
     form_fields: form, rules: i.rules ?? null, created_by: staff.profileId,
-  }).select("id, code").single();
-  if (error) throw error;
+  });
+  // Retry with a random suffix if the code is taken (another tournament, or a concurrent request).
+  let t: { id: string; code: string } | null = null;
+  for (let attempt = 0; attempt < 6 && !t; attempt++) {
+    const { data, error } = await db().from("tournaments").insert(rowFor(attempt === 0 ? base : `${base}${crypto.randomUUID().replace(/-/g, "").slice(0, 3 + attempt)}`)).select("id, code").single();
+    if (!error) t = data; else if (error.code !== "23505") throw error;
+  }
+  if (!t) throw new HttpError(409, "Could not create a unique tournament code. Try a different name.");
 
   const cats = i.type === "league" ? [{ name: "Teams" }] : i.cats;
   await db().from("categories").insert(cats.map((c, n) => ({
