@@ -15,7 +15,7 @@ const config: NextConfig = {
   reactStrictMode: true,
   async rewrites() {
     return [
-      { source: "/", destination: "/hub/index.html" },
+      { source: "/play", destination: "/hub/index.html" },
     ];
   },
   async redirects() {
