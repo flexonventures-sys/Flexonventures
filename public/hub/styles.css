@@ -569,3 +569,20 @@ input[type=date].inp{padding:0 8px;font-size:15px}
 .fx-pills button[aria-pressed="true"]{background:#d7f933;color:#111;border-color:#d7f933}
 .fx-enq .inp{background:#fff;color:#111;border-color:#fff;border-radius:8px}
 .seg.is-hidden{display:none}
+
+/* FLEXON PLAY header (artifact): ball, FLEXON + yellow PLAY, bell, Log in pill */
+.logo.play i{background:none!important;border-radius:0;width:28px;height:28px}
+.logo.play i *{display:block!important}
+.logo .pl{color:var(--ball);margin-left:7px;font:inherit}
+.appbar .acct{height:40px;padding:0 18px;border:1.5px solid #fff;border-radius:999px;display:inline-flex;align-items:center;font-weight:700;font-size:15px;color:#fff;margin-left:6px;white-space:nowrap}
+.appbar .acct.in{width:40px;padding:0;justify-content:center;background:var(--green);border-color:var(--green);font-size:14px}
+.appbar .acct[aria-current]{box-shadow:0 0 0 2px var(--ball)}
+.appbar .ib{margin-right:0}
+/* hero live-court pill */
+.hero .courtpill{position:absolute;right:16px;bottom:18px;z-index:2;display:inline-flex;align-items:center;gap:10px;height:46px;padding:0 20px;border-radius:999px;background:#15389C;color:#fff;font-weight:700;font-size:15px;text-decoration:underline;text-underline-offset:3px;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.hero .courtpill i{width:9px;height:9px;border-radius:50%;background:var(--live,#E5322D);animation:pulse 1.6s infinite}
+@media (min-width:900px){.hero .courtpill{right:calc(50% - 380px + 16px)}}
+.appbar .who{display:none}
+.logo.play{gap:8px}
+.logo .pl{margin-left:-2px}
+.hero .courtpill i{background:#E5322D;animation:none;box-shadow:0 0 0 3px rgba(229,50,45,.25)}
