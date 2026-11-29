@@ -52,7 +52,7 @@
         render();
       } catch {}
     };
-    if (live) { X.App.__meAt = Date.now(); syncMe(); }
+    if (live) { X.App.__lastRoute = parse().name; syncMe(); }
 
     wrap("send", async () => {
       const phone = ($("#l-p") || {}).value || reg.phone, email = ($("#l-e") || {}).value || reg.email;
@@ -159,10 +159,11 @@
       prevAfter && prevAfter(r);
       if (r && r.name === "me") {
         verifyCard();
-        // Captain access and profile can change while the page is open (organiser upgrade/pause): refresh on each visit
-        const now = Date.now();
-        if (live && now - (X.App.__meAt || 0) > 4000) { X.App.__meAt = now; syncMe(); }
+        // Captain access and profile can change while the page is open (organiser upgrade/pause):
+        // refresh every time the player comes to their profile (not on re-renders while already there)
+        if (live && X.App.__lastRoute !== "me") syncMe();
       }
+      X.App.__lastRoute = r && r.name;
       if (live && r && r.name === "t" && r.arg && !window.__FLX_DETAIL[r.arg]) {
         window.__FLX_DETAIL[r.arg] = { loading: true };
         api("tournaments/" + r.arg + "/live").then((d) => { window.__FLX_DETAIL[r.arg] = d; render(); }).catch(() => {});
