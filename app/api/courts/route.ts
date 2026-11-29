@@ -13,11 +13,23 @@ export const GET = route(async (req: Request) => {
   return ok({ courts: data ?? [] });
 });
 
+const TRIVIAL_PINS = new Set([
+  "1234", "4321", "0123", "3210", "2580", "1122", "1212", "2121",
+]);
+
+function isTrivialPin(pin: string): boolean {
+  return /^(\d)\1{3}$/.test(pin) || TRIVIAL_PINS.has(pin);
+}
+
 const In = z.object({
   tournament: z.string(),
   court: z.number().int().min(1),
   referee: z.string().max(80).optional(),
-  pin: z.string().regex(/^\d{4}$/, "PIN must be 4 digits").optional(),
+  pin: z
+    .string()
+    .regex(/^\d{4}$/, "PIN must be 4 digits")
+    .refine((p) => !isTrivialPin(p), "Choose a less predictable 4-digit PIN (avoid 0000, 1234, etc.)")
+    .optional(),
   stream: z.string().url("Paste the full YouTube live link").or(z.literal("")).optional(),
 });
 

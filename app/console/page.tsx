@@ -9,6 +9,7 @@ import { CaptainsPanel } from "@/components/console-captains";
 import { QuestionsEditor, checkQuestions } from "@/components/console-form";
 import type { FormField } from "@/components/tournament";
 import { CreateMatchModal, GroupEditorModal, MatchOverrideSheet, StageOverrideModal, TieModal, WhatsAppPanel } from "@/components/console-overrides";
+import { EcosystemPanel } from "@/components/console-ecosystem";
 
 type Param = { key: string; label: string; type: "number" | "select" | "boolean"; default: any; min?: number; max?: number; options?: [string, string][]; help?: string };
 type Fmt = { id: string; name: string; family: string; participant: "player" | "pair" | "team"; allows?: string[]; scale: string; players: string; summary: string; how: string[]; params: Param[]; stagePreview: string[]; needsOwners?: boolean };
@@ -23,7 +24,7 @@ async function api<T = any>(path: string, body?: unknown, method?: string): Prom
   return j as T;
 }
 
-const TABS = [["tournaments", "Tournaments"], ["new", "New tournament"], ["captains", "Team captains"], ["formats", "Format library"], ["whatsapp", "WhatsApp & OTP"], ["users", "Users & logins"], ["players", "Players"]] as const;
+const TABS = [["tournaments", "Tournaments"], ["new", "New tournament"], ["captains", "Team captains"], ["formats", "Format library"], ["ecosystem", "Ecosystem & Enquiries"], ["whatsapp", "WhatsApp & OTP"], ["users", "Users & logins"], ["players", "Players"]] as const;
 type Tab = (typeof TABS)[number][0];
 
 export default function Console() {
@@ -65,6 +66,7 @@ export default function Console() {
         {tab === "new" && catalog && <Builder catalog={catalog} initialFormat={preFormat} say={say} done={(c) => { setPreFormat(null); go("tournaments", c); }} />}
         {tab === "formats" && catalog && <Library catalog={catalog} onUse={(fmtId) => { setPreFormat(fmtId); go("new"); }} />}
         {tab === "captains" && <CaptainsPanel api={api} say={say} />}
+        {tab === "ecosystem" && <EcosystemPanel api={api} say={say} />}
         {tab === "whatsapp" && <WhatsAppPanel api={api} say={say} />}
         {tab === "users" && <Users say={say} />}
         {tab === "players" && <Players say={say} />}
