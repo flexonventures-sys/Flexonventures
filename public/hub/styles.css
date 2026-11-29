@@ -57,7 +57,7 @@ h2.h{font:700 24px/1 var(--display);margin:24px 0 10px}
 .slab .tabs a[aria-current="page"]{color:#fff;border-bottom-color:var(--ball)}
 .btn{height:48px;padding:0 22px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:15px;background:var(--text);color:var(--bg);transition:transform .12s ease;white-space:nowrap}
 .btn:active,.row:active,.mrow:active{transform:scale(.98)}
-.btn.sec{background:var(--surface);color:var(--text)}
+.btn.sec{background:var(--surface);color:var(--text);padding:0 22px}
 .btn.ball{background:var(--ball);color:#111}
 .btn.sm{height:36px;padding:0 14px;font-size:13.5px}
 .btn.full{width:100%}
@@ -545,3 +545,26 @@ input[type=date].inp{padding:0 8px;font-size:15px}
 .te-rules summary{font-weight:600;cursor:pointer}
 .te-rules p{white-space:pre-line;color:var(--text-2);margin:8px 0 0}
 .phone.cc{width:100%}
+/* FLEXON 4-pillar color-blocked ecosystem cards & inline enquiry */
+.fx-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:14px}
+.fx-card{position:relative;border-radius:16px;overflow:hidden;background:#0e121a;color:#fff;display:flex;flex-direction:column;min-height:230px;border:1px solid rgba(255,255,255,.08)}
+.fx-card-top{padding:14px 16px;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(135deg,#0d1322,#182238);min-height:76px}
+.fx-pill{display:inline-flex;align-items:center;gap:6px;background:#fff;color:#111;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:700}
+.fx-pill i{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
+.fx-arrow{width:34px;height:34px;border-radius:50%;background:#fff;color:#111;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;flex:0 0 auto;text-decoration:none}
+.fx-card-body{position:relative;padding:18px 16px 20px;flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:12px;border-top:4px solid #d7f933}
+.fx-card.play .fx-card-body{background:#1852d6}
+.fx-card.builds .fx-card-body{background:#137345}
+.fx-card.events .fx-card-body{background:#b85a00}
+.fx-card.venues .fx-card-body{background:#682bd7}
+.fx-badge{display:inline-block;background:#d7f933;color:#111;font-weight:800;font-size:10.5px;letter-spacing:.08em;padding:2px 6px;border-radius:3px;text-transform:uppercase;margin-right:6px;vertical-align:middle}
+.fx-title{font:800 24px/1 var(--display);letter-spacing:.02em;text-transform:uppercase;display:flex;align-items:center;gap:6px;margin:0}
+.fx-desc{margin:0;font-size:13.5px;line-height:1.45;color:rgba(255,255,255,.92)}
+.fx-cta{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;background:#d7f933;color:#111;font-weight:700;font-size:13.5px;padding:9px 16px;border-radius:999px;text-decoration:none}
+.fx-ticker{margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#11151d;border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:10px 14px;font-size:13px;color:#e5e7eb;overflow:hidden}
+.fx-ticker-track{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fx-enq{margin-top:16px;border-radius:16px;background:#11151d;border:1px solid rgba(255,255,255,.1);padding:18px;color:#fff}
+.fx-pills{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
+.fx-pills button{border:1px solid rgba(255,255,255,.22);background:transparent;color:#fff;border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600;cursor:pointer}
+.fx-pills button[aria-pressed="true"]{background:#d7f933;color:#111;border-color:#d7f933}
+.fx-enq .inp{background:#fff;color:#111;border-color:#fff;border-radius:8px}

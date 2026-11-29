@@ -185,12 +185,55 @@ App.views.home=()=>{const live=M.filter(m=>m.status==="live"),next=M.filter(m=>m
   <section class="sec"><div class="hd"><h2 class="sh">Tournaments</h2><a href="#/tournaments">See all</a></div><div class="rail">${T.filter(t=>t.status!=="done").sort((a,b)=>(b.reg?1:0)-(a.reg?1:0)).map(t=>tourTile(t,`#/t/${t.id}`)).join("")}</div></section>
   <section class="sec"><div class="hd"><h2 class="sh">Champions</h2><a href="#/tournaments?s=done">Past events</a></div><div class="rail">${T.filter(t=>t.status==="done").map(t=>recCard(t)).join("")}</div></section>
   <section class="sec"><div class="hd"><h2 class="sh">Top players</h2><a href="#/players">All players</a></div><div class="rail">${top.map(pcard).join("")}</div></section>
-  <section class="sec"><div class="hd"><h2 class="sh">FLEXON Ecosystem</h2></div><div class="list">
-    <a class="row" href="/builds"><div class="rm"><div class="rt">FLEXON Builds</div><div class="rsub">Turnkey pickleball &amp; padel court construction</div></div><span class="tag open">Enquire</span></a>
-    <a class="row" href="/events"><div class="rm"><div class="rt">FLEXON Events</div><div class="rsub">Corporate leagues &amp; club championships</div></div><span class="tag open">Enquire</span></a>
-    <a class="row" href="/venues"><div class="rm"><div class="rt">FLEXON Venues</div><div class="rsub">Partner clubs &amp; court booking</div></div><span class="tag line">Coming soon</span></a>
-  </div></section>
+  <section class="sec"><div class="hd"><h2 class="sh">FLEXON Ecosystem</h2></div>
+    <div class="fx-grid">
+      <div class="fx-card play">
+        <div class="fx-card-top"><span class="fx-pill"><i></i>Live hub</span><a class="fx-arrow" href="#/tournaments" aria-label="Enter FLEXON Play">→</a></div>
+        <div class="fx-card-body"><div><h3 class="fx-title"><span class="fx-badge">FLEXON</span>PLAY</h3><p class="fx-desc">Tournaments, live court scores, draws and player ratings.</p></div><a class="fx-cta" href="#/tournaments">Enter PLAY →</a></div>
+      </div>
+      <div class="fx-card builds">
+        <div class="fx-card-top"><span class="fx-pill"><i></i>Taking enquiries</span><a class="fx-arrow" href="/builds" aria-label="FLEXON Builds">→</a></div>
+        <div class="fx-card-body"><div><h3 class="fx-title"><span class="fx-badge">FLEXON</span>BUILDS</h3><p class="fx-desc">Sports court construction, design, flooring, lighting and infrastructure.</p></div><a class="fx-cta" href="/builds">Explore Builds →</a></div>
+      </div>
+      <div class="fx-card events">
+        <div class="fx-card-top"><span class="fx-pill"><i></i>Taking enquiries</span><a class="fx-arrow" href="/events" aria-label="FLEXON Events">→</a></div>
+        <div class="fx-card-body"><div><h3 class="fx-title"><span class="fx-badge">FLEXON</span>EVENTS</h3><p class="fx-desc">Tournament planning, leagues, competitions and sports events.</p></div><a class="fx-cta" href="/events">Plan an Event →</a></div>
+      </div>
+      <div class="fx-card venues">
+        <div class="fx-card-top"><span class="fx-pill"><i></i>Coming soon</span><a class="fx-arrow" href="/venues" aria-label="FLEXON Venues">→</a></div>
+        <div class="fx-card-body"><div><h3 class="fx-title"><span class="fx-badge">FLEXON</span>VENUES</h3><p class="fx-desc">Venue listings, court discovery, bookings and venue partnerships.</p></div><a class="fx-cta" href="/venues">View Venues →</a></div>
+      </div>
+    </div>
+    <div class="fx-ticker"><div class="fx-ticker-track"><b>${esc(T[0].name)}</b> · ${esc(T[0].day)} · Live court scoring &amp; open categories</div><a class="lnk" href="#/tournaments" style="white-space:nowrap;color:#d7f933">View draws</a></div>
+    <form class="fx-enq" id="fx-enq-form">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:17px">Start an enquiry</b><span class="muted" style="font-size:12.5px">Builds · Events</span></div>
+      <div class="fx-pills" role="group" aria-label="Enquiry pillar">
+        <button type="button" data-fx-biz="builds" aria-pressed="true">Builds</button>
+        <button type="button" data-fx-biz="events" aria-pressed="false">Events</button>
+      </div>
+      <input type="hidden" id="fx-biz" value="builds">
+      <div class="two" style="margin-bottom:10px">
+        <input id="fx-name" class="inp" required minlength="2" maxlength="80" placeholder="Your name">
+        <input id="fx-phone" class="inp" required minlength="7" maxlength="24" placeholder="Phone / WhatsApp">
+      </div>
+      <textarea id="fx-msg" class="inp" required minlength="5" maxlength="1500" rows="2" placeholder="Tell us about your court build or event..." style="height:auto;padding:10px 12px;margin-bottom:10px"></textarea>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <button class="btn ball" type="submit" id="fx-enq-btn">Send enquiry</button>
+        <span class="muted" style="font-size:12px">Flexon uses these details only to answer your enquiry. <a class="lnk" href="/privacy" style="color:#d7f933">Privacy</a></span>
+      </div>
+      <div id="fx-enq-res" style="margin-top:8px;font-size:13.5px"></div>
+    </form>
+  </section>
   <p class="ftr">Team owner? <a href="/owner">Log in here</a> · <a href="/privacy">Privacy &amp; Data Policy</a></p>`};
+if(!window.__fxEnqBound){window.__fxEnqBound=true;
+  document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-fx-biz]");if(!b)return;$$("[data-fx-biz]").forEach(x=>x.setAttribute("aria-pressed",x===b?"true":"false"));const h=$("#fx-biz");if(h)h.value=b.getAttribute("data-fx-biz")||"builds"});
+  document.addEventListener("submit",async e=>{if(!e.target||e.target.id!=="fx-enq-form")return;e.preventDefault();const btn=$("#fx-enq-btn"),out=$("#fx-enq-res");if(btn)btn.disabled=true;if(out)out.textContent="";
+    try{const r=await fetch("/api/enquiries",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({business_key:($("#fx-biz")||{}).value||"builds",name:($("#fx-name")||{}).value||"",phone:($("#fx-phone")||{}).value||"",message:($("#fx-msg")||{}).value||""})});
+      const d=await r.json();if(!r.ok)throw new Error(d.error||"Could not submit");
+      if(out){out.style.color="#d7f933";out.textContent="Enquiry received. Our team will contact you shortly."}e.target.reset()}
+    catch(err){if(out){out.style.color="#ff8080";out.textContent=err.message||"Could not submit"}}
+    finally{if(btn)btn.disabled=false}});
+}
 const followed=new Set(); let loggedIn=false; const myEntries=[];
 const reg={step:1,cat:null,n:"",p:"",e:"",dob:"",tshirt:"M",gender:"M",dupr:"",lastReceipt:null,skipOtp:false};
 let loginMode="phone",loginSent=false,pwBy="phone";
