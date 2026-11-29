@@ -53,7 +53,6 @@ export default function Console() {
         <div className="bg-ink text-white"><div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
           <Brand href="/console" label="Console" />
           <span className="flex-1" />
-          <a href="/admin" className="text-sm opacity-80 hover:opacity-100">Matchday app</a>
           <a href="/" className="text-sm opacity-80 hover:opacity-100">Public site</a>
           <button className="text-sm underline" onClick={async () => { await api("auth/logout", {}); location.reload(); }}>Log out</button>
         </div></div>
@@ -92,7 +91,6 @@ function Login({ onIn }: { onIn: () => void }) {
         <button className="btn w-full" disabled={busy}>Log in</button>
         {err && <p className="text-sm text-live">{err}</p>}
       </form>
-      <p className="muted mt-6 text-sm">Prefer a code? Use <a className="underline" href="/admin">the matchday app</a>.</p>
     </main>
   );
 }

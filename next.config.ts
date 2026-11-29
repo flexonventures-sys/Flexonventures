@@ -16,20 +16,19 @@ const config: NextConfig = {
   async rewrites() {
     return [
       { source: "/", destination: "/hub/index.html" },
-      { source: "/admin", destination: "/organiser/index.html" },
     ];
   },
   async redirects() {
     return [
       { source: "/hub", destination: "/", permanent: true },
-      { source: "/organiser", destination: "/admin", permanent: true },
     ];
   },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
-      { source: "/admin", headers: [{ key: "X-Robots-Tag", value: "noindex" }] },
-      { source: "/owner", headers: [{ key: "X-Robots-Tag", value: "noindex" }] },
+      { source: "/console", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }] },
+      { source: "/console/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }] },
+      { source: "/owner", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
     ];
   },

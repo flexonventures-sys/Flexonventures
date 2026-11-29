@@ -173,7 +173,6 @@ App.views.pickleball=()=>`<div class="page">${backLink("#/sports","Sports")}<h1 
 App.views.formats=()=>`<div class="page">${backLink("#/pickleball","Pickleball")}<h1 class="title">Tournaments</h1><p class="sub">Choose a format.</p>
  ${[["singles","Singles","One player a side"],["doubles","Doubles","Two players a side"],["league","League","Teams play ties across several days"]].map(([f,l,d])=>{const n=T.filter(t=>FM[t.id]&&FM[t.id].includes(f)).length;return `<a class="role" href="#/tournaments?f=${f}"><span class="ri" style="background:${f==="league"?"var(--green)":f==="singles"?"#111":"var(--court)"};font:700 22px/1 var(--display)">${f==="singles"?"1":f==="doubles"?"2":"T"}</span><span><b>${l}</b><small>${d}. ${n} tournament${n===1?"":"s"}</small></span>${I.chev}</a>`}).join("")}
  <p style="margin:6px 0 0"><a class="lnk" href="#/tournaments">See all tournaments</a></p></div>`;
-const ADMIN_URL="/admin";
 let loginRole=null;
 App.views.home=()=>{const live=M.filter(m=>m.status==="live"),next=M.filter(m=>m.status==="upcoming").slice(0,2);
   const top=Object.keys(P).sort((a,b)=>P[b].w/P[b].pl-P[a].w/P[a].pl).slice(0,8);

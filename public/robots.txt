@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /console
+Disallow: /admin
+Disallow: /organiser
+Disallow: /owner
+Disallow: /api/
