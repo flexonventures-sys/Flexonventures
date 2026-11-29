@@ -45,3 +45,42 @@ body { @apply bg-white text-ink antialiased dark:bg-[#0c0e0f] dark:text-[#f1f2ed
   .console th { @apply text-xs font-semibold uppercase tracking-wide text-ink-2; }
   .console details > summary { @apply cursor-pointer; }
 }
+
+/* ---------- FLEXON Ecosystem motion animations (artifact parity) ---------- */
+@keyframes fx-rise {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fx-marquee {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+@keyframes fx-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.45); opacity: 0.45; }
+}
+@keyframes fx-float {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-3px) rotate(6deg); }
+}
+
+.fx-rise {
+  animation: fx-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fx-d1 { animation-delay: 0.05s; }
+.fx-d2 { animation-delay: 0.12s; }
+.fx-d3 { animation-delay: 0.19s; }
+.fx-d4 { animation-delay: 0.26s; }
+.fx-d5 { animation-delay: 0.33s; }
+
+.fx-marquee-wrap { overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent); }
+.fx-marquee-track { display: inline-flex; width: max-content; gap: 2.5rem; animation: fx-marquee 24s linear infinite; will-change: transform; }
+.fx-marquee-wrap:hover .fx-marquee-track,
+.fx-marquee-track.paused { animation-play-state: paused; }
+
+.fx-dot-live { animation: fx-pulse 1.6s ease-in-out infinite; }
+.fx-float { animation: fx-float 3.4s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-rise, .fx-marquee-track, .fx-dot-live, .fx-float { animation: none !important; }
+}

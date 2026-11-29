@@ -265,7 +265,7 @@ tr.q td:first-child{box-shadow:inset 3px 0 0 var(--green);padding-left:10px}
 .kick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;font-weight:600;color:#DDE6FF}
 .kick .st{color:#fff;background:var(--live);padding:3px 10px 3px 8px;border-radius:999px}
 .kick .st::before{background:#fff}
-.hero h1{font:700 clamp(64px,19vw,136px)/.84 var(--display);text-transform:uppercase;margin:14px 0 12px;letter-spacing:-.5px}
+.hero h1{font:700 clamp(56px,17vw,136px)/.84 var(--display);text-transform:uppercase;margin:14px 0 12px;letter-spacing:-.5px;overflow-wrap:anywhere;word-break:break-word}
 .hero p{max-width:32ch;font-size:16px;color:#E4EAFF;margin:0 0 20px}
 .hero .cta{display:flex;flex-wrap:wrap;gap:10px}
 .btn.img{background:#fff;color:#111}

@@ -141,13 +141,13 @@ export default function EcosystemHomePage() {
     <div className="min-h-screen bg-[#07090d] text-white">
       <div className="mx-auto max-w-5xl px-4 py-4 sm:px-6 sm:py-6 space-y-4">
         {/* Top bar */}
-        <header className="flex items-center justify-between gap-3 py-1">
-          <Link href="/" className="flex items-center gap-2.5">
-            <img src="/brand/flexon-mark-96.png" alt="FLEXON" className="h-8 w-8 rounded-full object-cover" />
-            <span className="text-2xl font-black tracking-tight text-white">FLEXON</span>
+        <header className="fx-rise flex items-center justify-between gap-3 py-1">
+          <Link href="/" className="group flex items-center gap-2.5">
+            <img src="/brand/flexon-mark-96.png" alt="FLEXON" className="fx-float h-8 w-8 rounded-full object-cover transition-transform duration-300 group-hover:scale-110" />
+            <span className="font-display text-3xl font-extrabold tracking-tight text-white">FLEXON</span>
           </Link>
           <span
-            className="bg-[#d9f930] px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-black"
+            className="bg-[#d9f930] px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-black shadow-sm"
             style={{ transform: "skewX(-10deg)" }}
           >
             <span style={{ display: "inline-block", transform: "skewX(10deg)" }}>THE SPORTS ECOSYSTEM</span>
@@ -157,15 +157,15 @@ export default function EcosystemHomePage() {
         {/* Hero FLEXON PLAY card + 3 Pillar cards */}
         <div className="grid gap-4 lg:grid-cols-12">
           {/* PLAY HERO CARD */}
-          <section className="lg:col-span-6 overflow-hidden rounded-2xl border border-white/10 bg-[#1652d8] flex flex-col">
+          <section className="fx-rise fx-d1 group lg:col-span-6 overflow-hidden rounded-2xl border border-white/10 bg-[#1652d8] flex flex-col transition-all duration-300 hover:-translate-y-0.5 hover:border-white/25">
             <div className="relative h-56 sm:h-64 w-full overflow-hidden bg-[#0e1526]">
               <img
                 src={THEME.play.img}
                 alt="FLEXON Play"
-                className="h-full w-full object-cover object-center"
+                className="h-full w-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
               />
               <span className="absolute left-3.5 top-3.5 inline-flex items-center gap-1.5 rounded-full bg-[#d9f930] px-3 py-1 text-xs font-bold text-black shadow">
-                <span className="h-2 w-2 rounded-full bg-black" />
+                <span className="fx-dot-live h-2 w-2 rounded-full bg-black" />
                 Open now
               </span>
             </div>
@@ -178,9 +178,9 @@ export default function EcosystemHomePage() {
               />
               <Link
                 href="/play"
-                className="absolute right-4 -top-6 inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-bold text-black shadow-lg transition hover:bg-[#d9f930]"
+                className="absolute right-4 -top-6 inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-bold text-black shadow-lg transition-all duration-200 hover:bg-[#d9f930] active:scale-95"
               >
-                Enter PLAY <span aria-hidden="true">→</span>
+                Enter PLAY <span aria-hidden="true" className="inline-block transition-transform duration-200 group-hover:translate-x-1">→</span>
               </Link>
             </div>
 
@@ -189,7 +189,7 @@ export default function EcosystemHomePage() {
                 <span className="inline-block bg-[#d9f930] px-2 py-0.5 text-[11px] font-black uppercase tracking-wider text-black">
                   FLEXON
                 </span>
-                <h1 className="mt-2 text-6xl sm:text-7xl font-black uppercase leading-none tracking-tight text-white">
+                <h1 className="font-display mt-2 text-7xl sm:text-8xl font-black uppercase leading-[0.88] tracking-tight text-white">
                   PLAY
                 </h1>
               </div>
@@ -201,15 +201,16 @@ export default function EcosystemHomePage() {
 
           {/* BUILDS, EVENTS, VENUES SPLIT CARDS */}
           <div className="lg:col-span-6 flex flex-col gap-3.5">
-            {subPillars.map((biz) => {
+            {subPillars.map((biz, idx) => {
               const t = THEME[biz.key];
               const isComingSoon = biz.status === "coming_soon";
               const pillLabel = isComingSoon ? "Coming soon" : "Taking enquiries";
               const ctaLabel = isComingSoon ? "View" : biz.action_label || "Enquire";
+              const delayCls = idx === 0 ? "fx-d2" : idx === 1 ? "fx-d3" : "fx-d4";
               return (
                 <article
                   key={biz.key}
-                  className="relative overflow-hidden rounded-2xl border border-white/10 min-h-[164px] grid grid-cols-12"
+                  className={`fx-rise ${delayCls} group relative overflow-hidden rounded-2xl border border-white/10 min-h-[164px] grid grid-cols-12 transition-all duration-300 hover:-translate-y-0.5 hover:border-white/25`}
                   style={{ backgroundColor: t.bg }}
                 >
                   {/* Left solid colored block */}
@@ -218,7 +219,7 @@ export default function EcosystemHomePage() {
                       <span className="bg-[#d9f930] px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-black">
                         FLEXON
                       </span>
-                      <h2 className="text-2xl sm:text-3xl font-black uppercase tracking-tight text-white leading-none">
+                      <h2 className="font-display text-3xl sm:text-4xl font-black uppercase tracking-tight text-white leading-none">
                         {biz.key.toUpperCase()}
                       </h2>
                     </div>
@@ -236,18 +237,18 @@ export default function EcosystemHomePage() {
                     <img
                       src={t.img}
                       alt={biz.title}
-                      className="h-full w-full object-cover"
+                      className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/15 to-black/25" />
                     <span className="absolute right-2.5 top-2.5 z-20 inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-black shadow">
-                      <span className="h-2 w-2 rounded-full" style={{ backgroundColor: t.dot }} />
+                      <span className={`h-2 w-2 rounded-full ${isComingSoon ? "" : "fx-dot-live"}`} style={{ backgroundColor: t.dot }} />
                       {pillLabel}
                     </span>
                     <Link
                       href={t.href}
-                      className="absolute right-2.5 bottom-2.5 z-20 inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs sm:text-sm font-bold text-black shadow-md transition hover:bg-[#d9f930]"
+                      className="absolute right-2.5 bottom-2.5 z-20 inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs sm:text-sm font-bold text-black shadow-md transition-all duration-200 hover:bg-[#d9f930] active:scale-95"
                     >
-                      {ctaLabel} <span aria-hidden="true">→</span>
+                      {ctaLabel} <span aria-hidden="true" className="inline-block transition-transform duration-200 group-hover:translate-x-1">→</span>
                     </Link>
                   </div>
                 </article>
@@ -256,42 +257,42 @@ export default function EcosystemHomePage() {
           </div>
         </div>
 
-        {/* Live Ticker */}
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#10141c] px-4 py-2.5 text-xs sm:text-sm">
-          <div className={`truncate text-white/90 ${tickerPaused ? "opacity-60" : ""}`}>
-            {tours.length > 0 ? (
-              <>
-                <span className="font-bold text-[#d9f930]">
-                  {tours[0].status === "live" ? "LIVE" : "OPEN"}
-                </span>{" "}
-                · {tours[0].name}
-                {tours[0].fee_paise ? ` · ₹${Math.round(tours[0].fee_paise / 100).toLocaleString("en-IN")} ${tours[0].fee_unit || ""}`.trimEnd() : ""}
-                {tours[0].capacity ? ` · ${tours[0].capacity} places` : ""}
-                {" · "}
-                <Link href={`/t/${tours[0].code}`} className="underline hover:text-[#d9f930]">
-                  View tournament
-                </Link>
-              </>
-            ) : (
-              <>
-                <span className="font-bold text-[#d9f930]">PLAY</span> · Live tournaments, draws &amp; court scores ·{" "}
-                <Link href="/play#/tournaments" className="underline hover:text-[#d9f930]">
-                  Browse on FLEXON Play
-                </Link>
-              </>
-            )}
+        {/* Continuous Scrolling Live Ticker */}
+        <div className="fx-rise fx-d4 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#10141c] px-4 py-2.5 text-xs sm:text-sm">
+          <div className="fx-marquee-wrap flex-1">
+            <div className={`fx-marquee-track text-white/90 ${tickerPaused ? "paused" : ""}`}>
+              {[0, 1].map((dup) => (
+                <span key={dup} className="inline-flex items-center gap-4">
+                  {tours.length > 0 ? (
+                    tours.slice(0, 4).map((tr) => (
+                      <Link key={`${dup}-${tr.code}`} href={`/t/${tr.code}`} className="inline-flex items-center gap-1.5 hover:text-[#d9f930]">
+                        <span className="font-bold text-[#d9f930]">{tr.status === "live" ? "● LIVE" : "OPEN"}</span>
+                        <span>{tr.name}</span>
+                        {tr.fee_paise ? <span className="text-white/60">· ₹{Math.round(tr.fee_paise / 100).toLocaleString("en-IN")} {tr.fee_unit || ""}</span> : null}
+                        {tr.capacity ? <span className="text-white/60">· {tr.capacity} places</span> : null}
+                      </Link>
+                    ))
+                  ) : (
+                    <Link href="/play#/tournaments" className="inline-flex items-center gap-1.5 hover:text-[#d9f930]">
+                      <span className="font-bold text-[#d9f930]">PLAY</span>
+                      <span>Live tournaments, draws &amp; court scores — Browse on FLEXON Play →</span>
+                    </Link>
+                  )}
+                </span>
+              ))}
+            </div>
           </div>
           <button
             type="button"
             onClick={() => setTickerPaused((p) => !p)}
-            className="shrink-0 rounded-md border border-white/20 px-2.5 py-1 text-xs font-semibold text-white/80 hover:bg-white/10"
+            className="shrink-0 rounded-md border border-white/20 px-2.5 py-1 text-xs font-semibold text-white/80 transition hover:bg-white/10 active:scale-95"
           >
             {tickerPaused ? "▶ Play" : "|| Pause"}
           </button>
         </div>
 
         {/* Inline Enquiry Section */}
-        <section className="rounded-2xl border border-white/10 bg-[#10141c] p-5 sm:p-6 space-y-4">
+        <section className="fx-rise fx-d5 rounded-2xl border border-white/10 bg-[#10141c] p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-xl font-bold tracking-tight">Start an enquiry</h2>
             <span className="text-xs text-white/60">Direct to FLEXON team</span>

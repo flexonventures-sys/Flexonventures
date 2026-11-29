@@ -95,23 +95,24 @@ export function PillarPage({ initial }: { initial: PillarMeta }) {
           </div>
         </nav>
 
-        <header className="space-y-3">
+        <header className="fx-rise space-y-3">
           <span
-            className={`inline-block rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wider ${
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wider ${
               meta.status === "coming_soon"
                 ? "bg-amber-500/15 text-amber-300 border border-amber-400/30"
                 : "bg-lime-400/15 text-lime-300 border border-lime-400/30"
             }`}
           >
+            {meta.status !== "coming_soon" && <span className="fx-dot-live h-2 w-2 rounded-full bg-lime-400" />}
             {meta.status === "coming_soon" ? "Coming soon" : meta.action_label || "Open for Enquiries"}
           </span>
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">{meta.title}</h1>
+          <h1 className="font-display text-4xl sm:text-5xl font-black uppercase tracking-tight">{meta.title}</h1>
           <p className="text-base text-white/75">{meta.line}</p>
         </header>
 
-        <section className="grid gap-3 sm:grid-cols-3">
+        <section className="fx-rise fx-d2 grid gap-3 sm:grid-cols-3">
           {meta.highlights.map((h) => (
-            <div key={h} className="rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-white/85">
+            <div key={h} className="rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-white/85 transition duration-300 hover:-translate-y-0.5 hover:border-[#d9f930]/40">
               {h}
             </div>
           ))}
