@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export const GET = route(async (req: Request) => {
   const u = new URL(req.url).searchParams;
-  let q = db().from("tournaments").select("code, name, type, status, start_date, end_date, capacity, fee_paise, fee_unit, reg_open, reg_close, progress_step, is_test").neq("status", "draft").order("start_date", { ascending: false });
+  let q = db().from("tournaments").select("code, name, type, status, start_date, end_date, capacity, fee_paise, fee_unit, reg_open, reg_close, progress_step, is_test").neq("status", "draft").eq("is_test", false).order("start_date", { ascending: false });
   if (u.get("status")) q = q.eq("status", u.get("status")!);
   if (u.get("type")) q = q.eq("type", u.get("type")!);
   const { data } = await q;

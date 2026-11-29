@@ -71,7 +71,18 @@
     });
     wrap("pwlogin", async () => {
       const byPhone = !!$("#l-pp");
-      await api("auth/password", { ...(byPhone ? { phone: phoneIn("l-pp") } : { email: ($("#l-e") || {}).value }), password: ($("#l-pw") || {}).value, role: "player" });
+      const phone = byPhone ? phoneIn("l-pp") : "";
+      if (byPhone && !phone) throw new Error("Enter your mobile number");
+      try {
+        await api("auth/password", { ...(byPhone ? { phone } : { email: ($("#l-e") || {}).value }), password: ($("#l-pw") || {}).value, role: "player" });
+      } catch (e) {
+        if (/No account uses this mobile/.test(e.message)) {
+          location.hash = "#/register?phone=" + encodeURIComponent(phone.startsWith("+") ? phone : "+91" + phone);
+          toast("No account for this number yet. Create one in a minute.");
+          return false;
+        }
+        throw e;
+      }
       await syncMe();
     });
     wrap("login", async () => {
@@ -189,7 +200,7 @@
       try {
         const me = window.__FLX_ME && window.__FLX_ME.loggedIn !== undefined ? window.__FLX_ME : await api("auth/me").catch(() => null);
         const host = $("#app .page");
-        if (!me || !me.loggedIn || me.phoneVerified || !host || $("#vp-card") || parse().name !== "me") return;
+        if (!me || !me.loggedIn || me.phoneVerified || !me.otpRequired || !host || $("#vp-card") || parse().name !== "me") return;
         if (!vp.phone) vp.phone = String(me.phone || "").replace(/^\+91/, "");
         const card = document.createElement("div"); card.id = "vp-card"; card.className = "note warn"; card.style.cssText = "display:block;margin:14px 0";
         card.innerHTML = '<b>Verify your mobile on WhatsApp</b><p class="muted" style="margin:4px 0 10px;font-size:13px">We send a 6-digit code on WhatsApp. Needed to enter tournaments and receive team invites.</p>' +

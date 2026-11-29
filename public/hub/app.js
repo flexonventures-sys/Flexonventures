@@ -236,7 +236,7 @@ if(!window.__fxEnqBound){window.__fxEnqBound=true;
 }
 const followed=new Set(); let loggedIn=false; const myEntries=[];
 const reg={step:1,cat:null,n:"",p:"",e:"",dob:"",tshirt:"M",gender:"M",dupr:"",lastReceipt:null,skipOtp:false};
-let loginMode="phone",loginSent=false,pwBy="phone";
+let loginMode="phone",loginSent=false,pwBy="phone",loginTouched=false;
 window.__FLX_STATE={get loggedIn(){return loggedIn},set loggedIn(v){loggedIn=v},myEntries,reg,get loginSent(){return loginSent},set loginSent(v){loginSent=v}};
 
 App.views.matches=(q)=>{const s=q.s||"live";const set={live:M.filter(m=>m.status==="live"),up:M.filter(m=>m.status==="upcoming"),done:M.filter(m=>m.status==="done")}[s];
@@ -327,7 +327,7 @@ App.views.enter=(q,id)=>{const t=tById(id)||T[0];
   else if(s===4)b=`<p class="muted" style="margin:0 0 12px">Entering <b>${esc(selCat?.name||"")}</b> as an individual player (${esc(selCat?.formatName||"")}).</p><button class="btn full" data-act="next" style="margin-top:8px">Continue to confirmation</button>`;
   if(s===5)b=`<div class="sum"><div><span>${esc(reg.cat||selCat?.name||"")}</span><span>${t.fee?inr(t.fee):"Free"}</span></div><div class="t"><span>Total</span><span>${t.fee?inr(t.fee):"Free"}</span></div></div><label class="opt"><input type="checkbox" id="f-ok"><span><b>I accept the rules and refund policy</b><small>${t.closes?`Full refund until entries close on ${t.closes}`:"Rules apply for this event"}</small></span><span></span></label>${t.fee?`<div class="note">${I.shield}<span>Paid through Razorpay by UPI, card or net banking. Your invoice comes by email and WhatsApp.</span></div>`:""}<button class="btn full" data-act="pay" data-amt="${t.fee||0}">${t.fee?`Pay ${inr(t.fee)}`:"Confirm entry"}</button>`;
   if(s===6){const rc=reg.lastReceipt||{};b=`<div class="done"><span class="tick">${I.tick}</span><h2>${rc.status==="review"?"Entry submitted for review":rc.status==="waitlist"?"Added to waitlist":"You're in"}</h2><p class="muted" style="margin:0">Your entry is recorded and linked to your verified WhatsApp profile.</p></div><div class="ticket"><div class="h"><span>${esc(t.name)}</span><b>${esc(rc.entryNo||"#FX-NEW")}</b></div><div class="b"><div><span>Category</span>${esc(reg.cat||selCat?.name||"")}</div><div><span>Dates</span>${esc(t.dates)}</div><div><span>Player</span>${esc(reg.n||(window.__FLX_ME&&window.__FLX_ME.name)||"Player")}</div><div><span>Fee</span>${t.fee?inr(t.fee):"Free"}</div></div></div><a class="btn full sec" href="#/me">Go to my entries</a>`;}
-  return `<div class="page" style="max-width:560px">${s<6?backLink(`#/t/${t.id}`,t.name):""}<h1 class="title">${s<6?L[s-1]:"Entry confirmed"}</h1>${s<6?`<div class="steps">${L.map((l,i)=>`<i class="${i<s?"on":""}"></i>`).join("")}</div><div class="step-l">Step ${s} of 5, entering ${esc(t.name)}</div>`:""}${b}</div>`};
+  return `<div class="page" style="max-width:560px">${s<6?backLink(`#/t/${t.id}`,t.name):""}<h1 class="title">${s<6?L[s-1]:"Entry confirmed"}</h1>${s<6?`<div class="steps">${L.map((l,i)=>`<i class="${i<sIdx?"on":""}"></i>`).join("")}</div><div class="step-l">Step ${s} of 5, entering ${esc(t.name)}</div>`:""}${b}</div>`};
 
 App.views.players=()=>`<div class="page"><h1 class="title">Players</h1><label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">Search players</span><input id="pq" type="search" placeholder="Search by name or area" autocomplete="off"></label><div class="list" id="plist">${plist("")}</div></div>`;
 function plist(v){const ids=Object.keys(P).filter(k=>(P[k].n+" "+P[k].c).toLowerCase().includes(v)).sort((a,b)=>P[b].w/P[b].pl-P[a].w/P[a].pl);
@@ -348,10 +348,11 @@ App.views.me=()=>{const me=window.__FLX_ME||{};const dispName=me.name||reg.n||(m
   <a class="role" href="/owner"><span class="ri" style="background:var(--green)">${I.users}</span><span><b>Team captain</b><small>Lineups, squad and next tie. Given by the organiser for a tournament; you keep your player login</small></span>${I.chev}</a>
   <div class="create-acc"><p>New to Flexon?</p><a class="btn sec full" href="#/register">Create new account</a></div>
 </div>`;
+ if(!loggedIn&&!(window.__FLX_ME||{}).otpRequired&&!loginTouched)loginMode="pw";
  if(!loggedIn)return `<div class="page" style="max-width:480px"><button class="back" data-act="unrole">${I.back}All logins</button><h1 class="title">Player log in</h1><p class="sub">Log in with a 6-digit WhatsApp code, or your password.</p>
   ${loginSent?`<p class="muted" style="margin:0 0 8px">Enter the 6-digit code we sent.</p>${otpBoxes(6)}<button class="btn full" data-act="login">Log in</button><div style="display:flex;justify-content:space-between;font-size:14px;margin:12px 0">${FLX.live?"":'<button class="lnk" data-act="fill-otp">Paste code</button>'}<button class="lnk" data-act="send">Resend code</button><button class="lnk" data-act="unrole">Start over</button></div>`:
-  `<div class="seg" role="group"><button type="button" aria-pressed="${loginMode==="phone"}" data-act="lmode" data-v="phone">WhatsApp Mobile</button><button type="button" aria-pressed="${loginMode==="email"}" data-act="lmode" data-v="email">Email</button><button type="button" aria-pressed="${loginMode==="pw"}" data-act="lmode" data-v="pw">Password</button></div>
-  ${loginMode==="pw"?`${pwBy==="email"?`<div class="field"><label for="l-e">Email</label><input id="l-e" class="inp" type="email" placeholder="you@example.com" autocomplete="username"></div>`:`<div class="field"><label for="l-pp">Mobile number</label>${phoneField("l-pp","")}</div>`}<div class="field"><label for="l-pw">Password</label><input id="l-pw" class="inp" type="password" autocomplete="current-password"></div><button class="btn full" data-act="pwlogin">Log in</button><div class="ra-row"><button type="button" class="lnk" data-act="pwby">${pwBy==="email"?"Use mobile number instead":"Use email instead"}</button><a class="lnk" href="#/reset">Forgot password?</a></div>`:loginMode==="phone"?`<div class="field"><label for="l-p">Mobile number</label>${phoneField("l-p","")}</div><p class="muted" style="font-size:13px;margin:0 0 12px">Your 6-digit verification code arrives on WhatsApp.</p>`:`<div class="field"><label for="l-e">Email</label><input id="l-e" class="inp" type="email" placeholder="you@example.com"></div>`}
+  `<div class="seg${(window.__FLX_ME||{}).otpRequired?"":" is-hidden"}" role="group"><button type="button" aria-pressed="${loginMode==="phone"}" data-act="lmode" data-v="phone">WhatsApp Mobile</button><button type="button" aria-pressed="${loginMode==="email"}" data-act="lmode" data-v="email">Email</button><button type="button" aria-pressed="${loginMode==="pw"}" data-act="lmode" data-v="pw">Password</button></div>
+  ${loginMode==="pw"?`${pwBy==="email"?`<div class="field"><label for="l-e">Email</label><input id="l-e" class="inp" type="email" placeholder="you@example.com" autocomplete="username"></div>`:`<div class="field"><label for="l-pp">Mobile number</label>${phoneField("l-pp","")}</div>`}<div class="field"><label for="l-pw">Password</label><input id="l-pw" class="inp" type="password" autocomplete="current-password"></div><button class="btn full" data-act="pwlogin">Log in</button><div class="ra-row"><button type="button" class="lnk" data-act="pwby">${pwBy==="email"?"Use mobile number instead":"Use email instead"}</button>${(window.__FLX_ME||{}).otpRequired?`<a class="lnk" href="#/reset">Forgot password?</a>`:`<span class="muted" style="font-size:13px">Forgot it? Ask the organiser to reset it.</span>`}</div>`:loginMode==="phone"?`<div class="field"><label for="l-p">Mobile number</label>${phoneField("l-p","")}</div><p class="muted" style="font-size:13px;margin:0 0 12px">Your 6-digit verification code arrives on WhatsApp.</p>`:`<div class="field"><label for="l-e">Email</label><input id="l-e" class="inp" type="email" placeholder="you@example.com"></div>`}
   ${loginMode==="pw"?"":'<button class="btn full" data-act="send">Send code</button>'}`}<div class="create-acc"><p>New to Flexon?</p><a class="btn sec full" href="#/register">Create new account</a></div></div>`;
   const list=me.entries||myEntries;const pCode=(me.player&&me.player.code)||"";
   const pl=me.player||{},capt=me.captainOf||[];
@@ -384,7 +385,7 @@ Object.assign(Acts,{
   <div class="two" style="margin-top:6px">${followedT[t.id]?`<button class="btn sec" data-act="unfollowt" data-id="${t.id}">Unfollow</button>`:"<span></span>"}<button class="btn" data-act="followt2" data-id="${t.id}">Save</button></div>`)},
  followt2:a=>{const v=$$("input[name=fc]:checked").map(i=>i.value);if(!v.length){toast("Pick at least one");return}followedT[a.dataset.id]=v;closeSheet();toast("Following. Alerts show under the bell.");render()},
  unfollowt:a=>{delete followedT[a.dataset.id];closeSheet();render()},
- lmode:a=>{loginMode=a.dataset.v;render()},
+ lmode:a=>{loginMode=a.dataset.v;loginTouched=true;render()},
  pwby:()=>{pwBy=pwBy==="email"?"phone":"email";render()},
  ch:a=>{$$("[data-act=ch]").forEach(b=>b.setAttribute("aria-pressed",b===a));reg.gender=a.textContent.trim()==="Female"?"F":"M"},
  send:()=>{loginSent=true;render()},
@@ -427,15 +428,15 @@ App.views.register=q=>{
   if(q.edit&&me.loggedIn&&!ra.editing&&ra.step!==4){const pl=me.player||{};Object.assign(ra,{step:3,n:me.name||pl.full_name||"",age:pl.age?String(pl.age):"",sex:pl.age&&pl.gender?pl.gender:"",ds:pl.dupr_singles?String(+pl.dupr_singles):"",dd:pl.dupr_doubles?String(+pl.dupr_doubles):"",did:pl.dupr_id||"",photoUrl:pl.photo_url||"",editing:true,err:""})}
   if(!q.edit&&ra.step===1&&me.loggedIn)return `<div class="page" style="max-width:480px"><h1 class="title">You're signed in</h1><p class="sub">This account is already registered as ${esc(me.name||me.phone||"a player")}.</p><a class="btn full" href="#/me">Go to my profile</a></div>`;
   if(!FLX.live)return `<div class="page" style="max-width:480px"><h1 class="title">Create account</h1><p class="note warn">Registration needs the live site.</p></div>`;
-  const L=["Account","WhatsApp code","Player profile","Done"],s=ra.step;
+  const otpReq=(window.__FLX_ME||{}).otpRequired===true;const L=otpReq?["Account","WhatsApp code","Player profile","Done"]:["Account","Player profile","Done"],s=ra.step;const sIdx=otpReq?s:(s<=1?1:s-1);
   const err=ra.err?`<p class="note warn" role="alert" style="margin:0 0 14px">${ra.err}</p>`:"";
   let b="";
   if(s===1)b=`<form id="ra-f1" novalidate>${err}
     ${raField("ra-n","Full name",`<input id="ra-n" class="inp" value="${esc(ra.n)}" autocomplete="name" required maxlength="80">`)}
-    ${raField("ra-p","WhatsApp mobile number",phoneField("ra-p",ra.p,ra.cc),"We send a one-time code on WhatsApp to confirm it's yours. One account per number.")}
+    ${raField("ra-p","WhatsApp mobile number",phoneField("ra-p",ra.p,ra.cc),otpReq?"We send a one-time code on WhatsApp to confirm it's yours. One account per number.":"Your login and how organisers reach you. One account per number.")}
     ${raField("ra-e",`Email <span class="muted">(optional)</span>`,`<input id="ra-e" class="inp" type="email" value="${esc(ra.e)}" autocomplete="email" placeholder="you@example.com">`,"For receipts. You can also log in with it.")}
     ${raField("ra-pw","Password",`<input id="ra-pw" class="inp" type="password" value="${esc(ra.pw)}" autocomplete="new-password" minlength="8" required>`,"At least 8 characters.")}
-    <button class="btn full" type="submit" ${ra.busy?"disabled":""}>${ra.busy?"Sending code…":"Send code on WhatsApp"}</button>
+    <button class="btn full" type="submit" ${ra.busy?"disabled":""}>${ra.busy?(otpReq?"Sending code…":"Creating account…"):(otpReq?"Send code on WhatsApp":"Create account")}</button>
     <p class="muted" style="font-size:12.5px;margin:10px 0 0;text-align:center">By continuing you agree to our <a class="lnk" href="/privacy">Privacy &amp; Data Policy</a>.</p>
     <p class="muted" style="font-size:14px;margin:10px 0 0;text-align:center">Already have an account? <a class="lnk" href="#/me">Log in</a></p></form>`;
   if(s===2){const wait=Math.max(0,30-Math.floor((Date.now()-ra.sentAt)/1000));b=`<form id="ra-f2c" novalidate>${err}
@@ -460,7 +461,7 @@ App.views.register=q=>{
   if(s===4)b=`<div class="done"><span class="tick">${I.tick}</span><h2>Welcome, ${esc((ra.n||"player").split(" ")[0])}</h2><p class="muted">Your player account is ready and your WhatsApp number is verified. You log in as a player. If an organiser makes you a team captain for a tournament, that option appears on your profile.</p>
     <a class="btn full" href="#/tournaments" style="margin-top:14px">Find a tournament</a><a class="btn sec full" href="#/me" style="margin-top:8px">My profile</a></div>`;
   const title=ra.editing?"Edit profile":s===1?"Create account":s===2?"Check WhatsApp":s===3?"Your player profile":"You're in";
-  return `<div class="page" style="max-width:560px">${s===1?backLink("#/me","Log in"):ra.editing?backLink("#/me","My profile"):""}<h1 class="title">${title}</h1>${!ra.editing&&s<4?`<div class="steps">${L.map((l,i)=>`<i class="${i<s?"on":""}"></i>`).join("")}</div><p class="step-l">Step ${s} of 4: ${L[s-1]}</p>`:""}${b}</div>`;
+  return `<div class="page" style="max-width:560px">${s===1?backLink("#/me","Log in"):ra.editing?backLink("#/me","My profile"):""}<h1 class="title">${title}</h1>${!ra.editing&&s<4?`<div class="steps">${L.map((l,i)=>`<i class="${i<s?"on":""}"></i>`).join("")}</div><p class="step-l">Step ${sIdx} of ${L.length}: ${L[sIdx-1]}</p>`:""}${b}</div>`;
 };
 App.tabOf.register="me";
 Acts["ra-sex"]=a=>{ra.sex=a.dataset.v;$$("[data-act=ra-sex]").forEach(x=>x.setAttribute("aria-pressed",x===a))};
@@ -478,8 +479,12 @@ document.addEventListener("submit",e=>{
     if(ra.cc!=="IN"&&(digits.length<6||digits.length>13))throw new Error("Enter a valid mobile number");
     if(ra.e&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ra.e))throw new Error("Enter a valid email, or leave it empty");
     if(ra.pw.length<8)throw new Error("Password needs at least 8 characters");
-    await raApi()("auth/otp",{phone,channel:"whatsapp",role:"player",purpose:"register"});
-    const c=CC.find(x=>x.iso===ra.cc)||CC[0];ra.pe164=phone;ra.pe164Label=`+${c.dial} ${digits}`;ra.sentAt=Date.now();ra.code="";ra.step=2;scrollTo(0,0)})}
+    const c=CC.find(x=>x.iso===ra.cc)||CC[0];
+    if(!(window.__FLX_ME||{}).otpRequired){
+      try{await raApi()("auth/register",{name:ra.n,phone,password:ra.pw,email:ra.e||undefined});ra.pw="";ra.step=3;loggedIn=true;try{window.__FLX_ME=await raApi()("auth/me")}catch{}scrollTo(0,0);return}
+      catch(e){if(!/6-digit code/.test(e.message||""))throw e;window.__FLX_ME={...(window.__FLX_ME||{}),otpRequired:true}}
+    }
+    await raApi()("auth/otp",{phone,channel:"whatsapp",role:"player",purpose:"register"});ra.pe164=phone;ra.pe164Label=`+${c.dial} ${digits}`;ra.sentAt=Date.now();ra.code="";ra.step=2;scrollTo(0,0)})}
   if(e.target.id==="ra-f2c"){e.preventDefault();raRun(async()=>{
     if(!/^\d{6}$/.test(ra.code))throw new Error("Enter all 6 digits");
     await raApi()("auth/register",{name:ra.n,phone:ra.pe164,code:ra.code,password:ra.pw,email:ra.e||undefined});

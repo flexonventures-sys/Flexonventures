@@ -6,7 +6,7 @@ import { body, HttpError, normPhone, ok, route } from "@/lib/http";
 import { db } from "@/lib/supabase";
 import { audit, requireUser } from "@/lib/session";
 import { razorpay } from "@/lib/razorpay";
-import { PROFILE_KEYS } from "@/lib/real";
+import { OTP_REQUIRED, PROFILE_KEYS } from "@/lib/real";
 
 const In = z.object({
   tournament: z.string(),
@@ -50,7 +50,8 @@ export const POST = route(async (req: Request) => {
 
   const { data: prof } = await db().from("profiles").select("phone_verified_at").eq("id", me.profileId).maybeSingle();
   const { data: player } = await db().from("players").select("id, full_name").eq("profile_id", me.profileId).maybeSingle();
-  if (!player || !prof?.phone_verified_at) throw new HttpError(400, "Verify your mobile on WhatsApp first");
+  if (!player) throw new HttpError(400, "Create your player profile first");
+  if (OTP_REQUIRED && !prof?.phone_verified_at) throw new HttpError(400, "Verify your mobile on WhatsApp first");
   // Registration details come from the profile, so players never type them twice
   const { data: pp } = await db().from("players").select("gender, age, dob, dupr_singles, dupr_doubles, dupr_id").eq("id", player.id).maybeSingle();
   const { data: pe } = await db().from("profiles").select("email, phone").eq("id", me.profileId).maybeSingle();

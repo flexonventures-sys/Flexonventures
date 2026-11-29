@@ -5,7 +5,7 @@ import { HttpError, ok, route } from "@/lib/http";
 import { db } from "@/lib/supabase";
 import { requireUser } from "@/lib/session";
 import { formatById } from "@/lib/formats/catalog";
-import { PROFILE_KEYS } from "@/lib/real";
+import { OTP_REQUIRED, PROFILE_KEYS } from "@/lib/real";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +45,7 @@ export const GET = route(async (_req: Request, ctx: { params: Promise<{ code: st
   const questions = ((t.form_fields ?? []) as { key: string; label: string; type: string; mode: string; options?: string[] }[])
     .filter((f) => f.mode !== "off" && !PROFILE_KEYS.has(f.key));
   const missing = [
-    !prof?.phone_verified_at && "verify your WhatsApp number",
+    OTP_REQUIRED && !prof?.phone_verified_at && "verify your WhatsApp number",
     !player?.age && "add your age",
     !(player?.gender && player.gender !== "X") && !player?.age && "add your sex",
   ].filter(Boolean) as string[];

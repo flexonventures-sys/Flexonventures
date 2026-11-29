@@ -44,7 +44,7 @@ export async function bootstrap(opts: { staff: boolean }) {
   const sb = db();
   const [players, tournaments, cats, matches, counts, catEntries, champs, events, courts] = await Promise.all([
     sb.from("players").select("id, code, full_name, locality, played, won, titles, rating, gender"),
-    sb.from("tournaments").select("id, code, name, type, status, progress_step, start_date, end_date, courts, capacity, reg_open, reg_close, fee_paise, fee_unit, rules, venues(name, address)").neq("status", "draft").order("start_date", { ascending: false }),
+    sb.from("tournaments").select("id, code, name, type, status, progress_step, start_date, end_date, courts, capacity, reg_open, reg_close, fee_paise, fee_unit, rules, venues(name, address)").neq("status", "draft").in("is_test", opts.staff ? [true, false] : [false]).order("start_date", { ascending: false }),
     sb.from("categories").select("id, tournament_id, name, stage, format_id, participant, capacity, sort").order("sort"),
     sb.from("matches").select("*").order("scheduled_at"),
     sb.from("tournament_counts").select("*"),
@@ -56,7 +56,8 @@ export async function bootstrap(opts: { staff: boolean }) {
   for (const r of [players, tournaments, cats, matches, counts, catEntries, champs, events, courts]) if (r.error) throw r.error;
 
   const pcode = new Map(players.data!.map((p) => [p.id, p.code as string]));
-  const P = Object.fromEntries(players.data!.map((p) => [p.code, {
+  // Format-test players ("VF M01" …) never appear in the public view
+  const P = Object.fromEntries(players.data!.filter((p) => opts.staff || !/^VF [MF]\d+$/.test(p.full_name)).map((p) => [p.code, {
     n: p.full_name, c: p.locality ?? "", pl: p.played, w: p.won, ti: p.titles, r: Number(p.rating).toFixed(2), g: p.gender, uuid: p.id,
   }]));
   const tcode = new Map(tournaments.data!.map((t) => [t.id, t.code as string]));
