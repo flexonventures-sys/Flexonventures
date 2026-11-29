@@ -2,6 +2,7 @@
 import { ok, route } from "@/lib/http";
 import { db } from "@/lib/supabase";
 import { caller } from "@/lib/session";
+import { captaincies } from "@/lib/owner";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,7 @@ export const GET = route(async () => {
   if (!me) return ok({ loggedIn: false });
   const [{ data: prof }, { data: player }] = await Promise.all([
     db().from("profiles").select("phone, phone_verified_at, email, full_name").eq("id", me.profileId).maybeSingle(),
-    db().from("players").select("id, code, full_name, gender, dob, locality, rating, phone_verified_at").eq("profile_id", me.profileId).maybeSingle(),
+    db().from("players").select("id, code, full_name, gender, dob, age, locality, rating, dupr_singles, dupr_doubles, dupr_id, photo_url, phone_verified_at").eq("profile_id", me.profileId).maybeSingle(),
   ]);
   let entries: { id: string; entryNo: string; tournamentCode: string; tournamentName: string; category: string; status: string; displayName: string; amount: number }[] = [];
   if (player) {
@@ -45,5 +46,7 @@ export const GET = route(async () => {
     phoneVerified: Boolean(prof?.phone_verified_at),
     player: player ?? null,
     entries,
+    // Every account logs in as a player; these are the tournaments where the organiser granted captain access
+    captainOf: await captaincies(me.profileId),
   });
 });

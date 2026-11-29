@@ -295,16 +295,23 @@ App.views.p=(q,id)=>{id=P[id]?id:"as";const p=P[id];const hist=T.filter(t=>t.sta
 App.views.me=()=>{const me=window.__FLX_ME||{};const dispName=me.name||reg.n||(me.player&&me.player.full_name)||"Player";const dispPhone=me.phone?String(me.phone).replace(/^\+91/,""):reg.p;
   if(!loggedIn&&loginRole!=="player")return `<div class="page" style="max-width:560px"><h1 class="title">Log in</h1><p class="sub">Choose who you are. Each role has its own login.</p>
   <button type="button" class="role" data-act="role" style="width:100%;text-align:left"><span class="ri" style="background:var(--court)">${I.user}</span><span><b>Player</b><small>Verify mobile via WhatsApp, enter tournaments and follow matches</small></span>${I.chev}</button>
-  <a class="role" href="/owner"><span class="ri" style="background:var(--green)">${I.users}</span><span><b>Team owner</b><small>Next tie, lineup, squad and fixtures. Registered mobile, WhatsApp code</small></span>${I.chev}</a>
+  <a class="role" href="/owner"><span class="ri" style="background:var(--green)">${I.users}</span><span><b>Team captain</b><small>Lineups, squad and next tie. Given by the organiser for a tournament; you keep your player login</small></span>${I.chev}</a>
+  <p class="muted" style="font-size:14px;margin:16px 0 0;text-align:center">New to Flexon? <a class="lnk" href="#/register">Create a player account</a></p>
 </div>`;
  if(!loggedIn)return `<div class="page" style="max-width:480px"><button class="back" data-act="unrole">${I.back}All logins</button><h1 class="title">Player log in</h1><p class="sub">We send a 6-digit code on WhatsApp or email. No password needed.</p>
   ${loginSent?`<p class="muted" style="margin:0 0 8px">Enter the 6-digit code we sent.</p>${otpBoxes(6)}<button class="btn full" data-act="login">Log in</button><div style="display:flex;justify-content:space-between;font-size:14px;margin:12px 0">${FLX.live?"":'<button class="lnk" data-act="fill-otp">Paste code</button>'}<button class="lnk" data-act="send">Resend code</button><button class="lnk" data-act="unrole">Start over</button></div>`:
   `<div class="seg" role="group"><button type="button" aria-pressed="${loginMode==="phone"}" data-act="lmode" data-v="phone">WhatsApp Mobile</button><button type="button" aria-pressed="${loginMode==="email"}" data-act="lmode" data-v="email">Email</button><button type="button" aria-pressed="${loginMode==="pw"}" data-act="lmode" data-v="pw">Password</button></div>
   ${loginMode==="pw"?`<div class="field"><label for="l-e">Email</label><input id="l-e" class="inp" type="email" placeholder="you@example.com" autocomplete="username"></div><div class="field"><label for="l-pw">Password</label><input id="l-pw" class="inp" type="password" autocomplete="current-password"></div><button class="btn full" data-act="pwlogin">Log in</button>`:loginMode==="phone"?`<div class="field"><label for="l-p">Mobile number</label><div class="phone"><span>+91</span><input id="l-p" class="inp" inputmode="numeric" maxlength="10" placeholder="98300 00000"></div></div><p class="muted" style="font-size:13px;margin:0 0 12px">Your 6-digit verification code arrives on WhatsApp.</p>`:`<div class="field"><label for="l-e">Email</label><input id="l-e" class="inp" type="email" placeholder="you@example.com"></div>`}
-  ${loginMode==="pw"?"":'<button class="btn full" data-act="send">Send code</button>'}`}</div>`;
+  ${loginMode==="pw"?"":'<button class="btn full" data-act="send">Send code</button>'}`}<p class="muted" style="font-size:14px;margin:16px 0 0;text-align:center">New here? <a class="lnk" href="#/register">Create an account</a></p></div>`;
   const list=me.entries||myEntries;const pCode=(me.player&&me.player.code)||"as";
-  return `<div class="page"><h1 class="title">${esc(dispName)}</h1><p class="sub">${dispPhone?`+91 ${esc(dispPhone)}`:esc(me.email||"Logged in")} ${me.phoneVerified?'<span class="tag ok" style="margin-left:6px">WhatsApp verified ✓</span>':""}</p>
-  <div class="list">${row({href:`#/p/${pCode}`,left:avatar(P[pCode]?pCode:Object.keys(P)[0]||"as"),t:"My player profile",m:"Stats and tournament history"})}</div>
+  const pl=me.player||{},capt=me.captainOf||[];
+  const ini=dispName.split(" ").filter(Boolean).map(w=>w[0]).slice(0,2).join("").toUpperCase();
+  const sexL={M:"Male",F:"Female",X:"Other"}[pl.gender]||"";
+  const facts=[pl.age?pl.age+" yrs":"",pl.age&&sexL?sexL:"",pl.dupr_singles?"DUPR singles "+(+pl.dupr_singles).toFixed(3):"",pl.dupr_doubles?"DUPR doubles "+(+pl.dupr_doubles).toFixed(3):"",pl.dupr_id?"DUPR ID "+pl.dupr_id:""].filter(Boolean);
+  return `<div class="page"><div class="me-head"><span class="av xl" ${pl.photo_url?`style="background:var(--surface) center/cover no-repeat url('${esc(pl.photo_url)}')"`:""}>${pl.photo_url?"":esc(ini||"P")}</span><div style="min-width:0"><h1 class="title">${esc(dispName)}</h1><p class="sub">${dispPhone?`+91 ${esc(dispPhone)}`:esc(me.email||"Logged in")} ${me.phoneVerified?'<span class="tag ok" style="margin-left:6px">WhatsApp verified ✓</span>':""}</p></div></div>
+  ${me.loggedIn?`<div class="me-facts">${facts.length?facts.map(f=>`<span class="tag line">${esc(f)}</span>`).join(""):'<span class="muted" style="font-size:13.5px">Add your age, sex and DUPR levels.</span>'}<a class="lnk" href="#/register?edit=1" style="font-size:14px">${pl.age?"Edit profile":"Complete profile"}</a></div>`:""}
+  ${capt.length?`<h2 class="h">Team captain</h2><p class="muted" style="font-size:13.5px;margin:-4px 0 10px">You are logged in as a player. Open captain view to manage your team.</p><div class="list">${capt.map(c=>row({href:"/owner",left:`<span class="me-cap">${I.users}</span>`,t:esc(c.teamName),m:`${esc(c.tournamentName)}${c.until?`, captain until ${new Date(c.until).toLocaleDateString("en-IN",{day:"numeric",month:"short"})}`:""}`,right:'<span class="tag open">Captain view</span>'})).join("")}</div>`:""}
+  <div class="list">${(P[pCode]?row({href:`#/p/${pCode}`,left:avatar(pCode),t:"My player profile",m:"Stats and tournament history"}):row({href:"#/register?edit=1",left:`<span class="av">${esc(ini||"P")}</span>`,t:"My player profile",m:"Stats appear after your first match. Edit your details"}))}</div>
   <h2 class="h">My entries (${list.length})</h2>${list.length?`<div class="list">${list.map(e=>row({href:`/t/${e.tournamentCode||e.t}`,t:esc(e.tournamentName||(tById(e.t)&&tById(e.t).name)||""),m:`${esc(e.category||e.cat)}, entry ${esc(e.entryNo||"#FX")}`,right:`<span class="tag ${e.status==="confirmed"||!e.status?"ok":"line"}">${esc(e.status||"Confirmed")}</span>`})).join("")}</div>`:`<p class="empty" style="padding:6px 0">No entries yet. <a class="lnk" href="#/tournaments">Find a tournament</a></p>`}
   <h2 class="h">Following</h2>${followed.size?`<div class="list">${[...followed].map(id=>mrow(mById(id))).join("")}</div>`:`<p class="empty" style="padding:6px 0">Tap Follow on any match to get alerts.</p>`}
   <button class="btn sec full" data-act="logout" style="margin-top:22px">Log out</button></div>`};
@@ -341,5 +348,79 @@ boot();
 if(!STILL)setInterval(()=>{["m102","m103"].forEach(id=>{if(Math.random()>.55)return;const m=mById(id);m.log.push({w:Math.random()<m.bias?0:1,t:(m.log.at(-1)||{t:0}).t+.5});if(st(m).done){m.log.pop();return}
   const r=parse();if(r.name==="match"&&r.arg===id){const y=scrollY;render();scrollTo(0,y);return}
   $$(`[data-m="${id}"]`).forEach(el=>{const d=document.createElement("div");d.innerHTML=el.classList.contains("sc")?stripCard(m,el.getAttribute("href")):mrow(m,el.getAttribute("href"));const n=d.firstElementChild;n.classList.add("flash");el.replaceWith(n)})})},5200);
+
+/* ---------------------------------------------------------------- account registration
+   #/register: 1 Account (name, email, mobile, password) -> 2 Player profile (photo, age, sex,
+   DUPR singles + doubles level, DUPR ID; photo and DUPR optional) -> 3 Done.
+   #/register?edit=1 reopens step 2 for a signed-in player. Live mode only (needs the API). */
+const ra={step:1,n:"",e:"",p:"",pw:"",age:"",sex:"",ds:"",dd:"",did:"",photo:null,photoUrl:"",busy:false,err:"",editing:false};
+const raApi=()=>window.FLX&&window.FLX.api;
+function raField(id,label,input,hint){return `<div class="field"><label for="${id}">${label}</label>${input}${hint?`<small class="muted" style="font-size:12.5px">${hint}</small>`:""}</div>`}
+App.views.register=q=>{
+  const me=window.__FLX_ME||{};
+  if(q.edit&&me.loggedIn&&!ra.editing&&ra.step!==3){const pl=me.player||{};Object.assign(ra,{step:2,n:me.name||pl.full_name||"",age:pl.age?String(pl.age):"",sex:pl.age&&pl.gender?pl.gender:"",ds:pl.dupr_singles?String(+pl.dupr_singles):"",dd:pl.dupr_doubles?String(+pl.dupr_doubles):"",did:pl.dupr_id||"",photoUrl:pl.photo_url||"",editing:true,err:""})}
+  if(!q.edit&&ra.step===1&&me.loggedIn)return `<div class="page" style="max-width:480px"><h1 class="title">You're signed in</h1><p class="sub">This account is already registered as ${esc(me.name||me.email||"a player")}.</p><a class="btn full" href="#/me">Go to my profile</a></div>`;
+  if(!FLX.live)return `<div class="page" style="max-width:480px"><h1 class="title">Create account</h1><p class="note warn">Registration needs the live site.</p></div>`;
+  const L=["Account","Player profile","Done"],s=ra.step;
+  const err=ra.err?`<p class="note warn" role="alert" style="margin:0 0 14px">${esc(ra.err)}</p>`:"";
+  let b="";
+  if(s===1)b=`<form id="ra-f1" novalidate>${err}
+    ${raField("ra-n","Full name",`<input id="ra-n" class="inp" value="${esc(ra.n)}" autocomplete="name" required maxlength="80">`)}
+    ${raField("ra-e","Email",`<input id="ra-e" class="inp" type="email" value="${esc(ra.e)}" autocomplete="email" placeholder="you@example.com" required>`)}
+    ${raField("ra-p",`WhatsApp mobile <span class="muted">(optional)</span>`,`<div class="phone"><span>+91</span><input id="ra-p" class="inp" inputmode="numeric" maxlength="10" value="${esc(ra.p)}" autocomplete="tel-national" placeholder="98300 00000"></div>`,"Verify it on WhatsApp later to enter tournaments.")}
+    ${raField("ra-pw","Password",`<input id="ra-pw" class="inp" type="password" value="${esc(ra.pw)}" autocomplete="new-password" minlength="8" required>`,"At least 8 characters.")}
+    <button class="btn full" type="submit" ${ra.busy?"disabled":""}>${ra.busy?"Creating account…":"Create account"}</button>
+    <p class="muted" style="font-size:14px;margin:14px 0 0;text-align:center">Already registered? <a class="lnk" href="#/me">Log in</a></p></form>`;
+  if(s===2){const sexBtn=(v,l)=>`<button type="button" aria-pressed="${ra.sex===v}" data-act="ra-sex" data-v="${v}">${l}</button>`;
+    const pic=ra.photo?(ra.photoPreview||(ra.photoPreview=URL.createObjectURL(ra.photo))):ra.photoUrl;
+    const ini=(ra.n||"P").split(" ").filter(Boolean).map(w=>w[0]).slice(0,2).join("").toUpperCase();
+    b=`<form id="ra-f2" novalidate>${err}
+    <div class="ra-photo"><span class="av xl" ${pic?`style="background:var(--surface) center/cover no-repeat url('${esc(pic)}')"`:""}>${pic?"":esc(ini)}</span>
+      <div><b style="display:block;font-size:15px">Profile picture <span class="muted" style="font-weight:400">(optional)</span></b><small class="muted" style="font-size:12.5px">JPG, PNG or WebP, up to 2 MB</small>
+      <label class="btn sec ra-up">${pic?"Change photo":"Upload photo"}<input id="ra-ph" type="file" accept="image/jpeg,image/png,image/webp" hidden></label></div></div>
+    <div class="two">${raField("ra-age","Age",`<input id="ra-age" class="inp" inputmode="numeric" maxlength="3" value="${esc(ra.age)}" required>`)}
+      <div class="field"><span class="lab">Sex</span><div class="seg" role="group" aria-label="Sex" style="margin:0">${sexBtn("M","Male")}${sexBtn("F","Female")}${sexBtn("X","Other")}</div></div></div>
+    <h2 class="h ra-h">DUPR <small class="muted">optional, add any time</small></h2>
+    <div class="two">${raField("ra-ds","Singles level",`<input id="ra-ds" class="inp" inputmode="decimal" placeholder="e.g. 3.750" value="${esc(ra.ds)}">`)}${raField("ra-dd","Doubles level",`<input id="ra-dd" class="inp" inputmode="decimal" placeholder="e.g. 4.020" value="${esc(ra.dd)}">`)}</div>
+    ${raField("ra-did","DUPR ID",`<input id="ra-did" class="inp" value="${esc(ra.did)}" maxlength="20" autocapitalize="characters" placeholder="e.g. 7XK2QM">`)}
+    <button class="btn full" type="submit" ${ra.busy?"disabled":""}>${ra.busy?"Saving…":ra.editing?"Save profile":"Save and finish"}</button>
+    ${ra.editing?"":`<p class="muted" style="font-size:13px;margin:12px 0 0;text-align:center">Age and sex are needed for category eligibility.</p>`}</form>`}
+  if(s===3)b=`<div class="done"><span class="tick">${I.tick}</span><h2>Welcome, ${esc((ra.n||"player").split(" ")[0])}</h2><p class="muted">Your player account is ready. You log in as a player. If an organiser makes you a team captain for a tournament, that option appears on your profile.</p>
+    <a class="btn full" href="#/tournaments" style="margin-top:14px">Find a tournament</a><a class="btn sec full" href="#/me" style="margin-top:8px">My profile</a></div>`;
+  const title=ra.editing?"Edit profile":s===1?"Create account":s===2?"Your player profile":"You're in";
+  return `<div class="page" style="max-width:560px">${s===1?backLink("#/me","Log in"):ra.editing?backLink("#/me","My profile"):""}<h1 class="title">${title}</h1>${!ra.editing&&s<3?`<div class="steps">${L.map((l,i)=>`<i class="${i<s?"on":""}"></i>`).join("")}</div><p class="step-l">Step ${s} of 3: ${L[s-1]}</p>`:""}${b}</div>`;
+};
+App.tabOf.register="me";
+Acts["ra-sex"]=a=>{ra.sex=a.dataset.v;$$("[data-act=ra-sex]").forEach(x=>x.setAttribute("aria-pressed",x===a))};
+function raKeep(){const ids={n:"ra-n",e:"ra-e",p:"ra-p",age:"ra-age",ds:"ra-ds",dd:"ra-dd",did:"ra-did"};for(const k in ids){const el=$("#"+ids[k]);if(el)ra[k]=el.value.trim()}const pw=$("#ra-pw");if(pw)ra.pw=pw.value}
+async function raRun(fn){if(ra.busy)return;raKeep();ra.err="";ra.busy=true;render();try{await fn()}catch(e){ra.err=e.message||"Something went wrong"}ra.busy=false;if(parse().name==="register")render();if(ra.err){const al=$("[role=alert]");al&&al.scrollIntoView({block:"center"})}}
+document.addEventListener("submit",e=>{
+  if(e.target.id==="ra-f1"){e.preventDefault();raRun(async()=>{
+    const p=ra.p.replace(/\D/g,"");
+    if(ra.n.length<2)throw new Error("Enter your full name");
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ra.e))throw new Error("Enter a valid email");
+    if(p&&p.length!==10)throw new Error("Mobile number must be 10 digits");
+    if(ra.pw.length<8)throw new Error("Password needs at least 8 characters");
+    await raApi()("auth/register",{name:ra.n,email:ra.e,password:ra.pw,phone:p||undefined});
+    ra.pw="";ra.step=2;loggedIn=true;
+    try{window.__FLX_ME=await raApi()("auth/me")}catch{}
+    scrollTo(0,0)})}
+  if(e.target.id==="ra-f2"){e.preventDefault();raRun(async()=>{
+    const age=+ra.age;if(!Number.isInteger(age)||age<5||age>100)throw new Error("Enter your age (5 to 100)");
+    if(!ra.sex)throw new Error("Choose your sex");
+    const lvl=(v,l)=>{if(!v)return null;const n=+v;if(!(n>=1&&n<=8))throw new Error(l+" DUPR level must be between 1.000 and 8.000");return Math.round(n*1000)/1000};
+    const ds=lvl(ra.ds,"Singles"),dd=lvl(ra.dd,"Doubles");
+    if(ra.did&&!/^[A-Za-z0-9-]{3,20}$/.test(ra.did))throw new Error("DUPR ID should be letters and numbers");
+    if(ra.photo){const fd=new FormData();fd.append("photo",ra.photo);const r=await fetch("/api/profile/photo",{method:"POST",body:fd,credentials:"same-origin"});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error((j.error&&(j.error.message||j.error))||"Photo upload failed");ra.photoUrl=j.url;ra.photo=null;ra.photoPreview=null}
+    await raApi()("profile",{name:ra.editing?ra.n:undefined,age,gender:ra.sex,duprSingles:ds,duprDoubles:dd,duprId:ra.did||null},"PATCH");
+    try{window.__FLX_ME=await raApi()("auth/me")}catch{}
+    if(ra.editing){ra.editing=false;ra.step=1;toast("Profile saved");location.hash="#/me";return}
+    ra.step=3;scrollTo(0,0)})}
+});
+document.addEventListener("change",e=>{if(e.target.id!=="ra-ph")return;const f=e.target.files&&e.target.files[0];if(!f)return;
+  if(!/^image\/(jpeg|png|webp)$/.test(f.type)){toast("Use a JPG, PNG or WebP photo");return}
+  if(f.size>2*1024*1024){toast("Photo must be under 2 MB");return}
+  raKeep();ra.photo=f;ra.photoPreview=null;render()});
+window.addEventListener("hashchange",()=>{if(parse().name!=="register"){if(ra.step===3||ra.editing){ra.step=1;ra.editing=false}ra.err=""}});
 
 })();

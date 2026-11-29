@@ -1,6 +1,8 @@
 // Console: teams for any team format, with owner assignment and squads.
 // POST { tournament, name, colour?, ownerUserId?, players?: [ids] }
-// PATCH { id, name?, colour?, ownerUserId?: string | null, access?, players? }   DELETE { id }
+// PATCH { id, name?, colour?, ownerUserId?: string | null, ownerUntil?: ISO | null, access?, players? }
+// Team captain = the team owner: a player upgraded for this one tournament (optionally until a date),
+// downgraded by clearing ownerUserId or pausing access. They always keep their normal player login.   DELETE { id }
 import { z } from "zod";
 import { body, HttpError, ok, route } from "@/lib/http";
 import { db } from "@/lib/supabase";
@@ -34,11 +36,22 @@ export const POST = route(async (req: Request) => {
   return ok({ id: team.id }, { status: 201 });
 });
 
+/** Back to a plain player once someone captains no team at all (staff roles are never touched). */
+async function demoteIfNoTeams(profileId: string | null | undefined) {
+  if (!profileId) return;
+  const { data: rest } = await db().from("teams").select("id").eq("owner_profile", profileId).limit(1);
+  if (!rest?.length) await db().from("profiles").update({ role: "player" }).eq("id", profileId).eq("role", "team_owner");
+}
+
 export const PATCH = route(async (req: Request) => {
   const staff = await requireStaff();
-  const i = await body(req, z.object({ id: z.string().uuid(), name: z.string().min(2).max(80).optional(), colour: z.string().max(20).optional(), ownerUserId: z.string().uuid().nullable().optional(), access: z.boolean().optional(), players: z.array(z.string().uuid()).optional() }));
-  await db().from("teams").update({ ...(i.name && { name: i.name }), ...(i.colour && { colour: i.colour }), ...(i.access !== undefined && { owner_access: i.access }), ...(await ownerFields(i.ownerUserId)) }).eq("id", i.id);
+  const i = await body(req, z.object({ id: z.string().uuid(), name: z.string().min(2).max(80).optional(), colour: z.string().max(20).optional(), ownerUserId: z.string().uuid().nullable().optional(), access: z.boolean().optional(), ownerUntil: z.string().datetime({ offset: true }).nullable().optional(), players: z.array(z.string().uuid()).optional() }));
+  if (i.ownerUntil && new Date(i.ownerUntil).getTime() <= Date.now()) throw new HttpError(400, "Captain access must end in the future");
+  const { data: before } = await db().from("teams").select("owner_profile").eq("id", i.id).maybeSingle();
+  if (!before) throw new HttpError(404, "Team not found");
+  await db().from("teams").update({ ...(i.ownerUntil !== undefined && { owner_until: i.ownerUntil }), ...(i.ownerUserId === null && { owner_until: null }), ...(i.name && { name: i.name }), ...(i.colour && { colour: i.colour }), ...(i.access !== undefined && { owner_access: i.access }), ...(await ownerFields(i.ownerUserId)) }).eq("id", i.id);
   if (i.name) await db().from("entries").update({ display_name: i.name }).eq("team_id", i.id);
+  if (i.ownerUserId !== undefined && before.owner_profile && before.owner_profile !== i.ownerUserId) await demoteIfNoTeams(before.owner_profile);
   await setSquad(i.id, i.players);
   await audit(staff.profileId, "team.edit", "team", i.id, i);
   return ok();
@@ -53,7 +66,9 @@ export const DELETE = route(async (req: Request) => {
     if (used?.length) throw new HttpError(409, "This team has played");
     await db().from("entries").delete().eq("team_id", id);
   }
+  const { data: gone } = await db().from("teams").select("owner_profile").eq("id", id).maybeSingle();
   await db().from("teams").delete().eq("id", id);
+  await demoteIfNoTeams(gone?.owner_profile);
   await audit(staff.profileId, "team.delete", "team", id);
   return ok();
 });

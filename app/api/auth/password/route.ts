@@ -5,6 +5,7 @@ import { z } from "zod";
 import { body, clearRateLimit, clientIp, HttpError, ok, rateLimit, route } from "@/lib/http";
 import { db, userClient } from "@/lib/supabase";
 import { audit } from "@/lib/session";
+import { captainActive } from "@/lib/captain";
 
 const In = z.object({
   email: z.string().email("Enter a valid email"),
@@ -32,8 +33,8 @@ export const POST = route(async (req: Request) => {
     throw new HttpError(403, "This account cannot use this login");
   }
   if (i.role === "team_owner") {
-    const { data: t } = await db().from("teams").select("id").eq("owner_profile", data.user.id).eq("owner_access", true).limit(1);
-    if (!t?.length) { await sb.auth.signOut(); throw new HttpError(403, "No team is registered to this account"); }
+    const { data: t } = await db().from("teams").select("owner_access, owner_until").eq("owner_profile", data.user.id);
+    if (!(t ?? []).some((x) => captainActive(x))) { await sb.auth.signOut(); throw new HttpError(403, "This account has no active team captain access"); }
   }
   clearRateLimit(toKey);
   await audit(data.user.id, "auth.login", "profile", data.user.id, { via: "password" });

@@ -503,3 +503,17 @@ button.sqc{width:100%;font:inherit;color:inherit;cursor:pointer}
 .field{grid-template-columns:minmax(0,1fr);min-width:0}
 .inp{min-width:0}
 input[type=date].inp{padding:0 8px;font-size:15px}
+/* registration + profile */
+.ra-photo{display:flex;gap:14px;align-items:center;margin:4px 0 18px}
+.ra-photo .av{flex:0 0 76px;overflow:hidden}
+.ra-up{height:40px;margin-top:8px;cursor:pointer;padding:0 18px}
+.ra-h{font-size:20px;margin:8px 0 10px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ra-h small{font:400 13px/1.2 'Instrument Sans',system-ui,sans-serif}
+.me-head{display:flex;gap:14px;align-items:center;margin-bottom:6px}
+.me-head .title{overflow-wrap:anywhere}
+.me-head .sub{margin-bottom:0}
+.me-facts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 4px}
+.me-facts .lnk{margin-left:4px}
+.me-cap{width:44px;height:44px;flex:0 0 44px;border-radius:50%;display:grid;place-items:center;color:#fff;background:var(--green)}
+.me-cap svg{width:20px;height:20px}
+.seg button{min-width:0;padding:0 6px}
