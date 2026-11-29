@@ -2,7 +2,7 @@
 // Email + password login, handled entirely by Supabase Auth (signInWithPassword).
 // Organisers and admins must have an organiser/admin profile; team owners must own a team.
 import { z } from "zod";
-import { body, clientIp, HttpError, ok, rateLimit, route } from "@/lib/http";
+import { body, clearRateLimit, clientIp, HttpError, ok, rateLimit, route } from "@/lib/http";
 import { db, userClient } from "@/lib/supabase";
 import { audit } from "@/lib/session";
 
@@ -15,8 +15,10 @@ const In = z.object({
 export const POST = route(async (req: Request) => {
   const i = await body(req, In);
   const email = i.email.toLowerCase().trim();
-  rateLimit("pw:ip:" + clientIp(req), 20, 15 * 60_000);
-  rateLimit("pw:to:" + email, 6, 15 * 60_000);
+  const ipKey = "pw:ip:" + clientIp(req);
+  const toKey = "pw:to:" + email;
+  rateLimit(ipKey, 60, 15 * 60_000);
+  rateLimit(toKey, 15, 15 * 60_000);
 
   const sb = await userClient();
   const { data, error } = await sb.auth.signInWithPassword({ email, password: i.password });
@@ -33,6 +35,7 @@ export const POST = route(async (req: Request) => {
     const { data: t } = await db().from("teams").select("id").eq("owner_profile", data.user.id).eq("owner_access", true).limit(1);
     if (!t?.length) { await sb.auth.signOut(); throw new HttpError(403, "No team is registered to this account"); }
   }
+  clearRateLimit(toKey);
   await audit(data.user.id, "auth.login", "profile", data.user.id, { via: "password" });
   return ok({ role, name: p?.full_name ?? "" });
 });

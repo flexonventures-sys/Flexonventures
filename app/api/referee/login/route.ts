@@ -3,7 +3,7 @@
 // referee is signed in through Supabase Auth as that court's service user, whose app_metadata
 // limits it to one court of one tournament. All sessions in the app are Supabase sessions.
 import { z } from "zod";
-import { body, clientIp, HttpError, ok, rateLimit, route } from "@/lib/http";
+import { body, clearRateLimit, clientIp, HttpError, ok, rateLimit, route } from "@/lib/http";
 import { db, userClient } from "@/lib/supabase";
 
 const In = z.object({
@@ -14,7 +14,8 @@ const In = z.object({
 
 export const POST = route(async (req: Request) => {
   const i = await body(req, In);
-  rateLimit(`pin:${clientIp(req)}:${i.tournament}:${i.court}`, 5, 10 * 60_000);
+  const pinKey = `pin:${clientIp(req)}:${i.tournament}:${i.court}`;
+  rateLimit(pinKey, 15, 10 * 60_000);
   const { data: t } = await db().from("tournaments").select("id").eq("code", i.tournament).maybeSingle();
   if (!t) throw new HttpError(404, "Tournament not found");
   const { data: good } = await db().rpc("check_court_pin", { p_tournament: t.id, p_court: i.court, p_pin: i.pin });
@@ -41,5 +42,6 @@ export const POST = route(async (req: Request) => {
   const sb = await userClient();
   const { error: ve } = await sb.auth.verifyOtp({ token_hash: tokenHash, type: "email" });
   if (ve) { console.error("referee session", ve.message); throw new HttpError(401, "Could not start the court session"); }
+  clearRateLimit(pinKey);
   return ok({ court: i.court });
 });

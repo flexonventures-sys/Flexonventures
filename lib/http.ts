@@ -29,13 +29,28 @@ export async function body<S extends ZodTypeAny>(req: Request, schema: S): Promi
 // backstop (proposal section 14: rate-limited codes).
 const hits = new Map<string, { n: number; reset: number }>();
 export function rateLimit(key: string, max: number, windowMs: number) {
-  const now = Date.now(), h = hits.get(key);
+  const now = Date.now();
+  if (hits.size > 500) {
+    for (const [k, v] of hits) if (v.reset < now) hits.delete(k);
+  }
+  const h = hits.get(key);
   if (!h || h.reset < now) { hits.set(key, { n: 1, reset: now + windowMs }); return; }
-  if (++h.n > max) throw new HttpError(429, "Too many attempts. Try again in a few minutes.");
+  if (++h.n > max) {
+    const mins = Math.max(1, Math.ceil((h.reset - now) / 60_000));
+    throw new HttpError(429, `Too many attempts. Try again in ${mins} minute${mins === 1 ? "" : "s"}.`);
+  }
+}
+
+export function clearRateLimit(key: string) {
+  hits.delete(key);
 }
 
 export const clientIp = (req: Request) =>
-  req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "unknown";
+  req.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim()
+  || req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
+  || req.headers.get("x-real-ip")
+  || req.headers.get("cf-connecting-ip")
+  || "unknown";
 
 export const normPhone = (p?: string | null) => {
   if (!p) return "";

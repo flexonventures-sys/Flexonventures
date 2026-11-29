@@ -11,7 +11,7 @@ export const POST = route(async (req: Request) => {
   const me = await requireUser();
   const { phone } = await body(req, z.object({ phone: z.string() }));
   const p = normPhone(phone);
-  rateLimit("phone:" + me.profileId + clientIp(req), 4, 10 * 60_000);
+  rateLimit("phone:" + me.profileId + clientIp(req), 10, 10 * 60_000);
 
   const cfg = await getWhatsAppConfig();
   if (cfg.token && cfg.phoneNumberId) {

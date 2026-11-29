@@ -21,8 +21,8 @@ export const POST = route(async (req: Request) => {
   const phone = i.phone ? normPhone(i.phone) : "";
   const email = i.email?.toLowerCase().trim() ?? "";
   if (!phone && !email) throw new HttpError(400, "Enter your mobile number or email");
-  rateLimit("otp:ip:" + clientIp(req), 12, 15 * 60_000);
-  rateLimit("otp:to:" + (phone || email), 4, 10 * 60_000);
+  rateLimit("otp:ip:" + clientIp(req), 60, 15 * 60_000);
+  rateLimit("otp:to:" + (phone || email), 10, 10 * 60_000);
 
   if (i.role === "organiser") {
     if (!email) throw new HttpError(400, "Organisers log in with their work email");

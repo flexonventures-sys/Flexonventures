@@ -2,7 +2,7 @@
 // Verifies the 6-digit code (direct WhatsApp Cloud API OTP or Supabase email/SMS OTP),
 // mints a Supabase session, and creates/updates the profile + verified player record.
 import { z } from "zod";
-import { body, clientIp, HttpError, normPhone, ok, rateLimit, route } from "@/lib/http";
+import { body, clearRateLimit, clientIp, HttpError, normPhone, ok, rateLimit, route } from "@/lib/http";
 import { db, userClient } from "@/lib/supabase";
 import { audit } from "@/lib/session";
 import { mintPhoneSession, verifyDirectWhatsAppOtp } from "@/lib/otp";
@@ -24,7 +24,8 @@ export const POST = route(async (req: Request) => {
   const phone = i.phone ? normPhone(i.phone) : "";
   const email = i.email?.toLowerCase().trim() ?? "";
   if (!phone && !email) throw new HttpError(400, "Missing mobile number or email");
-  rateLimit("verify:" + (phone || email || clientIp(req)), 8, 10 * 60_000);
+  const vKey = "verify:" + (phone || email || clientIp(req));
+  rateLimit(vKey, 20, 10 * 60_000);
 
   let uid: string;
   if (phone) {
@@ -116,6 +117,7 @@ export const POST = route(async (req: Request) => {
     }).eq("id", player.id);
   }
 
+  clearRateLimit(vKey);
   await audit(uid, "auth.login", "profile", uid, { via: phone ? "whatsapp" : "email" });
   return ok({ role, player: player?.code ?? null, phoneVerified: Boolean(phone) });
 });
