@@ -72,38 +72,18 @@ export async function issueWhatsAppOtp(phoneE164: string, purpose: OtpPurpose, p
     );
   }
 
-  // Enforce per-phone resend cooldown
-  const { data: recent } = await db()
-    .from("whatsapp_otps")
-    .select("created_at")
-    .eq("phone", phoneE164)
-    .is("verified_at", null)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (recent) {
-    const elapsedSec = Math.floor((Date.now() - new Date(recent.created_at).getTime()) / 1000);
-    if (elapsedSec < RESEND_COOLDOWN_SEC) {
-      throw new HttpError(429, `Wait ${RESEND_COOLDOWN_SEC - elapsedSec}s before requesting another WhatsApp code`);
-    }
-  }
-
+  // Cooldown check + insert happen atomically in the database (per-phone lock), so a double tap or
+  // parallel requests can never issue and send more than one code inside the cooldown window.
   const code = String(randomInt(100000, 1000000));
   const expiresAt = new Date(Date.now() + OTP_TTL_MS).toISOString();
-  const { data: row, error } = await db()
-    .from("whatsapp_otps")
-    .insert({
-      phone: phoneE164,
-      purpose,
-      code_hash: hashOtp(phoneE164, code),
-      expires_at: expiresAt,
-      profile_id: profileId ?? null,
-      delivery_status: "sending",
-    })
-    .select("id")
-    .single();
+  const { data: rowId, error } = await db().rpc("claim_whatsapp_otp", {
+    p_phone: phoneE164, p_purpose: purpose, p_code_hash: hashOtp(phoneE164, code),
+    p_expires: expiresAt, p_profile: profileId ?? null, p_cooldown_sec: RESEND_COOLDOWN_SEC,
+  });
+  const wait = /otp_cooldown:(d+)/.exec(error?.message ?? "");
+  if (wait) throw new HttpError(429, `Wait ${Math.max(1, +wait[1])}s before requesting another WhatsApp code`);
   if (error) throw error;
+  const row = { id: rowId as string };
 
   try {
     const msgId = await sendWhatsAppOtp(phoneE164, code, cfg);
