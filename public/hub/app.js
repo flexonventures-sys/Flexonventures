@@ -188,7 +188,7 @@ App.views.home=()=>{const live=M.filter(m=>m.status==="live"),next=M.filter(m=>m
   <p class="ftr">Team owner? <a href="/owner">Log in here</a></p>`};
 const followed=new Set(); let loggedIn=false; const myEntries=[];
 const reg={step:1,cat:null,n:"",p:"",e:"",dob:"",tshirt:"M",gender:"M",dupr:"",lastReceipt:null,skipOtp:false};
-let loginMode="phone",loginSent=false;
+let loginMode="phone",loginSent=false,pwBy="phone";
 window.__FLX_STATE={get loggedIn(){return loggedIn},set loggedIn(v){loggedIn=v},myEntries,reg,get loginSent(){return loginSent},set loginSent(v){loginSent=v}};
 
 App.views.matches=(q)=>{const s=q.s||"live";const set={live:M.filter(m=>m.status==="live"),up:M.filter(m=>m.status==="upcoming"),done:M.filter(m=>m.status==="done")}[s];
@@ -284,7 +284,8 @@ App.views.enter=(q,id)=>{const t=tById(id)||T[0];
 App.views.players=()=>`<div class="page"><h1 class="title">Players</h1><label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">Search players</span><input id="pq" type="search" placeholder="Search by name or area" autocomplete="off"></label><div class="list" id="plist">${plist("")}</div></div>`;
 function plist(v){const ids=Object.keys(P).filter(k=>(P[k].n+" "+P[k].c).toLowerCase().includes(v)).sort((a,b)=>P[b].w/P[b].pl-P[a].w/P[a].pl);
   return ids.map(id=>row({href:`#/p/${id}`,left:avatar(id),t:esc(P[id].n),m:`${esc(P[id].c)}, ${P[id].ti} title${P[id].ti===1?"":"s"}`,right:`<span class="bignum">${Math.round(P[id].w/P[id].pl*100)}%<small>won</small></span>`})).join("")||`<p class="empty">No player matches "${esc(v)}".</p>`}
-App.views.p=(q,id)=>{id=P[id]?id:"as";const p=P[id];const hist=T.filter(t=>t.status!=="upcoming").map(t=>{const c=(t.champs||[]).find(c=>c.includes(id));return[t,c?"Champion":t.status==="live"?"Playing":["Semi-final","Quarter-final","Group stage"][(id.charCodeAt(0)+t.id.length)%3],c?c[0]:t.cats[id.charCodeAt(1)%t.cats.length]]});
+App.views.p=(q,id)=>{const p=P[id];if(!p){const me=window.__FLX_ME||{};const myP=me.player&&me.player.code===id?me.player:null;if(!myP)return `<div class="page">${backLink("#/players","Players")}<h1 class="title">Player not found</h1></div>`;const init=(myP.full_name||"P").trim().split(/\s+/).map(w=>w[0]||"").join("").slice(0,2).toUpperCase();return `<div class="page">${backLink("#/me","Me")}<div style="display:flex;gap:14px;align-items:center;margin:6px 0 4px"><span class="av xl" style="background:var(--court)">${esc(init)}</span><div><h1 class="title" style="margin:0">${esc(myP.full_name)}</h1><div class="muted" style="font-size:14px">${esc(myP.locality||"Flexon player")}, DUPR ${Number(myP.rating||3).toFixed(2)}</div></div></div><dl class="facts"><div><dt>Matches</dt><dd>0</dd></div><div><dt>Won</dt><dd>0</dd></div><div><dt>Win rate</dt><dd>0%</dd></div><div><dt>Titles</dt><dd>0</dd></div></dl></div>`}
+  const hist=T.filter(t=>t.status!=="upcoming").map(t=>{const c=(t.champs||[]).find(c=>c.includes(id));return[t,c?"Champion":t.status==="live"?"Playing":["Semi-final","Quarter-final","Group stage"][(id.charCodeAt(0)+t.id.length)%3],c?c[0]:t.cats[id.charCodeAt(1)%t.cats.length]]});
   const lv=M.find(m=>m.status==="live"&&(m.A.includes(id)||m.B.includes(id)));
   return `<div class="page">${backLink("#/players","Players")}<div style="display:flex;gap:14px;align-items:center;margin:6px 0 4px">${avatar(id,"xl")}<div><h1 class="title" style="margin:0">${esc(p.n)}</h1><div class="muted" style="font-size:14px">${esc(p.c)}, DUPR ${p.r}</div></div></div>
   ${lv?`<a class="note warn" href="#/match/${lv.id}" style="margin-top:12px">${I.play}<span><b>On court now</b>, Court ${lv.court}. Tap to follow the score.</span></a>`:""}
@@ -296,14 +297,14 @@ App.views.me=()=>{const me=window.__FLX_ME||{};const dispName=me.name||reg.n||(m
   if(!loggedIn&&loginRole!=="player")return `<div class="page" style="max-width:560px"><h1 class="title">Log in</h1><p class="sub">Choose who you are. Each role has its own login.</p>
   <button type="button" class="role" data-act="role" style="width:100%;text-align:left"><span class="ri" style="background:var(--court)">${I.user}</span><span><b>Player</b><small>Verify mobile via WhatsApp, enter tournaments and follow matches</small></span>${I.chev}</button>
   <a class="role" href="/owner"><span class="ri" style="background:var(--green)">${I.users}</span><span><b>Team captain</b><small>Lineups, squad and next tie. Given by the organiser for a tournament; you keep your player login</small></span>${I.chev}</a>
-  <p class="muted" style="font-size:14px;margin:16px 0 0;text-align:center">New to Flexon? <a class="lnk" href="#/register">Create a player account</a></p>
+  <div class="create-acc"><p>New to Flexon?</p><a class="btn sec full" href="#/register">Create new account</a></div>
 </div>`;
- if(!loggedIn)return `<div class="page" style="max-width:480px"><button class="back" data-act="unrole">${I.back}All logins</button><h1 class="title">Player log in</h1><p class="sub">We send a 6-digit code on WhatsApp or email. No password needed.</p>
+ if(!loggedIn)return `<div class="page" style="max-width:480px"><button class="back" data-act="unrole">${I.back}All logins</button><h1 class="title">Player log in</h1><p class="sub">Log in with a 6-digit WhatsApp code, or your password.</p>
   ${loginSent?`<p class="muted" style="margin:0 0 8px">Enter the 6-digit code we sent.</p>${otpBoxes(6)}<button class="btn full" data-act="login">Log in</button><div style="display:flex;justify-content:space-between;font-size:14px;margin:12px 0">${FLX.live?"":'<button class="lnk" data-act="fill-otp">Paste code</button>'}<button class="lnk" data-act="send">Resend code</button><button class="lnk" data-act="unrole">Start over</button></div>`:
   `<div class="seg" role="group"><button type="button" aria-pressed="${loginMode==="phone"}" data-act="lmode" data-v="phone">WhatsApp Mobile</button><button type="button" aria-pressed="${loginMode==="email"}" data-act="lmode" data-v="email">Email</button><button type="button" aria-pressed="${loginMode==="pw"}" data-act="lmode" data-v="pw">Password</button></div>
-  ${loginMode==="pw"?`<div class="field"><label for="l-e">Email</label><input id="l-e" class="inp" type="email" placeholder="you@example.com" autocomplete="username"></div><div class="field"><label for="l-pw">Password</label><input id="l-pw" class="inp" type="password" autocomplete="current-password"></div><button class="btn full" data-act="pwlogin">Log in</button>`:loginMode==="phone"?`<div class="field"><label for="l-p">Mobile number</label><div class="phone"><span>+91</span><input id="l-p" class="inp" inputmode="numeric" maxlength="10" placeholder="98300 00000"></div></div><p class="muted" style="font-size:13px;margin:0 0 12px">Your 6-digit verification code arrives on WhatsApp.</p>`:`<div class="field"><label for="l-e">Email</label><input id="l-e" class="inp" type="email" placeholder="you@example.com"></div>`}
-  ${loginMode==="pw"?"":'<button class="btn full" data-act="send">Send code</button>'}`}<p class="muted" style="font-size:14px;margin:16px 0 0;text-align:center">New here? <a class="lnk" href="#/register">Create an account</a></p></div>`;
-  const list=me.entries||myEntries;const pCode=(me.player&&me.player.code)||"as";
+  ${loginMode==="pw"?`${pwBy==="email"?`<div class="field"><label for="l-e">Email</label><input id="l-e" class="inp" type="email" placeholder="you@example.com" autocomplete="username"></div>`:`<div class="field"><label for="l-pp">Mobile number</label>${phoneField("l-pp","")}</div>`}<div class="field"><label for="l-pw">Password</label><input id="l-pw" class="inp" type="password" autocomplete="current-password"></div><button class="btn full" data-act="pwlogin">Log in</button><div class="ra-row"><button type="button" class="lnk" data-act="pwby">${pwBy==="email"?"Use mobile number instead":"Use email instead"}</button><a class="lnk" href="#/reset">Forgot password?</a></div>`:loginMode==="phone"?`<div class="field"><label for="l-p">Mobile number</label>${phoneField("l-p","")}</div><p class="muted" style="font-size:13px;margin:0 0 12px">Your 6-digit verification code arrives on WhatsApp.</p>`:`<div class="field"><label for="l-e">Email</label><input id="l-e" class="inp" type="email" placeholder="you@example.com"></div>`}
+  ${loginMode==="pw"?"":'<button class="btn full" data-act="send">Send code</button>'}`}<div class="create-acc"><p>New to Flexon?</p><a class="btn sec full" href="#/register">Create new account</a></div></div>`;
+  const list=me.entries||myEntries;const pCode=(me.player&&me.player.code)||"";
   const pl=me.player||{},capt=me.captainOf||[];
   const ini=dispName.split(" ").filter(Boolean).map(w=>w[0]).slice(0,2).join("").toUpperCase();
   const sexL={M:"Male",F:"Female",X:"Other"}[pl.gender]||"";
@@ -311,7 +312,8 @@ App.views.me=()=>{const me=window.__FLX_ME||{};const dispName=me.name||reg.n||(m
   return `<div class="page"><div class="me-head"><span class="av xl" ${pl.photo_url?`style="background:var(--surface) center/cover no-repeat url('${esc(pl.photo_url)}')"`:""}>${pl.photo_url?"":esc(ini||"P")}</span><div style="min-width:0"><h1 class="title">${esc(dispName)}</h1><p class="sub">${dispPhone?`+91 ${esc(dispPhone)}`:esc(me.email||"Logged in")} ${me.phoneVerified?'<span class="tag ok" style="margin-left:6px">WhatsApp verified ✓</span>':""}</p></div></div>
   ${me.loggedIn?`<div class="me-facts">${facts.length?facts.map(f=>`<span class="tag line">${esc(f)}</span>`).join(""):'<span class="muted" style="font-size:13.5px">Add your age, sex and DUPR levels.</span>'}<a class="lnk" href="#/register?edit=1" style="font-size:14px">${pl.age?"Edit profile":"Complete profile"}</a></div>`:""}
   ${capt.length?`<h2 class="h">Team captain</h2><p class="muted" style="font-size:13.5px;margin:-4px 0 10px">You are logged in as a player. Open captain view to manage your team.</p><div class="list">${capt.map(c=>row({href:"/owner",left:`<span class="me-cap">${I.users}</span>`,t:esc(c.teamName),m:`${esc(c.tournamentName)}${c.until?`, captain until ${new Date(c.until).toLocaleDateString("en-IN",{day:"numeric",month:"short"})}`:""}`,right:'<span class="tag open">Captain view</span>'})).join("")}</div>`:""}
-  <div class="list">${(P[pCode]?row({href:`#/p/${pCode}`,left:avatar(pCode),t:"My player profile",m:"Stats and tournament history"}):row({href:"#/register?edit=1",left:`<span class="av">${esc(ini||"P")}</span>`,t:"My player profile",m:"Stats appear after your first match. Edit your details"}))}</div>
+  ${openRegsHtml(me)}
+  <div class="list">${(pCode&&P[pCode]?row({href:`#/p/${pCode}`,left:avatar(pCode),t:"My player profile",m:"Stats and tournament history"}):row({href:"#/register?edit=1",left:`<span class="av">${esc(ini||"P")}</span>`,t:"My player profile",m:"Stats appear after your first match. Edit your details"}))}</div>
   <h2 class="h">My entries (${list.length})</h2>${list.length?`<div class="list">${list.map(e=>row({href:`/t/${e.tournamentCode||e.t}`,t:esc(e.tournamentName||(tById(e.t)&&tById(e.t).name)||""),m:`${esc(e.category||e.cat)}, entry ${esc(e.entryNo||"#FX")}`,right:`<span class="tag ${e.status==="confirmed"||!e.status?"ok":"line"}">${esc(e.status||"Confirmed")}</span>`})).join("")}</div>`:`<p class="empty" style="padding:6px 0">No entries yet. <a class="lnk" href="#/tournaments">Find a tournament</a></p>`}
   <h2 class="h">Following</h2>${followed.size?`<div class="list">${[...followed].map(id=>mrow(mById(id))).join("")}</div>`:`<p class="empty" style="padding:6px 0">Tap Follow on any match to get alerts.</p>`}
   <button class="btn sec full" data-act="logout" style="margin-top:22px">Log out</button></div>`};
@@ -334,6 +336,7 @@ Object.assign(Acts,{
  followt2:a=>{const v=$$("input[name=fc]:checked").map(i=>i.value);if(!v.length){toast("Pick at least one");return}followedT[a.dataset.id]=v;closeSheet();toast("Following. Alerts show under the bell.");render()},
  unfollowt:a=>{delete followedT[a.dataset.id];closeSheet();render()},
  lmode:a=>{loginMode=a.dataset.v;render()},
+ pwby:()=>{pwBy=pwBy==="email"?"phone":"email";render()},
  ch:a=>{$$("[data-act=ch]").forEach(b=>b.setAttribute("aria-pressed",b===a));reg.gender=a.textContent.trim()==="Female"?"F":"M"},
  send:()=>{loginSent=true;render()},
  pwlogin:()=>{loggedIn=true;toast("Logged in");render()},
@@ -344,34 +347,53 @@ Object.assign(Acts,{
 });
 window.addEventListener("hashchange",()=>{const r=parse();if(r.name!=="enter"&&reg.step===6){reg.step=1}});
 const sp=$("#splash");if(sp){const keep=/[?&]splash=1/.test(location.search);if(STILL&&!keep)sp.remove();else if(!keep){sp.addEventListener("click",()=>sp.remove());setTimeout(()=>{sp.classList.add("out");setTimeout(()=>sp.remove(),450)},1700)}}
-boot();
-if(!STILL)setInterval(()=>{["m102","m103"].forEach(id=>{if(Math.random()>.55)return;const m=mById(id);m.log.push({w:Math.random()<m.bias?0:1,t:(m.log.at(-1)||{t:0}).t+.5});if(st(m).done){m.log.pop();return}
-  const r=parse();if(r.name==="match"&&r.arg===id){const y=scrollY;render();scrollTo(0,y);return}
-  $$(`[data-m="${id}"]`).forEach(el=>{const d=document.createElement("div");d.innerHTML=el.classList.contains("sc")?stripCard(m,el.getAttribute("href")):mrow(m,el.getAttribute("href"));const n=d.firstElementChild;n.classList.add("flash");el.replaceWith(n)})})},5200);
+/* ---------------------------------------------------------------- account registration + password reset
+   #/register: 1 Account (name, WhatsApp mobile [required], email [optional], password)
+            → 2 WhatsApp code (single-use, registration only) → 3 Player profile (photo, age, sex,
+              DUPR singles/doubles, DUPR ID; photo + DUPR optional) → 4 Done
+   #/register?edit=1 reopens the profile step for a signed-in player.  #/register?phone=+91… prefills the mobile.
+   #/reset: forgotten password by WhatsApp code. One mobile number = one account (enforced by the API). */
+const CC=("IN 91 India|US 1 United States|GB 44 United Kingdom|AE 971 UAE|SA 966 Saudi Arabia|QA 974 Qatar|KW 965 Kuwait|OM 968 Oman|BH 973 Bahrain|SG 65 Singapore|MY 60 Malaysia|AU 61 Australia|NZ 64 New Zealand|CA 1 Canada|BD 880 Bangladesh|NP 977 Nepal|LK 94 Sri Lanka|PK 92 Pakistan|BT 975 Bhutan|MV 960 Maldives|AF 93 Afghanistan|AL 355 Albania|DZ 213 Algeria|AD 376 Andorra|AO 244 Angola|AR 54 Argentina|AM 374 Armenia|AT 43 Austria|AZ 994 Azerbaijan|BS 1 Bahamas|BB 1 Barbados|BY 375 Belarus|BE 32 Belgium|BZ 501 Belize|BJ 229 Benin|BO 591 Bolivia|BA 387 Bosnia and Herzegovina|BW 267 Botswana|BR 55 Brazil|BN 673 Brunei|BG 359 Bulgaria|BF 226 Burkina Faso|BI 257 Burundi|KH 855 Cambodia|CM 237 Cameroon|CV 238 Cape Verde|CF 236 Central African Republic|TD 235 Chad|CL 56 Chile|CN 86 China|CO 57 Colombia|KM 269 Comoros|CG 242 Congo|CD 243 Congo (DRC)|CR 506 Costa Rica|CI 225 Côte d'Ivoire|HR 385 Croatia|CU 53 Cuba|CY 357 Cyprus|CZ 420 Czechia|DK 45 Denmark|DJ 253 Djibouti|DM 1 Dominica|DO 1 Dominican Republic|EC 593 Ecuador|EG 20 Egypt|SV 503 El Salvador|GQ 240 Equatorial Guinea|ER 291 Eritrea|EE 372 Estonia|SZ 268 Eswatini|ET 251 Ethiopia|FJ 679 Fiji|FI 358 Finland|FR 33 France|GA 241 Gabon|GM 220 Gambia|GE 995 Georgia|DE 49 Germany|GH 233 Ghana|GR 30 Greece|GD 1 Grenada|GT 502 Guatemala|GN 224 Guinea|GW 245 Guinea-Bissau|GY 592 Guyana|HT 509 Haiti|HN 504 Honduras|HK 852 Hong Kong|HU 36 Hungary|IS 354 Iceland|ID 62 Indonesia|IR 98 Iran|IQ 964 Iraq|IE 353 Ireland|IL 972 Israel|IT 39 Italy|JM 1 Jamaica|JP 81 Japan|JO 962 Jordan|KZ 7 Kazakhstan|KE 254 Kenya|KI 686 Kiribati|KR 82 South Korea|KG 996 Kyrgyzstan|LA 856 Laos|LV 371 Latvia|LB 961 Lebanon|LS 266 Lesotho|LR 231 Liberia|LY 218 Libya|LI 423 Liechtenstein|LT 370 Lithuania|LU 352 Luxembourg|MO 853 Macau|MG 261 Madagascar|MW 265 Malawi|ML 223 Mali|MT 356 Malta|MH 692 Marshall Islands|MR 222 Mauritania|MU 230 Mauritius|MX 52 Mexico|FM 691 Micronesia|MD 373 Moldova|MC 377 Monaco|MN 976 Mongolia|ME 382 Montenegro|MA 212 Morocco|MZ 258 Mozambique|MM 95 Myanmar|NA 264 Namibia|NR 674 Nauru|NL 31 Netherlands|NI 505 Nicaragua|NE 227 Niger|NG 234 Nigeria|MK 389 North Macedonia|NO 47 Norway|PW 680 Palau|PS 970 Palestine|PA 507 Panama|PG 675 Papua New Guinea|PY 595 Paraguay|PE 51 Peru|PH 63 Philippines|PL 48 Poland|PT 351 Portugal|PR 1 Puerto Rico|RO 40 Romania|RU 7 Russia|RW 250 Rwanda|KN 1 Saint Kitts and Nevis|LC 1 Saint Lucia|VC 1 Saint Vincent|WS 685 Samoa|SM 378 San Marino|ST 239 São Tomé and Príncipe|SN 221 Senegal|RS 381 Serbia|SC 248 Seychelles|SL 232 Sierra Leone|SK 421 Slovakia|SI 386 Slovenia|SB 677 Solomon Islands|SO 252 Somalia|ZA 27 South Africa|SS 211 South Sudan|ES 34 Spain|SD 249 Sudan|SR 597 Suriname|SE 46 Sweden|CH 41 Switzerland|SY 963 Syria|TW 886 Taiwan|TJ 992 Tajikistan|TZ 255 Tanzania|TH 66 Thailand|TL 670 Timor-Leste|TG 228 Togo|TO 676 Tonga|TT 1 Trinidad and Tobago|TN 216 Tunisia|TR 90 Türkiye|TM 993 Turkmenistan|TV 688 Tuvalu|UG 256 Uganda|UA 380 Ukraine|UY 598 Uruguay|UZ 998 Uzbekistan|VU 678 Vanuatu|VA 39 Vatican City|VE 58 Venezuela|VN 84 Vietnam|YE 967 Yemen|ZM 260 Zambia|ZW 263 Zimbabwe").split("|").map(s=>{const [iso,dial,...n]=s.split(" ");return {iso,dial,name:n.join(" ")}});
+const ccSel={};
+/** Phone field with a country-code picker (default India +91). Reads back as E.164 via phoneOf(id). */
+function phoneField(id,value,cc){const sel=cc||ccSel[id]||"IN";return `<div class="phone cc"><label class="sr" for="${id}-cc">Country code</label><select id="${id}-cc" class="ccs" data-cc-for="${id}">${CC.map(c=>`<option value="${c.iso}" ${c.iso===sel?"selected":""}>${c.iso} +${c.dial}</option>`).join("")}</select><input id="${id}" class="inp" type="tel" inputmode="numeric" maxlength="15" value="${esc(value||"")}" autocomplete="tel-national" placeholder="${sel==="IN"?"98300 00000":"Mobile number"}"></div>`}
+function phoneOf(id){const el=$("#"+id);if(!el)return "";const d=el.value.replace(/\D/g,"");if(!d)return "";const iso=($("#"+id+"-cc")||{}).value||"IN";const c=CC.find(x=>x.iso===iso)||CC[0];return c.dial==="91"?d.replace(/^0+/,""):"+"+c.dial+d.replace(/^0+/,"")}
+function splitPhone(e164){if(!e164)return {cc:"IN",num:""};const s=String(e164);if(!s.startsWith("+"))return {cc:"IN",num:s.replace(/\D/g,"")};const d=s.slice(1);const c=[...CC].sort((a,b)=>b.dial.length-a.dial.length).find(x=>d.startsWith(x.dial))||CC[0];return {cc:c.iso,num:d.slice(c.dial.length)}}
+window.FLXPhone=phoneOf;
+document.addEventListener("change",e=>{const f=e.target.dataset&&e.target.dataset.ccFor;if(f){ccSel[f]=e.target.value;const i=$("#"+f);if(i){i.placeholder=e.target.value==="IN"?"98300 00000":"Mobile number";i.focus()}}});
 
-/* ---------------------------------------------------------------- account registration
-   #/register: 1 Account (name, email, mobile, password) -> 2 Player profile (photo, age, sex,
-   DUPR singles + doubles level, DUPR ID; photo and DUPR optional) -> 3 Done.
-   #/register?edit=1 reopens step 2 for a signed-in player. Live mode only (needs the API). */
-const ra={step:1,n:"",e:"",p:"",pw:"",age:"",sex:"",ds:"",dd:"",did:"",photo:null,photoUrl:"",busy:false,err:"",editing:false};
+const ra={step:1,n:"",e:"",p:"",cc:"IN",pw:"",code:"",age:"",sex:"",ds:"",dd:"",did:"",photo:null,photoUrl:"",busy:false,err:"",editing:false,sentAt:0};
 const raApi=()=>window.FLX&&window.FLX.api;
 function raField(id,label,input,hint){return `<div class="field"><label for="${id}">${label}</label>${input}${hint?`<small class="muted" style="font-size:12.5px">${hint}</small>`:""}</div>`}
+function raCodeBoxes(){return `<div class="otp" role="group" aria-label="6-digit code">${[0,1,2,3,4,5].map(k=>`<input data-rc="${k}" inputmode="numeric" maxlength="1" autocomplete="${k?"off":"one-time-code"}" aria-label="Digit ${k+1}" value="${esc(ra.code[k]||"")}">`).join("")}</div>`}
+const raCode=()=>$$("[data-rc]").map(i=>i.value).join("");
+document.addEventListener("input",e=>{const k=e.target.dataset&&e.target.dataset.rc;if(k===undefined)return;const v=e.target.value.replace(/\D/g,"");
+  if(v.length>1){const b=$$("[data-rc]");v.slice(0,6).split("").forEach((d,j)=>{if(b[j])b[j].value=d});(b[Math.min(v.length,6)-1]||e.target).focus();return}
+  e.target.value=v;if(v&&e.target.nextElementSibling)e.target.nextElementSibling.focus()});
+document.addEventListener("keydown",e=>{if(e.key==="Backspace"&&e.target.dataset&&e.target.dataset.rc!==undefined&&!e.target.value&&e.target.previousElementSibling)e.target.previousElementSibling.focus()});
+
 App.views.register=q=>{
   const me=window.__FLX_ME||{};
-  if(q.edit&&me.loggedIn&&!ra.editing&&ra.step!==3){const pl=me.player||{};Object.assign(ra,{step:2,n:me.name||pl.full_name||"",age:pl.age?String(pl.age):"",sex:pl.age&&pl.gender?pl.gender:"",ds:pl.dupr_singles?String(+pl.dupr_singles):"",dd:pl.dupr_doubles?String(+pl.dupr_doubles):"",did:pl.dupr_id||"",photoUrl:pl.photo_url||"",editing:true,err:""})}
-  if(!q.edit&&ra.step===1&&me.loggedIn)return `<div class="page" style="max-width:480px"><h1 class="title">You're signed in</h1><p class="sub">This account is already registered as ${esc(me.name||me.email||"a player")}.</p><a class="btn full" href="#/me">Go to my profile</a></div>`;
+  if(q.phone&&ra.step===1&&!ra.p&&ra.preQ!==q.phone){ra.preQ=q.phone;const s=splitPhone(q.phone);ra.p=s.num;ra.cc=s.cc;ccSel["ra-p"]=s.cc}
+  if(q.edit&&me.loggedIn&&!ra.editing&&ra.step!==4){const pl=me.player||{};Object.assign(ra,{step:3,n:me.name||pl.full_name||"",age:pl.age?String(pl.age):"",sex:pl.age&&pl.gender?pl.gender:"",ds:pl.dupr_singles?String(+pl.dupr_singles):"",dd:pl.dupr_doubles?String(+pl.dupr_doubles):"",did:pl.dupr_id||"",photoUrl:pl.photo_url||"",editing:true,err:""})}
+  if(!q.edit&&ra.step===1&&me.loggedIn)return `<div class="page" style="max-width:480px"><h1 class="title">You're signed in</h1><p class="sub">This account is already registered as ${esc(me.name||me.phone||"a player")}.</p><a class="btn full" href="#/me">Go to my profile</a></div>`;
   if(!FLX.live)return `<div class="page" style="max-width:480px"><h1 class="title">Create account</h1><p class="note warn">Registration needs the live site.</p></div>`;
-  const L=["Account","Player profile","Done"],s=ra.step;
-  const err=ra.err?`<p class="note warn" role="alert" style="margin:0 0 14px">${esc(ra.err)}</p>`:"";
+  const L=["Account","WhatsApp code","Player profile","Done"],s=ra.step;
+  const err=ra.err?`<p class="note warn" role="alert" style="margin:0 0 14px">${ra.err}</p>`:"";
   let b="";
   if(s===1)b=`<form id="ra-f1" novalidate>${err}
     ${raField("ra-n","Full name",`<input id="ra-n" class="inp" value="${esc(ra.n)}" autocomplete="name" required maxlength="80">`)}
-    ${raField("ra-e","Email",`<input id="ra-e" class="inp" type="email" value="${esc(ra.e)}" autocomplete="email" placeholder="you@example.com" required>`)}
-    ${raField("ra-p",`WhatsApp mobile <span class="muted">(optional)</span>`,`<div class="phone"><span>+91</span><input id="ra-p" class="inp" inputmode="numeric" maxlength="10" value="${esc(ra.p)}" autocomplete="tel-national" placeholder="98300 00000"></div>`,"Verify it on WhatsApp later to enter tournaments.")}
+    ${raField("ra-p","WhatsApp mobile number",phoneField("ra-p",ra.p,ra.cc),"We send a one-time code on WhatsApp to confirm it's yours. One account per number.")}
+    ${raField("ra-e",`Email <span class="muted">(optional)</span>`,`<input id="ra-e" class="inp" type="email" value="${esc(ra.e)}" autocomplete="email" placeholder="you@example.com">`,"For receipts. You can also log in with it.")}
     ${raField("ra-pw","Password",`<input id="ra-pw" class="inp" type="password" value="${esc(ra.pw)}" autocomplete="new-password" minlength="8" required>`,"At least 8 characters.")}
-    <button class="btn full" type="submit" ${ra.busy?"disabled":""}>${ra.busy?"Creating account…":"Create account"}</button>
-    <p class="muted" style="font-size:14px;margin:14px 0 0;text-align:center">Already registered? <a class="lnk" href="#/me">Log in</a></p></form>`;
-  if(s===2){const sexBtn=(v,l)=>`<button type="button" aria-pressed="${ra.sex===v}" data-act="ra-sex" data-v="${v}">${l}</button>`;
+    <button class="btn full" type="submit" ${ra.busy?"disabled":""}>${ra.busy?"Sending code…":"Send code on WhatsApp"}</button>
+    <p class="muted" style="font-size:14px;margin:14px 0 0;text-align:center">Already have an account? <a class="lnk" href="#/me">Log in</a></p></form>`;
+  if(s===2){const wait=Math.max(0,30-Math.floor((Date.now()-ra.sentAt)/1000));b=`<form id="ra-f2c" novalidate>${err}
+    <p class="muted" style="margin:0 0 8px">Enter the 6-digit code we sent on WhatsApp to <b style="color:var(--text)">${esc(ra.pe164Label||ra.p)}</b>.</p>${raCodeBoxes()}
+    <button class="btn full" type="submit" ${ra.busy?"disabled":""}>${ra.busy?"Creating account…":"Verify and create account"}</button>
+    <div class="ra-row"><button type="button" class="lnk" data-act="ra-resend" ${wait?"disabled":""}>${wait?`Resend in ${wait}s`:"Resend code"}</button><button type="button" class="lnk" data-act="ra-back">Change number</button></div></form>`;
+    if(wait)setTimeout(()=>{if(parse().name==="register"&&ra.step===2&&!ra.busy){const keep=raCode();ra.code=keep;render()}},1000)}
+  if(s===3){const sexBtn=(v,l)=>`<button type="button" aria-pressed="${ra.sex===v}" data-act="ra-sex" data-v="${v}">${l}</button>`;
     const pic=ra.photo?(ra.photoPreview||(ra.photoPreview=URL.createObjectURL(ra.photo))):ra.photoUrl;
     const ini=(ra.n||"P").split(" ").filter(Boolean).map(w=>w[0]).slice(0,2).join("").toUpperCase();
     b=`<form id="ra-f2" novalidate>${err}
@@ -385,24 +407,33 @@ App.views.register=q=>{
     ${raField("ra-did","DUPR ID",`<input id="ra-did" class="inp" value="${esc(ra.did)}" maxlength="20" autocapitalize="characters" placeholder="e.g. 7XK2QM">`)}
     <button class="btn full" type="submit" ${ra.busy?"disabled":""}>${ra.busy?"Saving…":ra.editing?"Save profile":"Save and finish"}</button>
     ${ra.editing?"":`<p class="muted" style="font-size:13px;margin:12px 0 0;text-align:center">Age and sex are needed for category eligibility.</p>`}</form>`}
-  if(s===3)b=`<div class="done"><span class="tick">${I.tick}</span><h2>Welcome, ${esc((ra.n||"player").split(" ")[0])}</h2><p class="muted">Your player account is ready. You log in as a player. If an organiser makes you a team captain for a tournament, that option appears on your profile.</p>
+  if(s===4)b=`<div class="done"><span class="tick">${I.tick}</span><h2>Welcome, ${esc((ra.n||"player").split(" ")[0])}</h2><p class="muted">Your player account is ready and your WhatsApp number is verified. You log in as a player. If an organiser makes you a team captain for a tournament, that option appears on your profile.</p>
     <a class="btn full" href="#/tournaments" style="margin-top:14px">Find a tournament</a><a class="btn sec full" href="#/me" style="margin-top:8px">My profile</a></div>`;
-  const title=ra.editing?"Edit profile":s===1?"Create account":s===2?"Your player profile":"You're in";
-  return `<div class="page" style="max-width:560px">${s===1?backLink("#/me","Log in"):ra.editing?backLink("#/me","My profile"):""}<h1 class="title">${title}</h1>${!ra.editing&&s<3?`<div class="steps">${L.map((l,i)=>`<i class="${i<s?"on":""}"></i>`).join("")}</div><p class="step-l">Step ${s} of 3: ${L[s-1]}</p>`:""}${b}</div>`;
+  const title=ra.editing?"Edit profile":s===1?"Create account":s===2?"Check WhatsApp":s===3?"Your player profile":"You're in";
+  return `<div class="page" style="max-width:560px">${s===1?backLink("#/me","Log in"):ra.editing?backLink("#/me","My profile"):""}<h1 class="title">${title}</h1>${!ra.editing&&s<4?`<div class="steps">${L.map((l,i)=>`<i class="${i<s?"on":""}"></i>`).join("")}</div><p class="step-l">Step ${s} of 4: ${L[s-1]}</p>`:""}${b}</div>`;
 };
 App.tabOf.register="me";
 Acts["ra-sex"]=a=>{ra.sex=a.dataset.v;$$("[data-act=ra-sex]").forEach(x=>x.setAttribute("aria-pressed",x===a))};
-function raKeep(){const ids={n:"ra-n",e:"ra-e",p:"ra-p",age:"ra-age",ds:"ra-ds",dd:"ra-dd",did:"ra-did"};for(const k in ids){const el=$("#"+ids[k]);if(el)ra[k]=el.value.trim()}const pw=$("#ra-pw");if(pw)ra.pw=pw.value}
-async function raRun(fn){if(ra.busy)return;raKeep();ra.err="";ra.busy=true;render();try{await fn()}catch(e){ra.err=e.message||"Something went wrong"}ra.busy=false;if(parse().name==="register")render();if(ra.err){const al=$("[role=alert]");al&&al.scrollIntoView({block:"center"})}}
+Acts["ra-back"]=()=>{ra.step=1;ra.code="";ra.err="";render()};
+Acts["ra-resend"]=()=>raRun(async()=>{await raApi()("auth/otp",{phone:ra.pe164,channel:"whatsapp",role:"player",purpose:"register"});ra.sentAt=Date.now();ra.code="";toast("New code sent on WhatsApp")});
+function raKeep(){const ids={n:"ra-n",e:"ra-e",age:"ra-age",ds:"ra-ds",dd:"ra-dd",did:"ra-did"};for(const k in ids){const el=$("#"+ids[k]);if(el)ra[k]=el.value.trim()}const pw=$("#ra-pw");if(pw)ra.pw=pw.value;const p=$("#ra-p");if(p){ra.p=p.value.trim();ra.cc=($("#ra-p-cc")||{}).value||"IN"}if($("[data-rc]"))ra.code=raCode()}
+const loginLink=' <a class="lnk" href="#/me">Log in instead</a>';
+async function raRun(fn){if(ra.busy)return;raKeep();ra.err="";ra.busy=true;render();try{await fn()}catch(e){ra.err=esc(e.message||"Something went wrong")+(/already has an account/i.test(e.message||"")?loginLink:"")}ra.busy=false;if(parse().name==="register")render();if(ra.err){const al=$("[role=alert]");al&&al.scrollIntoView({block:"center"})}}
 document.addEventListener("submit",e=>{
   if(e.target.id==="ra-f1"){e.preventDefault();raRun(async()=>{
-    const p=ra.p.replace(/\D/g,"");
     if(ra.n.length<2)throw new Error("Enter your full name");
-    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ra.e))throw new Error("Enter a valid email");
-    if(p&&p.length!==10)throw new Error("Mobile number must be 10 digits");
+    const phone=phoneOf("ra-p");const digits=ra.p.replace(/\D/g,"");
+    if(!digits)throw new Error("Enter your WhatsApp mobile number");
+    if(ra.cc==="IN"&&!/^[6-9]\d{9}$/.test(digits.replace(/^0+/,"")))throw new Error("Enter a valid 10-digit Indian mobile number");
+    if(ra.cc!=="IN"&&(digits.length<6||digits.length>13))throw new Error("Enter a valid mobile number");
+    if(ra.e&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ra.e))throw new Error("Enter a valid email, or leave it empty");
     if(ra.pw.length<8)throw new Error("Password needs at least 8 characters");
-    await raApi()("auth/register",{name:ra.n,email:ra.e,password:ra.pw,phone:p||undefined});
-    ra.pw="";ra.step=2;loggedIn=true;
+    await raApi()("auth/otp",{phone,channel:"whatsapp",role:"player",purpose:"register"});
+    const c=CC.find(x=>x.iso===ra.cc)||CC[0];ra.pe164=phone;ra.pe164Label=`+${c.dial} ${digits}`;ra.sentAt=Date.now();ra.code="";ra.step=2;scrollTo(0,0)})}
+  if(e.target.id==="ra-f2c"){e.preventDefault();raRun(async()=>{
+    if(!/^\d{6}$/.test(ra.code))throw new Error("Enter all 6 digits");
+    await raApi()("auth/register",{name:ra.n,phone:ra.pe164,code:ra.code,password:ra.pw,email:ra.e||undefined});
+    ra.pw="";ra.code="";ra.step=3;loggedIn=true;
     try{window.__FLX_ME=await raApi()("auth/me")}catch{}
     scrollTo(0,0)})}
   if(e.target.id==="ra-f2"){e.preventDefault();raRun(async()=>{
@@ -415,12 +446,114 @@ document.addEventListener("submit",e=>{
     await raApi()("profile",{name:ra.editing?ra.n:undefined,age,gender:ra.sex,duprSingles:ds,duprDoubles:dd,duprId:ra.did||null},"PATCH");
     try{window.__FLX_ME=await raApi()("auth/me")}catch{}
     if(ra.editing){ra.editing=false;ra.step=1;toast("Profile saved");location.hash="#/me";return}
-    ra.step=3;scrollTo(0,0)})}
+    ra.step=4;scrollTo(0,0)})}
+  if(e.target.id==="rs-f1"){e.preventDefault();rsRun(async()=>{
+    const phone=rs.pv;if(!phone)throw new Error("Enter your WhatsApp mobile number");
+    const r=await raApi()("auth/otp",{phone,channel:"whatsapp",role:"player",purpose:"reset_password"});
+    if(r&&r.needsRegister){location.hash="#/register?phone="+encodeURIComponent(phone.startsWith("+")?phone:"+91"+phone);toast("No account uses this number. Create one.");return}
+    rs.phone=phone;rs.step=2;rs.sentAt=Date.now()})}
+  if(e.target.id==="rs-f2"){e.preventDefault();rsRun(async()=>{
+    const code=rs.cv||"",pw=rs.pwv||"";
+    if(!/^\d{6}$/.test(code))throw new Error("Enter all 6 digits");
+    if(pw.length<8)throw new Error("New password needs at least 8 characters");
+    await raApi()("auth/reset",{phone:rs.phone,code,password:pw});
+    loggedIn=true;try{window.__FLX_ME=await raApi()("auth/me")}catch{}
+    rs.step=1;toast("Password changed. You're logged in.");location.hash="#/me"})}
 });
 document.addEventListener("change",e=>{if(e.target.id!=="ra-ph")return;const f=e.target.files&&e.target.files[0];if(!f)return;
   if(!/^image\/(jpeg|png|webp)$/.test(f.type)){toast("Use a JPG, PNG or WebP photo");return}
   if(f.size>2*1024*1024){toast("Photo must be under 2 MB");return}
   raKeep();ra.photo=f;ra.photoPreview=null;render()});
-window.addEventListener("hashchange",()=>{if(parse().name!=="register"){if(ra.step===3||ra.editing){ra.step=1;ra.editing=false}ra.err=""}});
+window.addEventListener("hashchange",()=>{const n=parse().name;if(n!=="register"){if(ra.step===4||ra.editing){ra.step=1;ra.editing=false}ra.err=""}if(n!=="reset"){rs.err=""}});
+
+/* forgotten password */
+const rs={step:1,phone:"",err:"",busy:false,sentAt:0};
+async function rsRun(fn){if(rs.busy)return;const pi=$("#rs-p");if(pi){rs.num=pi.value;rs.cc=($("#rs-p-cc")||{}).value||"IN";rs.pv=phoneOf("rs-p")}if($("[data-rc]"))rs.cv=raCode();const pw=$("#rs-pw");if(pw)rs.pwv=pw.value;rs.err="";rs.busy=true;render();try{await fn()}catch(e){rs.err=esc(e.message||"Something went wrong")}rs.busy=false;if(parse().name==="reset")render()}
+App.views.reset=()=>{const err=rs.err?`<p class="note warn" role="alert" style="margin:0 0 14px">${rs.err}</p>`:"";
+  const body=rs.step===1?`<form id="rs-f1" novalidate>${err}${raField("rs-p","WhatsApp mobile number",phoneField("rs-p",rs.num||"",rs.cc),"We send a one-time code on WhatsApp to the number on your account.")}<button class="btn full" type="submit" ${rs.busy?"disabled":""}>${rs.busy?"Sending…":"Send code on WhatsApp"}</button></form>`
+  :`<form id="rs-f2" novalidate>${err}<p class="muted" style="margin:0 0 8px">Enter the 6-digit code from WhatsApp, then choose a new password.</p>${raCodeBoxes()}${raField("rs-pw","New password",`<input id="rs-pw" class="inp" type="password" autocomplete="new-password" minlength="8">`,"At least 8 characters.")}<button class="btn full" type="submit" ${rs.busy?"disabled":""}>${rs.busy?"Saving…":"Set new password"}</button><div class="ra-row"><button type="button" class="lnk" data-act="rs-back">Use a different number</button></div></form>`;
+  return `<div class="page" style="max-width:480px">${backLink("#/me","Log in")}<h1 class="title">Reset password</h1>${body}<p class="muted" style="font-size:14px;margin:16px 0 0;text-align:center">No account yet? <a class="lnk" href="#/register">Create one</a></p></div>`};
+App.tabOf.reset="me";
+Acts["rs-back"]=()=>{rs.step=1;rs.err="";render()};
+
+/* ---------------------------------------------------------------- tournament registration form (live)
+   #/enter/<code>: category (by format: singles / pairs; team entries are organiser-only), details filled in
+   from the player's profile, the organiser's extra questions (if any), rules, then straight to payment.
+   The player's profile page lists every tournament whose registration is open. */
+const te={code:"",data:null,loading:false,err:"",busy:false,cat:"",partner:"",pphone:"",find:false,ans:{},ok:false,done:null};
+const teApi=()=>window.FLX&&window.FLX.api;
+async function teLoad(code,force){if(te.loading||(!force&&te.code===code&&te.data))return;te.loading=true;te.err="";if(te.code!==code){Object.assign(te,{code,data:null,cat:"",partner:"",pphone:"",find:false,ans:{},ok:false,done:null})}
+  try{te.data=await teApi()("tournaments/"+encodeURIComponent(code)+"/entry");const first=te.data.categories.find(c=>c.selfEntry&&!c.entered&&!c.full);if(!te.cat&&first)te.cat=first.name}catch(e){te.err=e.message}te.loading=false;if(parse().name==="enter")render()}
+function teQ(f){const v=te.ans[f.key]??"";const req=f.mode==="required"?"":` <span class="muted">(optional)</span>`;const id="tq-"+f.key;
+  if(f.type==="select")return raField(id,esc(f.label)+req,`<select id="${id}" class="inp" data-tq="${f.key}"><option value="">Choose</option>${(f.options||[]).map(o=>`<option ${o===v?"selected":""}>${esc(o)}</option>`).join("")}</select>`);
+  if(f.type==="yesno")return `<div class="field"><span class="lab">${esc(f.label)}${req}</span><div class="seg" role="group" style="margin:0">${["Yes","No"].map(o=>`<button type="button" data-act="te-yn" data-k="${f.key}" data-v="${o}" aria-pressed="${v===o}">${o}</button>`).join("")}</div></div>`;
+  const type=f.type==="number"?"number":f.type==="date"?"date":f.type==="email"?"email":"text";
+  return raField(id,esc(f.label)+req,`<input id="${id}" class="inp" type="${type}" data-tq="${f.key}" value="${esc(v)}" maxlength="200">`)}
+function teLive(id){
+  const me=window.__FLX_ME||{};
+  if(!me.loggedIn)return `<div class="page" style="max-width:480px">${backLink("#/tournaments","Events")}<h1 class="title">Register</h1><p class="sub">Log in or create a free player account to register. Your profile fills in the form for you.</p><a class="btn full" href="#/me">Log in</a><a class="btn sec full" href="#/register" style="margin-top:8px">Create new account</a></div>`;
+  if(te.code!==id||(!te.data&&!te.err))teLoad(id);
+  if(!te.data)return `<div class="page" style="max-width:560px">${te.err?`<p class="note warn">${esc(te.err)}</p>`:`<p class="muted">Loading registration form…</p>`}</div>`;
+  const d=te.data,t=d.tournament,p=d.profile;
+  const head=`${backLink(`/t/${t.code}`,t.name)}<h1 class="title">Register</h1><p class="sub">${esc(t.name)}${t.venue?`, ${esc(t.venue)}`:""}</p>`;
+  if(te.done){const r=te.done;return `<div class="page" style="max-width:560px"><div class="done"><span class="tick">${I.tick}</span><h2>${r.status==="waitlist"?"You're on the waitlist":r.status==="review"?"Entry sent for review":"You're in!"}</h2><p class="muted">${esc(t.name)}, ${esc(te.cat)}. Entry ${esc(r.entryNo||"")}.</p><a class="btn full" href="/t/${esc(t.code)}" style="margin-top:14px">Tournament page</a><a class="btn sec full" href="#/me" style="margin-top:8px">My entries</a></div></div>`}
+  if(!d.open)return `<div class="page" style="max-width:560px">${head}<p class="note warn">Registration is not open for this tournament.</p></div>`;
+  const cats=d.categories;const self=cats.filter(c=>c.selfEntry);
+  if(!self.length)return `<div class="page" style="max-width:560px">${head}<p class="note warn">This is a team event. Teams and captains are added by the organiser. Ask them to add you to a team.</p></div>`;
+  const sel=cats.find(c=>c.name===te.cat);const fee=t.fee;
+  const gate=d.missing.length?`<div class="note warn" style="display:block"><b>Before you register</b><p class="muted" style="margin:4px 0 10px;font-size:13.5px">Please ${esc(d.missing.join(", "))}.</p><a class="btn sec" style="height:40px" href="${d.missing.some(m=>/WhatsApp/.test(m))?"#/me":"#/register?edit=1"}">${d.missing.some(m=>/WhatsApp/.test(m))?"Verify on my profile":"Complete my profile"}</a></div>`:"";
+  const sex={M:"Male",F:"Female",X:"Other"}[p.gender]||"—";
+  const err=te.err?`<p class="note warn" role="alert" style="margin:0 0 14px">${esc(te.err)}</p>`:"";
+  return `<div class="page" style="max-width:560px">${head}${err}${gate}
+  <h2 class="h ra-h">Category</h2>
+  ${cats.map(c=>{const dis=!c.selfEntry||c.entered||c.full;return `<label class="opt ${dis?"dim":""}"><input type="radio" name="tcat" value="${esc(c.name)}" ${te.cat===c.name?"checked":""} ${dis?"disabled":""}><span><b>${esc(c.name)}</b><small>${esc(c.format)} · ${c.participant==="pair"?"Doubles pair":c.participant==="team"?"Team event (organiser adds teams)":"Individual"}${c.capacity?` · ${Math.max(0,c.capacity-c.taken)} of ${c.capacity} spots left`:""}</small></span><span class="num">${c.entered?`<span class="tag ok">Entered</span>`:c.full?`<span class="tag line">Full</span>`:fee?inr(fee):"Free"}</span></label>`}).join("")}
+  ${sel&&sel.participant==="pair"?`<h2 class="h ra-h">Partner</h2>${t.findPartner?`<label class="opt"><input type="checkbox" id="te-find" ${te.find?"checked":""}><span><b>Find me a partner</b><small>The organiser pairs you with another player</small></span><span></span></label>`:""}
+    <div id="te-pp" ${te.find?"hidden":""}>${raField("te-pn","Partner's name",`<input id="te-pn" class="inp" value="${esc(te.partner)}" maxlength="80" autocomplete="off">`)}${raField("te-ph","Partner's WhatsApp mobile",phoneField("te-ph",te.pphone))}</div>`:""}
+  <h2 class="h ra-h">Your details <small class="muted">from your profile</small></h2>
+  <div class="te-prof">
+    <span class="av" ${p.photo?`style="background:var(--surface) center/cover no-repeat url('${esc(p.photo)}')"`:""}>${p.photo?"":esc((p.name||"P").split(" ").filter(Boolean).map(w=>w[0]).slice(0,2).join("").toUpperCase())}</span>
+    <dl><div><dt>Name</dt><dd>${esc(p.name||"—")}</dd></div><div><dt>WhatsApp</dt><dd>${esc(p.phone||"—")} ${p.phoneVerified?'<span class="tag ok">Verified</span>':'<span class="tag line">Not verified</span>'}</dd></div>
+    <div><dt>Email</dt><dd>${esc(p.email||"—")}</dd></div><div><dt>Age · Sex</dt><dd>${p.age?esc(p.age):"—"} · ${sex}</dd></div>
+    <div><dt>DUPR</dt><dd>${p.duprSingles?`S ${(+p.duprSingles).toFixed(3)}`:"S —"} · ${p.duprDoubles?`D ${(+p.duprDoubles).toFixed(3)}`:"D —"}${p.duprId?` · ID ${esc(p.duprId)}`:""}</dd></div></dl>
+    <a class="lnk" href="#/register?edit=1">Edit</a></div>
+  ${d.questions.length?`<h2 class="h ra-h">A few questions <small class="muted">from the organiser</small></h2>${d.questions.map(teQ).join("")}`:""}
+  ${t.rules?`<details class="te-rules"><summary>Tournament rules</summary><p>${esc(t.rules)}</p></details>`:""}
+  <label class="opt"><input type="checkbox" id="te-ok" ${te.ok?"checked":""}><span><b>I accept the tournament rules</b><small>${t.approval==="manual"?"The organiser reviews entries before confirming":"Entries are confirmed automatically"}</small></span><span></span></label>
+  <button class="btn full" data-act="te-go" ${te.busy||d.missing.length||!sel||sel.entered||sel.full||!sel.selfEntry?"disabled":""}>${te.busy?"Please wait…":fee?`Continue to payment · ${inr(fee)}`:"Confirm registration"}</button></div>`}
+const tePrev=App.views.enter;
+App.views.enter=(q,id)=>FLX.live?teLive(id):tePrev(q,id);
+function teKeep(){const c=$("input[name=tcat]:checked");if(c)te.cat=c.value;const pn=$("#te-pn");if(pn)te.partner=pn.value.trim();const ph=$("#te-ph");if(ph)te.pphone=ph.value.trim();const f=$("#te-find");if(f)te.find=f.checked;const ok=$("#te-ok");if(ok)te.ok=ok.checked;$$("[data-tq]").forEach(el=>{te.ans[el.dataset.tq]=el.value.trim()})}
+document.addEventListener("change",e=>{if(parse().name!=="enter"||!FLX.live)return;if(e.target.name==="tcat"||e.target.id==="te-find"){teKeep();render()}});
+Acts["te-yn"]=a=>{te.ans[a.dataset.k]=a.dataset.v;$$(`[data-act=te-yn][data-k="${a.dataset.k}"]`).forEach(x=>x.setAttribute("aria-pressed",x===a))};
+Acts["te-go"]=async()=>{if(te.busy)return;teKeep();te.err="";const d=te.data;if(!d)return;
+  try{
+    const sel=d.categories.find(c=>c.name===te.cat);if(!sel)throw new Error("Pick a category");
+    let partnerPhone;if(sel.participant==="pair"&&!te.find){if(te.partner.length<2)throw new Error("Enter your partner's name");partnerPhone=phoneOf("te-ph");if(!partnerPhone)throw new Error("Enter your partner's WhatsApp mobile")}
+    for(const f of d.questions)if(f.mode==="required"&&!String(te.ans[f.key]??"").trim())throw new Error(`Answer: ${f.label}`);
+    if(!te.ok)throw new Error("Tick the box to accept the rules");
+    te.busy=true;render();
+    const answers={};for(const f of d.questions){const v=te.ans[f.key];if(v!==undefined&&v!=="")answers[f.key]=f.type==="number"?+v:v}
+    const res=await teApi()("entries",{tournament:d.tournament.code,category:sel.name,partnerName:sel.participant==="pair"&&!te.find?te.partner:undefined,partnerPhone,findPartner:sel.participant==="pair"&&te.find,rulesAccepted:true,answers});
+    if(res.order){
+      await new Promise((ok,no)=>{if(window.Razorpay)return ok();const s=document.createElement("script");s.src="https://checkout.razorpay.com/v1/checkout.js";s.onload=ok;s.onerror=()=>no(new Error("Could not load the payment page"));document.head.appendChild(s)});
+      await new Promise((resolve,reject)=>{const me=window.__FLX_ME||{};const rz=new window.Razorpay({key:res.keyId,order_id:res.order.id,amount:res.order.amount,currency:"INR",name:"Flexon Ventures",description:res.description,prefill:{contact:me.phone||"",email:me.email||"",name:me.name||""},
+        handler:p=>teApi()("payments/verify",p).then(resolve,reject),modal:{ondismiss:()=>reject(new Error("Payment cancelled. Your spot is held for a short while; try again."))}});rz.on("payment.failed",r=>reject(new Error(r.error.description)));rz.open()});
+      res.status="confirmed";toast("Payment successful")}
+    te.done=res;try{window.__FLX_ME=await teApi()("auth/me")}catch{}
+  }catch(e){te.err=e.message||"Something went wrong";const al=$("[role=alert]");al&&al.scrollIntoView({block:"center"})}
+  te.busy=false;render();if(te.done)scrollTo(0,0)};
+
+/* Open registrations on the player's profile */
+const openRegs={list:null,at:0};
+async function loadOpenRegs(){if(!FLX.live||Date.now()-openRegs.at<60000)return;openRegs.at=Date.now();try{const r=await window.FLX.api("tournaments?status=upcoming");const today=new Date().toISOString().slice(0,10);
+  openRegs.list=(r.tournaments||[]).filter(t=>!t.is_test&&(t.progress_step??0)<=2&&(!t.reg_open||t.reg_open<=today)&&(!t.reg_close||t.reg_close>=today));if(parse().name==="me")render()}catch{}}
+function openRegsHtml(me){if(!me.loggedIn)return "";loadOpenRegs();const l=openRegs.list||[];const mineCodes=new Set((me.entries||[]).map(e=>e.tournamentCode));const todo=l.filter(t=>!mineCodes.has(t.code));
+  if(!todo.length)return "";return `<h2 class="h">Open for registration</h2><div class="list">${todo.map(t=>row({href:`#/enter/${t.code}`,left:`<span class="me-cap" style="background:var(--court)">${I.trophy||I.users}</span>`,t:esc(t.name),m:`${new Date(t.start_date+"T00:00:00").toLocaleDateString("en-IN",{day:"numeric",month:"short"})}${t.reg_close?`, closes ${new Date(t.reg_close+"T00:00:00").toLocaleDateString("en-IN",{day:"numeric",month:"short"})}`:""}${t.fee_paise?`, ${inr(t.fee_paise/100)}`:", free"}`,right:'<span class="tag open">Register</span>'})).join("")}</div>`}
+
+boot();
+if(!STILL)setInterval(()=>{["m102","m103"].forEach(id=>{if(Math.random()>.55)return;const m=mById(id);m.log.push({w:Math.random()<m.bias?0:1,t:(m.log.at(-1)||{t:0}).t+.5});if(st(m).done){m.log.pop();return}
+  const r=parse();if(r.name==="match"&&r.arg===id){const y=scrollY;render();scrollTo(0,y);return}
+  $$(`[data-m="${id}"]`).forEach(el=>{const d=document.createElement("div");d.innerHTML=el.classList.contains("sc")?stripCard(m,el.getAttribute("href")):mrow(m,el.getAttribute("href"));const n=d.firstElementChild;n.classList.add("flash");el.replaceWith(n)})})},5200);
+
 
 })();
