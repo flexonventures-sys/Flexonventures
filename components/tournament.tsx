@@ -12,6 +12,7 @@ export type M = {
   nameA: string; nameB: string; sourceA?: string | null; sourceB?: string | null;
   playersA: string[]; playersB: string[]; side_a: string[]; side_b: string[]; entry_a: string | null; entry_b: string | null;
   points_to: number; best_of: number; scoring: string; win_by?: number | null; cap?: number | null; freeze_at?: number | null; timed_minutes?: number | null; doubles?: boolean;
+  live?: { sc: [number, number]; srv: 0 | 1; games: [number, number][] } | null;
   referee_name?: string | null; next_match?: string | null; next_slot?: 0 | 1 | null; loser_next_match?: string | null; loser_next_slot?: 0 | 1 | null;
 };
 export type Row = { id: string; name: string; played: number; won: number; lost: number; gf: number; ga: number; pf: number; pa: number; pts: number; extra?: string };
@@ -78,17 +79,23 @@ export function MatchCard({ m, onClick, compact }: { m: M; onClick?: () => void;
     const won = done(m) && m.winner === i;
     const name = i ? m.nameB : m.nameA;
     const isPlaceholder = !(i ? m.entry_b || m.side_b.length : m.entry_a || m.side_a.length);
+    const live = m.status === "live" ? m.live : null;
+    const gamesShown = live ? live.games : m.games ?? [];
     return (
       <div className={`flex items-center justify-between gap-2 px-2.5 py-1.5 ${won ? "font-bold" : done(m) ? "muted" : ""}`}>
-        <span className={`truncate ${isPlaceholder ? "muted italic text-xs" : ""}`} title={(i ? m.playersB : m.playersA).join(" / ") || name}>
-          {name}
+        <span className="flex min-w-0 items-center gap-1.5">
+          {live && <span className={`h-2 w-2 shrink-0 rounded-full ${live.srv === i ? "bg-ball ring-1 ring-ink/30" : "bg-transparent"}`} aria-label={live.srv === i ? "Serving" : undefined} />}
+          <span className={`truncate ${isPlaceholder ? "muted italic text-xs" : ""}`} title={(i ? m.playersB : m.playersA).join(" / ") || name}>
+            {name}
+          </span>
         </span>
-        <span className="flex shrink-0 gap-1 tabular-nums">
-          {(m.games ?? []).map((g, k) => (
+        <span className="flex shrink-0 items-center gap-1 tabular-nums">
+          {gamesShown.map((g, k) => (
             <span key={k} className={`w-6 rounded-sm text-center text-xs leading-5 ${g[i] > g[1 - i] ? "bg-ball font-bold text-ink" : "bg-surface dark:bg-surface-dark"}`}>
               {g[i]}
             </span>
           ))}
+          {live && <span className="ml-1 min-w-7 bg-ink px-1.5 text-center text-base font-black leading-6 text-ball dark:bg-ball dark:text-ink">{live.sc[i]}</span>}
         </span>
       </div>
     );
@@ -133,7 +140,10 @@ const BRACKET_NAMES: Record<string, string> = {
 
 /** Columns of rounds per bracket label, with bracket filter tabs and champion podium summary. */
 export function Bracket({ matches, onPick }: { matches: M[]; onPick?: (m: M) => void }) {
-  const ORDER = ["W", "E", "L", "GF", "B", "C", "W2", "N", "S", "NE", "NW", "SE", "SW", "M"];
+  // Compass draws store West as "W" (same code as a main draw), so name/order by context
+  const compassDraw = matches.some((m) => m.bracket === "E");
+  const ORDER = compassDraw ? ["E", "W", "N", "S", "NE", "NW", "SE", "SW"] : ["W", "E", "L", "GF", "B", "C", "W2", "N", "S", "NE", "NW", "SE", "SW", "M"];
+  const nameOf = (b: string) => (compassDraw && b === "W" ? "West" : BRACKET_NAMES[b] ?? b);
   const labels = [...new Set(matches.map((m) => m.bracket ?? "W"))].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b));
   const [filter, setFilter] = useState<string>("ALL");
 
@@ -147,8 +157,8 @@ export function Bracket({ matches, onPick }: { matches: M[]; onPick?: (m: M) => 
     if (finals.length === 1 && done(finals[0]) && finals[0].winner !== null) {
       const f = finals[0];
       const wName = f.winner === 0 ? f.nameA : f.nameB;
-      const bTitle = b === "W" || b === "GF" ? "Champion" : BRACKET_NAMES[b] ?? b;
-      if (b === "W" && labels.includes("GF")) continue; // Grand final decides the double-elim champion
+      const bTitle = compassDraw ? (b === "E" ? "Champion" : `${nameOf(b)} winner`) : b === "W" || b === "GF" ? "Champion" : nameOf(b);
+      if (!compassDraw && b === "W" && labels.includes("GF")) continue; // Grand final decides the double-elim champion
       winners.push({ label: bTitle, winner: wName });
     }
   }
@@ -173,7 +183,7 @@ export function Bracket({ matches, onPick }: { matches: M[]; onPick?: (m: M) => 
           </button>
           {labels.map((b) => (
             <button key={b} type="button" onClick={() => setFilter(b)} className={`border px-2.5 py-1 font-semibold ${filter === b ? "border-ink bg-ink text-white dark:border-ball dark:bg-ball dark:text-ink" : "border-line dark:border-line-dark"}`}>
-              {BRACKET_NAMES[b] ?? b} ({matches.filter((m) => (m.bracket ?? "W") === b).length})
+              {nameOf(b)} ({matches.filter((m) => (m.bracket ?? "W") === b).length})
             </button>
           ))}
         </div>
@@ -184,7 +194,7 @@ export function Bracket({ matches, onPick }: { matches: M[]; onPick?: (m: M) => 
           const rounds = [...new Set(ms.map((m) => m.round_no ?? 1))].sort((x, y) => x - y);
           return (
             <section key={b}>
-              {labels.length > 1 && <h4 className="mb-2 text-sm font-bold uppercase tracking-wide">{BRACKET_NAMES[b] ?? (b === "W" ? "Main draw" : b)}</h4>}
+              {labels.length > 1 && <h4 className="mb-2 text-sm font-bold uppercase tracking-wide">{nameOf(b)}</h4>}
               <div className="flex gap-4 overflow-x-auto pb-2">
                 {rounds.map((r) => {
                   const col = ms.filter((m) => (m.round_no ?? 1) === r).sort((x, y) => (x.position ?? 0) - (y.position ?? 0));

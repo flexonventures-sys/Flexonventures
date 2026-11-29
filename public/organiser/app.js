@@ -171,6 +171,7 @@ function gate(){document.body.classList.add("locked");
    <div class="field"><span class="lab">Court PIN from the organiser</span>${otpBoxes(4).replace("repeat(4,1fr)","repeat(4,64px)")}</div><button class="btn full" data-act="rin">Start scoring</button>
    <p class="muted" style="font-size:13px;margin:12px 0 0">Referees only see the scoring screen for their court.</p>`}
  <p class="muted" style="font-size:13px;margin:34px 0 0">Looking for scores? <a class="lnk" href="${PUBLIC_URL}">Flexon Sports Hub</a></p></div></section>`}
+App.signIn=name=>{adminIn=true;window.__FLX_ME_NAME=name;$(".appbar .who").textContent=name||"Organiser";if(!location.hash||location.hash==="#/"||location.hash==="#")location.hash="#/today";else render()};
 App.gate=r=>{if(refMode&&r.name!=="score"&&!adminIn)refMode=false;const ok=adminIn||(refMode&&r.name==="score");document.body.classList.toggle("locked",!ok);return ok};App.gateView=gate;
 App.tabOf={cm:"today",score:"today",at:"tournaments",new:"tournaments",courts:"setup",streams:"setup",logins:"setup",payments:"setup"};
 let offline=false,queue=0,synced=false;
@@ -248,8 +249,8 @@ Object.assign(Acts,{
  approve:a=>{const i=reviews.findIndex(r=>r.id==a.dataset.id);const r=reviews.splice(i,1)[0];confirmed.unshift([r.t,r.m,r.amt]);toast("Approved. Confirmation sent on WhatsApp.");render()},
  gmode:a=>{gateMode=a.dataset.v;gateSent=false;render()},
  gsend:()=>{gateSent=true;render()},
- gpw:()=>{adminIn=true;$(".appbar .who").textContent="S. Mukherjee";location.hash="#/today";render()},
- gin:()=>{if(!otpFull()){toast("Enter all 6 digits");return}adminIn=true;gateSent=false;$(".appbar .who").textContent="S. Mukherjee";location.hash="#/today";render()},
+ gpw:()=>{adminIn=true;$(".appbar .who").textContent=window.__FLX_ME_NAME||"Organiser";location.hash="#/today";render()},
+ gin:()=>{if(!otpFull()){toast("Enter all 6 digits");return}adminIn=true;gateSent=false;$(".appbar .who").textContent=window.__FLX_ME_NAME||"Organiser";location.hash="#/today";render()},
  rcourt:a=>{refCourt=+a.dataset.v;$$("[data-act=rcourt]").forEach(b=>b.setAttribute("aria-pressed",b===a))},
  rin:()=>{if(!otpFull()){toast("Enter the 4-digit court PIN");return}const m=M.find(x=>x.court===refCourt&&x.status==="live")||M.find(x=>x.court===refCourt&&x.status==="upcoming");if(!m){toast("Nothing to score on this court");return}if(m.status==="upcoming"){toast(`Court ${refCourt} opens for scoring when the organiser starts the ${m.time} match`);return}refMode=true;location.hash=`#/score/${m.id}`},
  logout:()=>{adminIn=false;$(".appbar .who").textContent="";location.hash="#/today";render()},

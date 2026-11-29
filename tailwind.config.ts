@@ -15,7 +15,7 @@ export default {
         surface: { DEFAULT: "#F3F4F0", dark: "#17191A" },
         line: { DEFAULT: "#D6D8D1", dark: "#2C3031" },
       },
-      fontFamily: { display: ["'Archivo'", "system-ui", "sans-serif"] },
+      fontFamily: { display: ["'Big Shoulders'", "'Instrument Sans'", "system-ui", "sans-serif"] },
     },
   },
   plugins: [],

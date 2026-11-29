@@ -2,14 +2,23 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Same faces as the public hub (public/hub/styles.css), served as files so React pages share them. */
+@font-face { font-family: "Big Shoulders"; src: url(/fonts/BigShoulders-400.woff) format("woff"); font-weight: 400 600; font-display: swap; }
+@font-face { font-family: "Big Shoulders"; src: url(/fonts/BigShoulders-700.woff) format("woff"); font-weight: 700 900; font-display: swap; }
+@font-face { font-family: "Instrument Sans"; src: url(/fonts/InstrumentSans-400.woff) format("woff"); font-weight: 400 500; font-display: swap; }
+@font-face { font-family: "Instrument Sans"; src: url(/fonts/InstrumentSans-700.woff) format("woff"); font-weight: 600 900; font-display: swap; }
+
 :root { color-scheme: light dark; }
-body { @apply bg-white text-ink antialiased dark:bg-[#0c0e0f] dark:text-[#f1f2ed]; font: 15px/1.5 system-ui, sans-serif; }
+body { @apply bg-white text-ink antialiased dark:bg-[#0c0e0f] dark:text-[#f1f2ed]; font: 15px/1.5 "Instrument Sans", system-ui, sans-serif; }
+:focus-visible { outline: 2px solid #1F4FD1; outline-offset: 2px; }
 
 @layer components {
   .card { @apply border border-line bg-surface p-4 dark:border-line-dark dark:bg-surface-dark; }
-  .btn { @apply inline-flex min-h-11 items-center justify-center gap-2 bg-ink px-5 font-semibold text-white disabled:opacity-50 dark:bg-ball dark:text-ink; }
-  .btn-sec { @apply inline-flex min-h-11 items-center justify-center gap-2 border border-line px-5 font-semibold dark:border-line-dark; }
+  .btn { @apply inline-flex min-h-11 items-center justify-center gap-2 bg-ink px-5 font-semibold text-white transition-colors hover:bg-court disabled:opacity-50 dark:bg-ball dark:text-ink; }
+  .btn-sec { @apply inline-flex min-h-11 items-center justify-center gap-2 border border-line px-5 font-semibold transition-colors hover:border-ink dark:border-line-dark dark:hover:border-ball; }
   .inp { @apply min-h-11 w-full border border-line bg-white px-3 dark:border-line-dark dark:bg-[#111]; }
   .muted { @apply text-ink-2 dark:text-[#a4a7a0]; }
   .tag { @apply inline-block px-2 py-0.5 text-xs font-semibold uppercase tracking-wide; }
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
 }
