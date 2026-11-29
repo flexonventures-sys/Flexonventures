@@ -80,7 +80,7 @@ export async function issueWhatsAppOtp(phoneE164: string, purpose: OtpPurpose, p
     p_phone: phoneE164, p_purpose: purpose, p_code_hash: hashOtp(phoneE164, code),
     p_expires: expiresAt, p_profile: profileId ?? null, p_cooldown_sec: RESEND_COOLDOWN_SEC,
   });
-  const wait = /otp_cooldown:(d+)/.exec(error?.message ?? "");
+  const wait = /otp_cooldown:(\d+)/.exec(error?.message ?? "");
   if (wait) throw new HttpError(429, `Wait ${Math.max(1, +wait[1])}s before requesting another WhatsApp code`);
   if (error) throw error;
   const row = { id: rowId as string };

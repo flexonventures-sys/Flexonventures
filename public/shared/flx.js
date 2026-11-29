@@ -25,9 +25,12 @@
   const otp = () => $$("[data-otp]").map((i) => i.value).join("");
   function wrap(name, before) {
     const orig = Acts[name];
+    let running = false; // ignore double taps while this action's request is in flight
     Acts[name] = async (a, e) => {
       if (!live) return orig && orig(a, e);
-      try { if ((await before(a, e)) === false) return; } catch (err) { toast(err.message); return; }
+      if (running) return;
+      running = true;
+      try { if ((await before(a, e)) === false) return; } catch (err) { toast(err.message); return; } finally { running = false; }
       orig && orig(a, e);
     };
   }
