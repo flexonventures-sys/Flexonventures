@@ -536,8 +536,10 @@ Acts["rs-back"]=()=>{rs.step=1;rs.err="";render()};
    The player's profile page lists every tournament whose registration is open. */
 const te={code:"",data:null,loading:false,err:"",busy:false,cat:"",partner:"",pphone:"",find:false,ans:{},ok:false,done:null};
 const teApi=()=>window.FLX&&window.FLX.api;
-async function teLoad(code,force){if(te.loading||(!force&&te.code===code&&te.data))return;te.loading=true;te.err="";if(te.code!==code){Object.assign(te,{code,data:null,cat:"",partner:"",pphone:"",find:false,ans:{},ok:false,done:null})}
-  try{te.data=await teApi()("tournaments/"+encodeURIComponent(code)+"/entry");const first=te.data.categories.find(c=>c.selfEntry&&!c.entered&&!c.full);if(!te.cat&&first)te.cat=first.name}catch(e){te.err=e.message}te.loading=false;if(parse().name==="enter")render()}
+async function teLoad(code,force){if((te.loading===code)||(!force&&te.code===code&&te.data))return;te.loading=code;te.err="";if(te.code!==code){Object.assign(te,{code,data:null,cat:"",partner:"",pphone:"",find:false,ans:{},ok:false,done:null})}
+  let d=null,err="";try{d=await teApi()("tournaments/"+encodeURIComponent(code)+"/entry")}catch(e){err=e.message}
+  if(te.code!==code)return; /* a newer tournament was opened meanwhile: drop this response */
+  te.loading=false;if(d){te.data=d;const first=d.categories.find(c=>c.selfEntry&&!c.entered&&!c.full);if(!te.cat&&first)te.cat=first.name}else te.err=err;if(parse().name==="enter")render()}
 function teQ(f){const v=te.ans[f.key]??"";const req=f.mode==="required"?"":` <span class="muted">(optional)</span>`;const id="tq-"+f.key;
   if(f.type==="select")return raField(id,esc(f.label)+req,`<select id="${id}" class="inp" data-tq="${f.key}"><option value="">Choose</option>${(f.options||[]).map(o=>`<option ${o===v?"selected":""}>${esc(o)}</option>`).join("")}</select>`);
   if(f.type==="yesno")return `<div class="field"><span class="lab">${esc(f.label)}${req}</span><div class="seg" role="group" style="margin:0">${["Yes","No"].map(o=>`<button type="button" data-act="te-yn" data-k="${f.key}" data-v="${o}" aria-pressed="${v===o}">${o}</button>`).join("")}</div></div>`;
