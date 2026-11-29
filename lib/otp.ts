@@ -99,7 +99,9 @@ export async function issueWhatsAppOtp(phoneE164: string, purpose: OtpPurpose, p
   } catch (e) {
     const msg = (e as Error).message;
     await db().from("whatsapp_otps").update({ delivery_status: "failed", delivery_error: msg }).eq("id", row.id);
-    throw new HttpError(502, `Could not send WhatsApp code: ${msg}`);
+    console.error("[whatsapp-otp] send failed", { purpose, error: msg });
+    // Players get a clear next step; the Meta detail stays in the logs and in whatsapp_otps.delivery_error
+    throw new HttpError(502, "We couldn't send a WhatsApp code right now. Please try again in a minute, or log in with email.");
   }
 }
 

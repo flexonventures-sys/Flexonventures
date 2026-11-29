@@ -71,6 +71,12 @@ export const POST = route(async (req: Request) => {
     return ok(res);
   }
   const phone = normPhone(i.phone);
-  const res = await issueWhatsAppOtp(phone, "verify_phone", staff.profileId);
-  return ok(res);
+  try {
+    return ok(await issueWhatsAppOtp(phone, "verify_phone", staff.profileId));
+  } catch (e) {
+    // Staff testing the integration need Meta's actual reason, not the player-facing message
+    const { data: last } = await db().from("whatsapp_otps").select("delivery_error").eq("phone", phone).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (last?.delivery_error) throw new HttpError(502, "Meta refused the message: " + last.delivery_error);
+    throw e;
+  }
 });
