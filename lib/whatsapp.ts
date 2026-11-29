@@ -78,7 +78,7 @@ export async function sendWhatsAppOtp(phoneE164: string, otp: string, cfg?: What
           messaging_product: "whatsapp",
           to,
           type: "text",
-          text: { preview_url: false, body: `Your Flexon Sports Hub verification code is *${otp}*. It expires in 10 minutes. Do not share this code.` },
+          text: { preview_url: false, body: `Your Flexon Ventures verification code is *${otp}*. It expires in 10 minutes. Do not share this code.` },
         }
       : {
           messaging_product: "whatsapp",
