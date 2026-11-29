@@ -57,8 +57,18 @@ const THEME: Record<BizKey, { bg: string; img: string; href: string; dot: string
   venues: { bg: "#6629d4", img: "/brand/pillar-venues.jpg", href: "/venues", dot: "#6629d4" },
 };
 
+interface TickerTour {
+  code: string;
+  name: string;
+  status: string;
+  fee_paise?: number | null;
+  fee_unit?: string | null;
+  capacity?: number | null;
+}
+
 export default function EcosystemHomePage() {
   const [businesses, setBusinesses] = useState<BizRow[]>(DEFAULTS);
+  const [tours, setTours] = useState<TickerTour[]>([]);
   const [tickerPaused, setTickerPaused] = useState(false);
   const [enqBiz, setEnqBiz] = useState<"builds" | "events" | "venues">("builds");
   const [name, setName] = useState("");
@@ -79,6 +89,14 @@ export default function EcosystemHomePage() {
       .then((d) => {
         if (d?.businesses?.length) {
           setBusinesses(d.businesses);
+        }
+      })
+      .catch(() => {});
+    fetch("/api/tournaments")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.tournaments?.length) {
+          setTours(d.tournaments.filter((t: TickerTour) => t.status === "live" || t.status === "upcoming"));
         }
       })
       .catch(() => {});
@@ -241,10 +259,27 @@ export default function EcosystemHomePage() {
         {/* Live Ticker */}
         <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#10141c] px-4 py-2.5 text-xs sm:text-sm">
           <div className={`truncate text-white/90 ${tickerPaused ? "opacity-60" : ""}`}>
-            <span className="font-bold text-[#d9f930]">LIVE</span> · Kolkata Open 2026 · ₹1,400 per pair · 30 places ·{" "}
-            <Link href="/play#/tournaments" className="underline hover:text-[#d9f930]">
-              Enter on FLEXON Play
-            </Link>
+            {tours.length > 0 ? (
+              <>
+                <span className="font-bold text-[#d9f930]">
+                  {tours[0].status === "live" ? "LIVE" : "OPEN"}
+                </span>{" "}
+                · {tours[0].name}
+                {tours[0].fee_paise ? ` · ₹${Math.round(tours[0].fee_paise / 100).toLocaleString("en-IN")} ${tours[0].fee_unit || ""}`.trimEnd() : ""}
+                {tours[0].capacity ? ` · ${tours[0].capacity} places` : ""}
+                {" · "}
+                <Link href={`/t/${tours[0].code}`} className="underline hover:text-[#d9f930]">
+                  View tournament
+                </Link>
+              </>
+            ) : (
+              <>
+                <span className="font-bold text-[#d9f930]">PLAY</span> · Live tournaments, draws &amp; court scores ·{" "}
+                <Link href="/play#/tournaments" className="underline hover:text-[#d9f930]">
+                  Browse on FLEXON Play
+                </Link>
+              </>
+            )}
           </div>
           <button
             type="button"
