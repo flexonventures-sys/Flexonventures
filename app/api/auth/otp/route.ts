@@ -3,6 +3,7 @@
 //   - Mobile (WhatsApp): uses Meta WhatsApp Cloud API directly (via whatsapp_otps) when configured,
 //     or falls back to Supabase Auth's Send SMS hook when SEND_SMS_HOOK_SECRET is configured.
 //   - Email: uses Supabase Auth email OTP.
+import { captainActive } from "@/lib/captain";
 import { z } from "zod";
 import { body, clientIp, HttpError, normPhone, ok, rateLimit, route } from "@/lib/http";
 import { db, userClient } from "@/lib/supabase";
@@ -31,8 +32,8 @@ export const POST = route(async (req: Request) => {
   }
   if (i.role === "team_owner") {
     if (!phone) throw new HttpError(400, "Team owners log in with their registered mobile");
-    const { data } = await db().from("teams").select("id").eq("owner_phone", phone).eq("owner_access", true).limit(1);
-    if (!data?.length) return ok({ sent: true, channel: "whatsapp" });
+    const { data } = await db().from("teams").select("owner_access, owner_until").eq("owner_phone", phone);
+    if (!(data ?? []).some((t) => captainActive(t))) return ok({ sent: true, channel: "whatsapp" });
   }
 
   if (phone) {

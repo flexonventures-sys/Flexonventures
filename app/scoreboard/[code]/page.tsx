@@ -18,7 +18,14 @@ type Live = {
 export default function Scoreboard({ params }: { params: Promise<{ code: string }> }) {
   const { code } = use(params);
   const { data: m, error } = useLive<Live>(`/api/matches/${code}`, 2000);
-  if (!m) return <main className="grid min-h-dvh place-items-center bg-ink text-white">{error || "Loading…"}</main>;
+  if (!m) return (
+    <main className="grid min-h-dvh place-items-center bg-ink px-6 text-center text-white">
+      <div>
+        <p className="font-display text-3xl font-black uppercase">{error ? "Match not found" : "Loading…"}</p>
+        {error && <a href="/" className="mt-3 inline-block text-sm text-ball underline">Back to Flexon Sports Hub</a>}
+      </div>
+    </main>
+  );
 
   const games = m.status === "live" ? m.state.games : m.games;
   const gw = [0, 0];
@@ -29,45 +36,66 @@ export default function Scoreboard({ params }: { params: Promise<{ code: string 
       : `${m.rules.scoring === "rally" ? "Rally" : "Side-out"} to ${m.rules.pointsTo}${m.rules.bestOf > 1 ? ` · Bo${m.rules.bestOf}` : ""}${m.rules.freezeAt ? ` · Freeze ${m.rules.freezeAt}` : m.rules.cap ? ` · Cap ${m.rules.cap}` : ""}`
     : "";
 
-  const side = (i: 0 | 1) => (
-    <div className={`flex items-center gap-4 px-6 py-6 ${m.status !== "live" && m.state.winner === i ? "bg-ball text-ink" : ""}`}>
-      <span className={`h-5 w-5 shrink-0 rounded-full ${m.status === "live" && m.state.srv === i ? "bg-ball" : "bg-transparent"}`} aria-label={m.state.srv === i ? "Serving" : undefined} />
-      <div className="min-w-0 flex-1">
-        <span className="block truncate text-3xl font-bold sm:text-5xl">{m.names?.[i] ?? (i ? "Side B" : "Side A")}</span>
-        {m.status === "live" && m.state.srv === i && (
-          <span className="text-xs font-semibold uppercase tracking-wider text-ball">
-            Serving{m.rules?.scoring === "sideout" && m.rules?.doubles ? ` · Server ${m.state.num}` : ""}
+  const live = m.status === "live";
+  const upcoming = m.status === "upcoming";
+  const side = (i: 0 | 1) => {
+    const serving = live && m.state.srv === i;
+    const winner = !live && !upcoming && m.state.winner === i;
+    return (
+      <div className={`flex items-center gap-4 px-5 py-5 sm:gap-8 sm:px-10 sm:py-8 ${winner ? "bg-ball text-ink" : ""}`}>
+        <div className="min-w-0 flex-1">
+          <span className="font-display block text-[clamp(1.75rem,7vw,4.5rem)] font-extrabold uppercase leading-[0.95] tracking-tight [overflow-wrap:anywhere]">
+            {m.names?.[i] ?? (i ? "Side B" : "Side A")}
+          </span>
+          <div className="mt-2 flex min-h-6 flex-wrap items-center gap-2">
+            {serving && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-ball px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-ink">
+                <span className="h-2 w-2 rounded-full bg-ink" />Serving{m.rules?.scoring === "sideout" && m.rules?.doubles ? ` · ${m.state.num}` : ""}
+              </span>
+            )}
+            {winner && <span className="text-xs font-bold uppercase tracking-wider">Winner</span>}
+            {games.map((g, k) => (
+              <span key={k} className={`w-9 rounded text-center text-sm font-bold tabular-nums leading-6 ${g[i] > g[1 - i] ? (winner ? "bg-ink text-ball" : "bg-white/90 text-ink") : winner ? "bg-ink/10" : "bg-white/10"}`} title={`Game ${k + 1}`}>
+                {g[i]}
+              </span>
+            ))}
+          </div>
+        </div>
+        {!upcoming && (
+          <span className={`font-display shrink-0 text-right text-[clamp(4.5rem,22vw,11rem)] font-black leading-none tabular-nums ${serving ? "text-ball" : ""}`}>
+            {live ? m.state.sc[i] : gw[i]}
           </span>
         )}
       </div>
-      <span className="flex gap-2 text-2xl tabular-nums opacity-75 sm:text-4xl">
-        {games.map((g, k) => <span key={k} className="w-12 text-center">{g[i]}</span>)}
-      </span>
-      <span className="w-24 text-center text-6xl font-black tabular-nums sm:w-32 sm:text-8xl">
-        {m.status === "live" ? m.state.sc[i] : gw[i]}
-      </span>
-    </div>
-  );
+    );
+  };
 
   const recent = (m.log ?? []).slice(-18);
 
   return (
     <main className="flex min-h-dvh flex-col bg-ink text-white">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-6 py-4 text-sm sm:text-base">
-        <div className="flex flex-wrap items-center gap-2">
-          <a href={m.tournament ? `/t/${m.tournament.code}` : "/"} className="font-bold text-ball hover:underline">FLEXON</a>
-          {m.tournament && <span className="opacity-80">{m.tournament.name}</span>}
-          {m.category && <span className="rounded bg-white/10 px-2 py-0.5 text-xs">{m.category.name} · {m.category.formatName}</span>}
-          {m.title && <span className="opacity-70">{m.title}</span>}
+      <header className="border-b border-white/10 px-5 py-3 sm:px-10 sm:py-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <a href={m.tournament ? `/t/${m.tournament.code}` : "/"} className="flex shrink-0 items-center gap-2 font-display text-lg font-black tracking-wide text-white hover:text-ball">
+              <span className="h-3.5 w-3.5 rounded-full bg-ball" />FLEXON
+            </a>
+            {m.tournament && <span className="truncate text-sm opacity-75 sm:text-base">{m.tournament.name}</span>}
+          </div>
+          <div className="flex shrink-0 items-center gap-2 text-sm">
+            {m.court && <span className="font-semibold">Court {m.court}</span>}
+            {live ? (
+              <b className="inline-flex items-center gap-1.5 rounded bg-live px-2 py-0.5 text-xs"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />LIVE</b>
+            ) : (
+              <span className={`rounded px-2 py-0.5 text-xs font-bold uppercase ${upcoming ? "bg-white/10" : "bg-ball text-ink"}`}>{upcoming ? "Up next" : m.status === "walkover" ? "Walkover" : "Final"}</span>
+            )}
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          {ruleBadge && <span className="rounded border border-white/20 px-2 py-0.5 text-xs opacity-80">{ruleBadge}</span>}
-          {m.court && <span>Court {m.court}</span>}
-          {m.status === "live" ? (
-            <b className="rounded bg-live px-2 py-0.5 text-xs">LIVE</b>
-          ) : (
-            <span className="opacity-70">{m.status === "upcoming" ? "Up next" : m.status === "walkover" ? "Walkover" : "Final"}</span>
-          )}
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs opacity-70 sm:text-sm">
+          {m.category && <span>{m.category.name} · {m.category.formatName}</span>}
+          {m.title && <span>{m.title}</span>}
+          {ruleBadge && <span>{ruleBadge}</span>}
+          {m.referee && <span>Referee {m.referee}</span>}
         </div>
       </header>
 
@@ -79,7 +107,15 @@ export default function Scoreboard({ params }: { params: Promise<{ code: string 
         </div>
       )}
 
-      <section className="flex flex-1 flex-col justify-center divide-y divide-white/15">{side(0)}{side(1)}</section>
+      <section className="flex flex-1 flex-col justify-center">
+        {side(0)}
+        <div className="flex items-center gap-3 px-5 sm:px-10" aria-hidden>
+          <span className="h-px flex-1 bg-white/15" />
+          {upcoming && <span className="font-display text-xl font-black uppercase tracking-widest text-ball">vs</span>}
+          <span className="h-px flex-1 bg-white/15" />
+        </div>
+        {side(1)}
+      </section>
 
       {recent.length > 0 && (
         <div className="flex items-center justify-center gap-1.5 px-6 pb-2" aria-label="Recent rally momentum">

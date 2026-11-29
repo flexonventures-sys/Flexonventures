@@ -443,11 +443,20 @@ function Teams({ d, code, run }: { d: Detail & { teams: any[]; players: Player[]
         const members: string[] = t.team_players.map((x: any) => x.player_id);
         return (
           <section key={t.id} className="card space-y-2">
-            <div className="flex items-center justify-between"><b>{t.name}</b><label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={t.owner_access} onChange={(e) => run(() => api("console/teams", { id: t.id, access: e.target.checked }, "PATCH"), "Owner access updated")} />Owner access</label></div>
-            <label className="block text-sm">Owner login
-              <select className="inp mt-1" value={t.owner_profile ?? ""} onChange={(e) => run(() => api("console/teams", { id: t.id, ownerUserId: e.target.value || null }, "PATCH"), "Owner assigned")}>
-                <option value="">No owner</option>{users.filter((u) => ["team_owner", "player"].includes(u.role)).map((u) => <option key={u.id} value={u.id}>{u.name || u.email} ({u.role})</option>)}
+            <div className="flex flex-wrap items-center justify-between gap-2"><b>{t.name}</b><CaptainBadge t={t} /></div>
+            <label className="block text-sm">Team captain <span className="muted text-xs">(a player, upgraded for this tournament only)</span>
+              <select className="inp mt-1" value={t.owner_profile ?? ""} onChange={(e) => run(() => api("console/teams", { id: t.id, ownerUserId: e.target.value || null }, "PATCH"), e.target.value ? "Player upgraded to team captain" : "Captain removed")}>
+                <option value="">No captain</option>{users.filter((u) => ["team_owner", "player"].includes(u.role)).map((u) => <option key={u.id} value={u.id}>{u.name || u.email}{u.role === "team_owner" ? " (captain)" : ""}</option>)}
               </select></label>
+            {t.owner_profile && (
+              <div className="flex flex-wrap items-end gap-2 text-sm">
+                <label className="min-w-0 flex-1">Access until <span className="muted text-xs">(blank = until removed)</span>
+                  <input type="datetime-local" className="inp mt-1" defaultValue={t.owner_until ? toLocalInput(t.owner_until) : ""} key={t.owner_until ?? "none"}
+                    onBlur={(e) => { const v = e.target.value ? new Date(e.target.value).toISOString() : null; if (v !== (t.owner_until ? new Date(t.owner_until).toISOString() : null)) run(() => api("console/teams", { id: t.id, ownerUntil: v }, "PATCH"), v ? "Captain access end set" : "Captain access has no end date"); }} /></label>
+                <label className="flex min-h-11 items-center gap-1.5 text-xs"><input type="checkbox" checked={t.owner_access} onChange={(e) => run(() => api("console/teams", { id: t.id, access: e.target.checked }, "PATCH"), e.target.checked ? "Captain access resumed" : "Captain access paused")} />Access on</label>
+                <button className="btn-sec min-h-11 text-xs" onClick={() => confirm("Remove the team captain? They keep their player account.") && run(() => api("console/teams", { id: t.id, ownerUserId: null }, "PATCH"), "Captain removed")}>Remove captain</button>
+              </div>
+            )}
             <p className="text-sm"><b>Squad ({members.length}):</b> {members.map((id) => pname.get(id)).join(", ") || "none"}</p>
             <details><summary className="cursor-pointer text-sm underline">Edit squad</summary>
               <div className="mt-2 grid max-h-60 grid-cols-2 gap-1 overflow-y-auto text-sm">{d.players.map((p) => (
@@ -671,4 +680,17 @@ function SchedulePanel({ code, start, run }: { code: string; start: string; run:
       <p className="muted mt-2 text-xs">Bracket rounds wait for the matches that feed them, no player is on two courts at once, and team ties play back to back on one court (this also sets the owners' 30-minute lineup window). Move any match afterwards from its score sheet.</p>
     </details>
   );
+}
+
+function toLocalInput(iso: string) {
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+function CaptainBadge({ t }: { t: { owner_profile: string | null; owner_access: boolean; owner_until?: string | null } }) {
+  if (!t.owner_profile) return <span className="tag bg-surface dark:bg-surface-dark">No captain</span>;
+  const ended = !!t.owner_until && new Date(t.owner_until).getTime() <= Date.now();
+  if (!t.owner_access) return <span className="tag bg-surface dark:bg-surface-dark">Captain paused</span>;
+  if (ended) return <span className="tag bg-live text-white">Captain access ended</span>;
+  return <span className="tag bg-pitch text-white">Captain active{t.owner_until ? ` · until ${new Date(t.owner_until).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}</span>;
 }

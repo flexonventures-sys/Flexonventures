@@ -2,7 +2,8 @@
 import { db, HttpError } from "./supabase";
 import { standings } from "./formats/engine";
 import { formatById } from "./formats/catalog";
-import { clock } from "./data";
+import { clock, formatOf, type MatchRow } from "./data";
+import { replay } from "./scoring";
 
 export async function tournamentDetail(code: string, opts: { staff: boolean }) {
   const { data: t } = await db()
@@ -18,7 +19,7 @@ export async function tournamentDetail(code: string, opts: { staff: boolean }) {
     db().from("groups").select("id, category_id, stage_id, name, sort, group_members(entry_id)").order("sort"),
     db().from("matches").select("id, code, stage_id, category_id, group_id, tie_id, bracket, round_no, position, stage, event, court_no, scheduled_at, status, winner, games, entry_a, entry_b, side_a, side_b, scoring, points_to, best_of, win_by, cap, freeze_at, timed_minutes, doubles, referee_name, next_match, next_slot, loser_next_match, loser_next_slot").eq("tournament_id", t.id).order("round_no").order("position"),
     db().from("entries").select("id, entry_no, category_id, display_name, status, seed, player1_id, player2_id, team_id, player_ids, desk_entry, amount_paise").eq("tournament_id", t.id).order("seed", { nullsFirst: false }),
-    db().from("teams").select("id, name, colour, owner_name, owner_phone, owner_profile, owner_access, team_players(player_id, category)").eq("tournament_id", t.id),
+    db().from("teams").select("id, name, colour, owner_name, owner_phone, owner_profile, owner_access, owner_until, team_players(player_id, category)").eq("tournament_id", t.id),
     db().from("players").select("id, code, full_name, gender, rating, phone_verified_at"),
     db().from("ties").select("id, stage_id, group_id, team_a, team_b, round, winner_team, scheduled_at, court_no, lineup_a, lineup_b").eq("tournament_id", t.id),
     opts.staff
@@ -45,8 +46,22 @@ export async function tournamentDetail(code: string, opts: { staff: boolean }) {
   const sideName = (entry: string | null, side: string[], tie: boolean, fallback: string) =>
     tie && side.length ? short(side) : entry ? ename.get(entry) ?? fallback : side.length ? short(side) : fallback;
 
+  // In-game score for live matches (replayed from the rally log, as the scoreboard does)
+  const liveScore = new Map<string, { sc: [number, number]; srv: 0 | 1; games: [number, number][] }>();
+  const liveIds = rawMatches.filter((m) => m.status === "live").map((m) => m.id);
+  if (liveIds.length) {
+    const { data: rallies } = await db().from("rally_events").select("match_id, seq, winner")
+      .in("match_id", liveIds).eq("kind", "rally").is("voided_at", null).order("seq");
+    for (const m of rawMatches.filter((x) => x.status === "live")) {
+      const log = (rallies ?? []).filter((r) => r.match_id === m.id).map((r) => ({ w: r.winner as 0 | 1 }));
+      const s = replay(formatOf(m as unknown as MatchRow), log);
+      liveScore.set(m.id, { sc: s.sc, srv: s.srv, games: s.games });
+    }
+  }
+
   const ms = rawMatches.map((m) => ({
     ...m,
+    live: liveScore.get(m.id) ?? null,
     time: clock(m.scheduled_at),
     sourceA: feederLabel.get(`${m.id}:0`) ?? null,
     sourceB: feederLabel.get(`${m.id}:1`) ?? null,

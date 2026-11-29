@@ -57,13 +57,14 @@ export default function OwnerPage() {
     <div className="mx-auto min-h-dvh max-w-xl pb-24">
       <header className="sticky top-0 z-10 flex items-center gap-2 bg-ink px-4 py-3 text-white">
         <span className="inline-block h-4 w-4 rounded-full bg-ball" aria-hidden />
-        <b className="font-display tracking-wide">FLEXON</b><small className="opacity-70">Team owner</small>
+        <b className="font-display tracking-wide">FLEXON</b><small className="opacity-70">Team captain</small>
         <span className="flex-1" />
+        {need === "ready" && <a className="text-sm opacity-80 hover:opacity-100" href="/#/me">Player view</a>}
         {need === "ready" && <button className="text-sm underline" onClick={async () => { await api("auth/logout", { body: {} }); setData(null); setNeed("login"); }}>Log out</button>}
       </header>
 
       {need === "loading" && <p className="muted p-4">Loading…</p>}
-      {need === "blocked" && <div className="p-4"><h1 className="text-2xl font-bold">Access paused</h1><p className="muted mt-2">{msg}</p></div>}
+      {need === "blocked" && <div className="p-4"><h1 className="text-2xl font-bold">Captain access unavailable</h1><p className="muted mt-2">{msg}</p><p className="mt-4 text-sm">Your player account still works. <a className="underline" href="/#/me">Go to my player profile</a></p></div>}
       {need === "login" && <Login onIn={load} note={msg} />}
 
       {need === "ready" && data && (
@@ -107,7 +108,7 @@ function Login({ onIn, note }: { onIn: () => void; note: string }) {
   const run = async (f: () => Promise<unknown>) => { setBusy(true); setErr(""); try { await f(); } catch (e) { setErr((e as Error).message); } setBusy(false); };
   return (
     <div className="p-4">
-      <h1 className="text-2xl font-bold">Team owner log in</h1>
+      <h1 className="text-2xl font-bold">Team captain log in</h1>
       <p className="muted mt-1">Use the mobile the organiser registered. We send a 6-digit code on WhatsApp.</p>
       <div className="mt-4 flex gap-2" role="group" aria-label="Login method">
         {([["code", "Mobile code"], ["pw", "Email and password"]] as const).map(([k, l]) => (
@@ -125,7 +126,7 @@ function Login({ onIn, note }: { onIn: () => void; note: string }) {
       ) : !sent ? (
         <form className="mt-4 space-y-3" onSubmit={(e) => { e.preventDefault(); run(async () => { await api("auth/otp", { body: { phone, role: "team_owner", channel: "whatsapp" } }); setSent(true); }); }}>
           <label className="block text-sm font-semibold" htmlFor="ph">Mobile number</label>
-          <div className="flex"><span className="inp w-auto border-r-0">+91</span><input id="ph" className="inp" inputMode="numeric" maxLength={10} value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))} placeholder="98300 00000" autoComplete="tel-national" /></div>
+          <div className="flex"><span className="inp flex w-auto shrink-0 items-center border-r-0 bg-surface font-semibold dark:bg-surface-dark">+91</span><input id="ph" className="inp" inputMode="numeric" maxLength={10} value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))} placeholder="98300 00000" autoComplete="tel-national" /></div>
           <button className="btn w-full" disabled={busy || phone.length !== 10}>Send code on WhatsApp</button>
         </form>
       ) : (
@@ -137,7 +138,7 @@ function Login({ onIn, note }: { onIn: () => void; note: string }) {
         </form>
       )}
       {err && <p className="mt-3 text-sm text-live">{err}</p>}
-      <p className="muted mt-8 text-sm">Not an owner? <a className="underline" href="/#/me">Other logins</a></p>
+      <p className="muted mt-8 text-sm">Not a captain? <a className="underline" href="/#/me">Player log in</a> or <a className="underline" href="/#/register">create an account</a></p>
     </div>
   );
 }

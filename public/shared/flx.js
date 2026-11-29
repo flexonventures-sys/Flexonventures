@@ -49,7 +49,7 @@
         render();
       } catch {}
     };
-    if (live) syncMe();
+    if (live) { X.App.__meAt = Date.now(); syncMe(); }
 
     wrap("send", async () => {
       const phone = ($("#l-p") || {}).value || reg.phone, email = ($("#l-e") || {}).value || reg.email;
@@ -154,7 +154,12 @@
     const prevAfter = X.App.after;
     X.App.after = (r) => {
       prevAfter && prevAfter(r);
-      if (r && r.name === "me") verifyCard();
+      if (r && r.name === "me") {
+        verifyCard();
+        // Captain access and profile can change while the page is open (organiser upgrade/pause): refresh on each visit
+        const now = Date.now();
+        if (live && now - (X.App.__meAt || 0) > 4000) { X.App.__meAt = now; syncMe(); }
+      }
       if (live && r && r.name === "t" && r.arg && !window.__FLX_DETAIL[r.arg]) {
         window.__FLX_DETAIL[r.arg] = { loading: true };
         api("tournaments/" + r.arg + "/live").then((d) => { window.__FLX_DETAIL[r.arg] = d; render(); }).catch(() => {});
@@ -185,7 +190,13 @@
     const tournamentOf = (m) => (m && m.t) || (X.T.find((t) => t.status === "live") || X.T[0]).id;
     wrap("gsend", async () => { email = ($("#g-e") || $("input[type=email]") || {}).value; await api("auth/otp", { email, role: "organiser" }); });
     wrap("gin", async () => { await api("auth/verify", { email, code: otp(), role: "organiser" }); });
-    wrap("gpw", async () => { await api("auth/password", { email: ($("#g-e") || {}).value, password: ($("#g-pw") || {}).value, role: "organiser" }); });
+    wrap("gpw", async () => { const r = await api("auth/password", { email: ($("#g-e") || {}).value, password: ($("#g-pw") || {}).value, role: "organiser" }); window.__FLX_ME_NAME = r && r.name; });
+    // Already signed in as organiser/admin (e.g. from the console)? Skip the login gate.
+    (async () => {
+      if (!live || !X.App.signIn) return;
+      let me; try { me = await api("auth/me"); } catch { return; }
+      if (me.loggedIn && (me.role === "organiser" || me.role === "admin")) X.App.signIn(me.name);
+    })();
     wrap("rin", async () => {
       const court = +(($$("[data-act=rcourt]").find((b) => b.getAttribute("aria-pressed") === "true") || {}).dataset || {}).v || 1;
       await api("referee/login", { tournament: tournamentOf(), court, pin: otp() });
