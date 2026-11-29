@@ -169,20 +169,32 @@
       }
     };
     if (parse().name === "me") setTimeout(verifyCard, 0);
+    // Verify-mobile card. Its state lives outside the DOM so a re-render (profile refresh) never resets
+    // a half-finished verification; one card at a time even when several renders race.
+    const vp = { phone: "", sent: false, code: "", building: false };
     async function verifyCard() {
-      if (!live || $("#vp-card")) return;
-      let me; try { me = await api("auth/me"); } catch { return; }
-      const host = $("#app .page"); if (!me.loggedIn || me.phoneVerified || !host) return;
-      const card = document.createElement("div"); card.id = "vp-card"; card.className = "note warn"; card.style.cssText = "display:block;margin:14px 0";
-      card.innerHTML = '<b>Verify your mobile on WhatsApp</b><p class="muted" style="margin:4px 0 10px;font-size:13px">We send a 6-digit code on WhatsApp. Needed to enter tournaments and receive team invites.</p>' +
-        '<div id="vp-step1"><div class="phone"><span>+91</span><input id="vp-p" class="inp" inputmode="numeric" maxlength="10" placeholder="98300 00000" autocomplete="tel-national" value="' + String(me.phone || "").replace(/^\+91/, "") + '"></div>' +
-        '<button class="btn full" id="vp-send" style="margin-top:8px">Send code on WhatsApp</button></div>' +
-        '<div id="vp-step2" hidden><input id="vp-c" class="inp" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code" style="text-align:center;letter-spacing:.4em">' +
-        '<button class="btn full" id="vp-ok" style="margin-top:8px">Verify mobile</button></div>';
-      host.insertBefore(card, host.children[2] || null);
-      let phone = "";
-      $("#vp-send").onclick = async () => { try { phone = $("#vp-p").value; await api("auth/phone", { phone }); $("#vp-step1").hidden = true; $("#vp-step2").hidden = false; toast("Code sent on WhatsApp"); } catch (e) { toast(e.message); } };
-      $("#vp-ok").onclick = async () => { try { await api("auth/phone", { phone, code: $("#vp-c").value }, "PUT"); card.remove(); await syncMe(); toast("Mobile verified on WhatsApp"); } catch (e) { toast(e.message); } };
+      if (!live || $("#vp-card") || vp.building) return;
+      vp.building = true;
+      try {
+        const me = window.__FLX_ME && window.__FLX_ME.loggedIn !== undefined ? window.__FLX_ME : await api("auth/me").catch(() => null);
+        const host = $("#app .page");
+        if (!me || !me.loggedIn || me.phoneVerified || !host || $("#vp-card") || parse().name !== "me") return;
+        if (!vp.phone) vp.phone = String(me.phone || "").replace(/^\+91/, "");
+        const card = document.createElement("div"); card.id = "vp-card"; card.className = "note warn"; card.style.cssText = "display:block;margin:14px 0";
+        card.innerHTML = '<b>Verify your mobile on WhatsApp</b><p class="muted" style="margin:4px 0 10px;font-size:13px">We send a 6-digit code on WhatsApp. Needed to enter tournaments and receive team invites.</p>' +
+          '<div id="vp-step1"' + (vp.sent ? " hidden" : "") + '><div class="phone"><span>+91</span><input id="vp-p" class="inp" inputmode="numeric" maxlength="10" placeholder="98300 00000" autocomplete="tel-national"></div>' +
+          '<button class="btn full" id="vp-send" style="margin-top:8px">Send code on WhatsApp</button></div>' +
+          '<div id="vp-step2"' + (vp.sent ? "" : " hidden") + '><p class="muted" style="margin:0 0 8px;font-size:13px">Code sent to +91 <span id="vp-to"></span>. <button class="lnk" id="vp-change" type="button">Change number</button></p><input id="vp-c" class="inp" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code" style="text-align:center;letter-spacing:.4em">' +
+          '<button class="btn full" id="vp-ok" style="margin-top:8px">Verify mobile</button></div>';
+        host.insertBefore(card, host.children[2] || null);
+        $("#vp-p").value = vp.phone; $("#vp-c").value = vp.code; $("#vp-to").textContent = vp.phone;
+        $("#vp-p").oninput = (e) => { vp.phone = e.target.value; };
+        $("#vp-c").oninput = (e) => { vp.code = e.target.value; };
+        $("#vp-change").onclick = () => { vp.sent = false; vp.code = ""; $("#vp-step1").hidden = false; $("#vp-step2").hidden = true; };
+        let busy = false;
+        $("#vp-send").onclick = async () => { if (busy) return; busy = true; try { vp.phone = $("#vp-p").value; await api("auth/phone", { phone: vp.phone }); vp.sent = true; $("#vp-to").textContent = vp.phone; $("#vp-step1").hidden = true; $("#vp-step2").hidden = false; toast("Code sent on WhatsApp"); } catch (e) { toast(e.message); } finally { busy = false; } };
+        $("#vp-ok").onclick = async () => { if (busy) return; busy = true; try { await api("auth/phone", { phone: vp.phone, code: $("#vp-c").value }, "PUT"); Object.assign(vp, { sent: false, code: "" }); card.remove(); await syncMe(); toast("Mobile verified on WhatsApp"); } catch (e) { toast(e.message); } finally { busy = false; } };
+      } finally { vp.building = false; }
     }
     if ("Notification" in window && F.vapidKey) setTimeout(subscribePush, 4000);
   }
