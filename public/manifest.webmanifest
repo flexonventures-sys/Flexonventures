@@ -4,13 +4,35 @@
   "description": "Live pickleball scores, tournaments and entries.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#111111",
+  "background_color": "#0b1328",
   "theme_color": "#111111",
   "icons": [
-    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    {
+      "src": "/brand/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
   ],
   "shortcuts": [
-    { "name": "Organiser", "url": "/admin" },
-    { "name": "Team owner", "url": "/owner" }
+    {
+      "name": "Organiser",
+      "url": "/admin"
+    },
+    {
+      "name": "Team captain",
+      "url": "/owner"
+    }
   ]
 }

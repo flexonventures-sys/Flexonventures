@@ -1,5 +1,6 @@
 "use client";
 // Full-screen live scoreboard for a match (court TV, stream overlay, phones). Polls every 2 seconds.
+import { Brand } from "@/components/brand";
 import { use } from "react";
 import { useLive } from "@/components/tournament";
 
@@ -77,9 +78,7 @@ export default function Scoreboard({ params }: { params: Promise<{ code: string 
       <header className="border-b border-white/10 px-5 py-3 sm:px-10 sm:py-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
-            <a href={m.tournament ? `/t/${m.tournament.code}` : "/"} className="flex shrink-0 items-center gap-2 font-display text-lg font-black tracking-wide text-white hover:text-ball">
-              <span className="h-3.5 w-3.5 rounded-full bg-ball" />FLEXON
-            </a>
+            <Brand href={m.tournament ? `/t/${m.tournament.code}` : "/"} size={24} />
             {m.tournament && <span className="truncate text-sm opacity-75 sm:text-base">{m.tournament.name}</span>}
           </div>
           <div className="flex shrink-0 items-center gap-2 text-sm">

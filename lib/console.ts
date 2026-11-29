@@ -8,7 +8,7 @@ import { replay } from "./scoring";
 export async function tournamentDetail(code: string, opts: { staff: boolean }) {
   const { data: t } = await db()
     .from("tournaments")
-    .select("id, code, name, type, status, progress_step, start_date, end_date, courts, fee_paise, fee_unit, approval, when_full, online_payment, refund_policy, find_partner, form_fields, rules, description, capacity, reg_open, reg_close, venues(name, address)")
+    .select("id, code, name, type, status, progress_step, start_date, end_date, courts, fee_paise, fee_unit, approval, when_full, online_payment, refund_policy, find_partner, form_fields, is_test, rules, description, capacity, reg_open, reg_close, venues(name, address)")
     .eq("code", code)
     .maybeSingle();
   if (!t || (t.status === "draft" && !opts.staff)) throw new HttpError(404, "Tournament not found");
@@ -19,7 +19,7 @@ export async function tournamentDetail(code: string, opts: { staff: boolean }) {
     db().from("groups").select("id, category_id, stage_id, name, sort, group_members(entry_id)").order("sort"),
     db().from("matches").select("id, code, stage_id, category_id, group_id, tie_id, bracket, round_no, position, stage, event, court_no, scheduled_at, status, winner, games, entry_a, entry_b, side_a, side_b, scoring, points_to, best_of, win_by, cap, freeze_at, timed_minutes, doubles, referee_name, next_match, next_slot, loser_next_match, loser_next_slot").eq("tournament_id", t.id).order("round_no").order("position"),
     db().from("entries").select("id, entry_no, category_id, display_name, status, seed, player1_id, player2_id, team_id, player_ids, desk_entry, amount_paise").eq("tournament_id", t.id).order("seed", { nullsFirst: false }),
-    db().from("teams").select("id, name, colour, owner_name, owner_phone, owner_profile, owner_access, owner_until, team_players(player_id, category)").eq("tournament_id", t.id),
+    db().from("teams").select("id, name, colour, crest_url, owner_name, owner_phone, owner_profile, owner_access, owner_until, team_players(player_id, category)").eq("tournament_id", t.id),
     db().from("players").select("id, code, full_name, gender, rating, phone_verified_at"),
     db().from("ties").select("id, stage_id, group_id, team_a, team_b, round, winner_team, scheduled_at, court_no, lineup_a, lineup_b").eq("tournament_id", t.id),
     opts.staff
@@ -132,7 +132,7 @@ export async function tournamentDetail(code: string, opts: { staff: boolean }) {
       ? entries.data ?? []
       : (entries.data ?? []).filter((e) => e.status === "confirmed").map(({ id, category_id, display_name, seed, team_id }) => ({ id, category_id, display_name, seed, team_id })),
     teams: (teams.data ?? []).map((x) =>
-      opts.staff ? x : { id: x.id, name: x.name, colour: x.colour, owner_name: x.owner_name, team_players: x.team_players },
+      opts.staff ? x : { id: x.id, name: x.name, colour: x.colour, crest_url: x.crest_url, owner_name: x.owner_name, team_players: x.team_players },
     ),
     players: opts.staff ? players.data ?? [] : undefined,
   };

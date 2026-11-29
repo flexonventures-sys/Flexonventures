@@ -29,7 +29,7 @@ export const POST = route(async (req: Request) => {
 
   let uid: string;
   if (phone) {
-    const direct = await verifyDirectWhatsAppOtp(phone, i.code);
+    const direct = await verifyDirectWhatsAppOtp(phone, i.code, ["login", "team_owner"]);
     if (direct.found) {
       uid = (await mintPhoneSession(phone, { name: i.name, email })).userId;
     } else {

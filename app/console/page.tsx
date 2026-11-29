@@ -2,8 +2,12 @@
 // Flexon Console — enterprise admin for organisers and admins.
 // Dynamic Tournament Builder (22 formats), live stage/group/bracket/tie controls,
 // full manual overrides outside the auto-builder, WhatsApp Cloud API OTP config, users, and players.
+import { Brand } from "@/components/brand";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { StageView, useLive, type Detail, type M, type StageT } from "@/components/tournament";
+import { CaptainsPanel } from "@/components/console-captains";
+import { QuestionsEditor, checkQuestions } from "@/components/console-form";
+import type { FormField } from "@/components/tournament";
 import { CreateMatchModal, GroupEditorModal, MatchOverrideSheet, StageOverrideModal, TieModal, WhatsAppPanel } from "@/components/console-overrides";
 
 type Param = { key: string; label: string; type: "number" | "select" | "boolean"; default: any; min?: number; max?: number; options?: [string, string][]; help?: string };
@@ -19,7 +23,7 @@ async function api<T = any>(path: string, body?: unknown, method?: string): Prom
   return j as T;
 }
 
-const TABS = [["tournaments", "Tournaments"], ["new", "New tournament"], ["formats", "Format library"], ["whatsapp", "WhatsApp & OTP"], ["users", "Users & logins"], ["players", "Players"]] as const;
+const TABS = [["tournaments", "Tournaments"], ["new", "New tournament"], ["captains", "Team captains"], ["formats", "Format library"], ["whatsapp", "WhatsApp & OTP"], ["users", "Users & logins"], ["players", "Players"]] as const;
 type Tab = (typeof TABS)[number][0];
 
 export default function Console() {
@@ -43,23 +47,24 @@ export default function Console() {
   if (!me.ok) return <Login onIn={() => setMe({ ok: true, checked: true })} />;
 
   return (
-    <div className="min-h-dvh">
-      <header className="sticky top-0 z-20 bg-ink text-white">
-        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
-          <span className="inline-block h-4 w-4 rounded-full bg-ball" /><b className="tracking-wide">FLEXON</b><span className="opacity-70">Console</span>
+    <div className="console min-h-dvh">
+      <header className="sticky top-0 z-20">
+        <div className="bg-ink text-white"><div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
+          <Brand href="/console" label="Console" />
           <span className="flex-1" />
           <a href="/admin" className="text-sm opacity-80 hover:opacity-100">Matchday app</a>
           <a href="/" className="text-sm opacity-80 hover:opacity-100">Public site</a>
           <button className="text-sm underline" onClick={async () => { await api("auth/logout", {}); location.reload(); }}>Log out</button>
-        </div>
-        <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4" aria-label="Console sections">
-          {TABS.map(([k, l]) => <button key={k} onClick={() => go(k)} aria-current={tab === k ? "page" : undefined} className={`shrink-0 border-b-2 px-3 py-2 text-sm font-semibold ${tab === k ? "border-ball" : "border-transparent opacity-70"}`}>{l}</button>)}
-        </nav>
+        </div></div>
+        <nav className="cn-tabs" aria-label="Console sections"><div className="no-scrollbar mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4">
+          {TABS.map(([k, l]) => <button key={k} onClick={() => go(k)} aria-current={tab === k ? "page" : undefined} className="cn-tab">{l}</button>)}
+        </div></nav>
       </header>
       <main className="mx-auto max-w-7xl p-4">
         {tab === "tournaments" && (open ? <Manage code={open} say={say} catalog={catalog} go={go} /> : <TournamentList go={go} />)}
         {tab === "new" && catalog && <Builder catalog={catalog} initialFormat={preFormat} say={say} done={(c) => { setPreFormat(null); go("tournaments", c); }} />}
         {tab === "formats" && catalog && <Library catalog={catalog} onUse={(fmtId) => { setPreFormat(fmtId); go("new"); }} />}
+        {tab === "captains" && <CaptainsPanel api={api} say={say} />}
         {tab === "whatsapp" && <WhatsAppPanel api={api} say={say} />}
         {tab === "users" && <Users say={say} />}
         {tab === "players" && <Players say={say} />}
@@ -96,7 +101,7 @@ function TournamentList({ go }: { go: (t: Tab, c?: string) => void }) {
   if (!data) return <p className="muted">Loading…</p>;
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between"><h1 className="text-2xl font-bold">Tournaments</h1><button className="btn" onClick={() => go("new")}>+ New tournament</button></div>
+      <div className="mb-4 flex items-center justify-between"><h1>Tournaments</h1><button className="btn" onClick={() => go("new")}>+ New tournament</button></div>
       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
         {data.tournaments.map((t) => (
           <button key={t.code} className="card text-left hover:border-court" onClick={() => go("tournaments", t.code)}>
@@ -115,10 +120,10 @@ function Library({ catalog, onUse }: { catalog: Catalog; onUse: (fmtId: string) 
   const families = [...new Set(catalog.formats.map((f) => f.family))];
   return (
     <div className="space-y-8">
-      <div><h1 className="text-2xl font-bold">Format library</h1><p className="muted">{catalog.formats.length} pickleball formats. Every one runs dynamically with its own groupings, fixtures, scoreboard, and standings — plus full manual overrides.</p></div>
+      <div><h1>Format library</h1><p className="muted">{catalog.formats.length} pickleball formats. Every one runs dynamically with its own groupings, fixtures, scoreboard, and standings — plus full manual overrides.</p></div>
       {families.map((fam) => (
         <section key={fam}>
-          <h2 className="mb-3 text-lg font-bold">{fam}</h2>
+          <h2 className="mb-3">{fam}</h2>
           <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
             {catalog.formats.filter((f) => f.family === fam).map((f) => (
               <article key={f.id} className="card flex flex-col justify-between gap-3">
@@ -200,6 +205,7 @@ function Builder({ catalog, initialFormat, say, done }: { catalog: Catalog; init
   const blank = (fmt = initialFormat || "pools_single_elim"): CatDraft => ({ name: "Open Category", format: fmt, config: {}, scoring: "so11bo1", playoffScoring: "so11bo3", capacity: null });
   const [cats, setCats] = useState<CatDraft[]>(() => [blank(initialFormat || "pools_single_elim")]);
   const [busy, setBusy] = useState(false);
+  const [questions, setQuestions] = useState<FormField[]>([]);
 
   useEffect(() => {
     if (initialFormat) setCats((prev) => [{ ...prev[0], format: initialFormat, config: {} }, ...prev.slice(1)]);
@@ -207,10 +213,13 @@ function Builder({ catalog, initialFormat, say, done }: { catalog: Catalog; init
 
   return (
     <form className="space-y-6" onSubmit={async (e) => {
-      e.preventDefault(); setBusy(true);
+      e.preventDefault();
+      const qErr = checkQuestions(questions); if (qErr) { say(qErr); return; }
+      setBusy(true);
       try {
         const r = await api("console/tournaments", {
           ...t,
+          form_fields: questions.map((q) => ({ ...q, label: q.label.trim() })),
           reg_open: t.reg_open || null,
           reg_close: t.reg_close || null,
           rules: t.rules || undefined,
@@ -220,7 +229,7 @@ function Builder({ catalog, initialFormat, say, done }: { catalog: Catalog; init
       } catch (x) { say((x as Error).message); }
       setBusy(false);
     }}>
-      <h1 className="text-2xl font-bold">New tournament</h1>
+      <h1>New tournament</h1>
       <section className="card grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="block text-sm sm:col-span-2"><span className="font-semibold">Name</span><input required className="inp mt-1" value={t.name} onChange={(e) => setT({ ...t, name: e.target.value })} /></label>
         <label className="block text-sm"><span className="font-semibold">Start</span><input type="date" className="inp mt-1" value={t.start} onChange={(e) => setT({ ...t, start: e.target.value })} /></label>
@@ -240,7 +249,9 @@ function Builder({ catalog, initialFormat, say, done }: { catalog: Catalog; init
           <FormatPicker catalog={catalog} value={c} onChange={(v) => setCats(cats.map((x, k) => (k === i ? v : x)))} />
         </section>
       ))}
-      <div className="flex gap-2"><button type="button" className="btn-sec" onClick={() => setCats([...cats, { ...blank(), name: `Category ${cats.length + 1}` }])}>+ Add category</button><span className="flex-1" /><button className="btn" disabled={busy || !t.name}>Create tournament</button></div>
+      <div className="flex gap-2"><button type="button" className="btn-sec" onClick={() => setCats([...cats, { ...blank(), name: `Category ${cats.length + 1}` }])}>+ Add category</button></div>
+      <section className="card space-y-3"><h2>Registration form</h2><QuestionsEditor value={questions} onChange={setQuestions} /></section>
+      <div className="flex justify-end"><button className="btn" disabled={busy || !t.name}>Create tournament</button></div>
     </form>
   );
 }
@@ -267,12 +278,14 @@ function Manage({ code, say, catalog, go }: { code: string; say: (m: string) => 
     <div className="space-y-4">
       <a href="#tournaments" className="text-sm underline">← All tournaments</a>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="text-2xl font-bold">{d.tournament.name}</h1><p className="muted text-sm">{d.tournament.venue} · {d.tournament.start_date} · {d.tournament.courts} courts · status <b>{d.tournament.status}</b></p></div>
-        <div className="flex flex-wrap gap-2"><a className="btn-sec" href={`/t/${code}`} target="_blank">Public page ↗</a>
+        <div><h1>{d.tournament.name}</h1><p className="muted text-sm">{d.tournament.venue} · {d.tournament.start_date} · {d.tournament.courts} courts · status <b>{d.tournament.status}</b></p></div>
+        <div className="flex flex-wrap items-center gap-2"><a className="btn-sec" href={`/t/${code}`} target="_blank">Public page ↗</a>
+          <label className="flex min-h-11 items-center gap-2 px-2 text-sm" title="Test or demo events are hidden from team-captain and registration pickers"><input type="checkbox" checked={!!d.tournament.is_test} onChange={(e) => run(() => api(`console/tournaments/${code}`, { is_test: e.target.checked }, "PATCH"), e.target.checked ? "Marked as test / demo" : "Marked as a real tournament")} />Test / demo</label>
           {(["draft", "upcoming", "live", "done"] as const).filter((s) => s !== d.tournament.status).slice(0, 2).map((s) => <button key={s} className="btn-sec" onClick={() => run(() => api(`console/tournaments/${code}`, { status: s }, "PATCH"), `Status: ${s}`)}>Mark {s}</button>)}</div>
       </div>
 
       <SchedulePanel code={code} start={d.tournament.start_date} run={run} />
+      <RegistrationFormPanel code={code} fields={(d.tournament.form_fields ?? []) as FormField[]} run={run} />
 
       <div className="flex flex-wrap items-center gap-2">
         <nav className="flex flex-1 gap-2 overflow-x-auto">
@@ -365,7 +378,7 @@ function StagePanel({
   return (
     <section className="card space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-lg font-bold">{s.seq}. {s.name}</h2>
+        <h2>{s.seq}. {s.name}</h2>
         <span className="tag bg-surface dark:bg-surface-dark">{s.kind.replace("_", " ")}</span>
         <span className="muted text-sm">{ms.length} matches · {playable} to play · {s.scoring.type === "rally" ? "rally" : "side-out"} to {s.scoring.to}{s.scoring.bo > 1 ? `, bo${s.scoring.bo}` : ""}</span>
         <span className="flex-1" />
@@ -582,7 +595,7 @@ function Users({ say }: { say: (m: string) => void }) {
   const rows = useMemo(() => (list ?? []).filter((u) => (!role || u.role === role) && (!q || [u.name, u.email, u.phone].some((x) => x?.toLowerCase().includes(q.toLowerCase())))), [list, q, role]);
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-2"><h1 className="flex-1 text-2xl font-bold">Users & logins</h1>
+      <div className="flex flex-wrap items-end gap-2"><h1 className="flex-1">Users & logins</h1>
         <input className="inp w-56" placeholder="Search name, email, mobile" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="inp w-40" value={role} onChange={(e) => setRole(e.target.value)}><option value="">All roles</option>{ROLES.map((r) => <option key={r}>{r}</option>)}</select>
         <button className="btn" onClick={() => setEdit("new")}>+ New login</button></div>
@@ -643,7 +656,7 @@ function Players({ say }: { say: (m: string) => void }) {
   useEffect(() => { load(); }, [load]);
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">Players ({list.length})</h1>
+      <h1>Players ({list.length})</h1>
       <form className="card grid gap-2 sm:grid-cols-6" onSubmit={async (e) => { e.preventDefault(); try { await api("console/players", { ...f, phone: f.phone || undefined }); say("Player added"); setF({ ...f, name: "", phone: "" }); load(); } catch (x) { say((x as Error).message); } }}>
         <input className="inp sm:col-span-2" placeholder="Full name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
         <input className="inp" placeholder="Mobile (optional)" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
@@ -693,4 +706,25 @@ function CaptainBadge({ t }: { t: { owner_profile: string | null; owner_access: 
   if (!t.owner_access) return <span className="tag bg-surface dark:bg-surface-dark">Captain paused</span>;
   if (ended) return <span className="tag bg-live text-white">Captain access ended</span>;
   return <span className="tag bg-pitch text-white">Captain active{t.owner_until ? ` · until ${new Date(t.owner_until).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}</span>;
+}
+
+/** Extra registration questions for an existing tournament (profile details are always auto-filled). */
+function RegistrationFormPanel({ code, fields, run }: { code: string; fields: FormField[]; run: (f: () => Promise<unknown>, msg: string) => Promise<void> }) {
+  const isQ = (f: FormField) => /^q\d+$/.test(f.key);
+  const [v, setV] = useState<FormField[]>(fields.filter(isQ));
+  const [err, setErr] = useState("");
+  const save = () => {
+    const e = checkQuestions(v); setErr(e);
+    if (!e) run(() => api(`console/tournaments/${code}`, { form_fields: [...fields.filter((f) => !isQ(f)), ...v.map((q) => ({ ...q, label: q.label.trim() }))] }, "PATCH"), "Registration form saved");
+  };
+  return (
+    <details className="card">
+      <summary className="font-semibold">Registration form <span className="muted font-normal">({v.length ? `${v.length} extra question${v.length === 1 ? "" : "s"}` : "profile details only, straight to payment"})</span></summary>
+      <div className="mt-3 space-y-3">
+        <QuestionsEditor value={v} onChange={setV} />
+        {err && <p role="alert" className="cn-alert">{err}</p>}
+        <button className="btn" type="button" onClick={save}>Save registration form</button>
+      </div>
+    </details>
+  );
 }

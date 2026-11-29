@@ -1,6 +1,7 @@
 "use client";
 // Public tournament centre: every category with its format, dynamic groupings, fixtures,
 // live matches, brackets, standings, champions, and direct player registration link.
+import { Brand } from "@/components/brand";
 import { use, useState } from "react";
 import { StageView, Standings, useLive, MatchCard, scoringSummary, type Detail } from "@/components/tournament";
 
@@ -53,9 +54,7 @@ export default function TournamentPage({ params }: { params: Promise<{ code: str
     <div className="min-h-dvh">
       <div className="bg-ink text-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-          <a href="/" className="flex items-center gap-2 font-display text-xl font-black tracking-wide">
-            <span className="h-4 w-4 rounded-full bg-ball" />FLEXON<small className="ml-1 font-sans text-xs font-normal opacity-60">Sports Hub</small>
-          </a>
+          <Brand label="Sports Hub" />
           <a href="/" className="text-sm opacity-70 hover:opacity-100">All events</a>
         </div>
       </div>
@@ -137,6 +136,22 @@ export default function TournamentPage({ params }: { params: Promise<{ code: str
               </nav>
               <span className="pointer-events-none absolute inset-y-0 -right-4 w-10 bg-gradient-to-l from-white dark:from-[#0c0e0f]" aria-hidden />
             </div>
+          </section>
+        )}
+
+        {(d.teams?.length ?? 0) > 0 && (
+          <section aria-label="Teams">
+            <h2 className="mb-2 font-display text-2xl font-black uppercase">Teams</h2>
+            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+              {d.teams!.map((tm) => (
+                <li key={tm.id} className="flex min-w-0 items-center gap-3 border border-line p-3 dark:border-line-dark">
+                  {tm.crest_url
+                    ? <img src={tm.crest_url} alt={`${tm.name} logo`} className="h-11 w-11 shrink-0 rounded-full border border-line bg-white object-cover dark:border-line-dark" loading="lazy" />
+                    : <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full font-display text-lg font-black text-white" style={{ background: tm.colour ?? "#1E7A46" }}>{tm.name.split(" ").filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>}
+                  <span className="min-w-0"><b className="block truncate text-sm">{tm.name}</b>{tm.owner_name && <small className="muted block truncate">Captain {tm.owner_name}</small>}</span>
+                </li>
+              ))}
+            </ul>
           </section>
         )}
 

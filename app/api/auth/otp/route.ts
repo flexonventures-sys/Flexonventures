@@ -8,13 +8,14 @@ import { z } from "zod";
 import { body, clientIp, HttpError, normPhone, ok, rateLimit, route } from "@/lib/http";
 import { db, userClient } from "@/lib/supabase";
 import { getWhatsAppConfig, issueWhatsAppOtp } from "@/lib/otp";
+import { caller } from "@/lib/session";
 
 const In = z.object({
   phone: z.string().optional(),
   email: z.string().email("Enter a valid email").optional().or(z.literal("")),
   channel: z.enum(["whatsapp", "sms"]).default("whatsapp"),
   role: z.enum(["player", "team_owner", "organiser"]).default("player"),
-  purpose: z.enum(["login", "register", "verify_phone", "team_owner"]).optional(),
+  purpose: z.enum(["login", "register", "verify_phone", "team_owner", "reset_password"]).optional(),
 });
 
 export const POST = route(async (req: Request) => {
@@ -24,6 +25,19 @@ export const POST = route(async (req: Request) => {
   if (!phone && !email) throw new HttpError(400, "Enter your mobile number or email");
   rateLimit("otp:ip:" + clientIp(req), 60, 15 * 60_000);
   rateLimit("otp:to:" + (phone || email), 10, 10 * 60_000);
+
+  // Players: one mobile number = one account. A login or reset for a number with no account sends
+  // nothing and tells the app to open registration; registering a number that has an account is refused.
+  if (phone && i.role === "player") {
+    const purpose = i.purpose ?? "login";
+    const { data: holder } = await db().from("profiles").select("id").eq("phone", phone).maybeSingle();
+    if ((purpose === "login" || purpose === "reset_password") && !holder) return ok({ needsRegister: true, phone });
+    if (purpose === "register" && holder) throw new HttpError(409, "This mobile number already has an account. Log in instead.");
+    if (purpose === "verify_phone" && holder) {
+      const me = await caller();
+      if (!me || me.profileId !== holder.id) throw new HttpError(409, "This mobile number is already used by another account.");
+    }
+  }
 
   if (i.role === "organiser") {
     if (!email) throw new HttpError(400, "Organisers log in with their work email");

@@ -54,7 +54,7 @@ export async function saveWhatsAppConfig(patch: Partial<Omit<WhatsAppConfig, "so
   return getWhatsAppConfig(true);
 }
 
-export type OtpPurpose = "login" | "register" | "verify_phone" | "team_owner";
+export type OtpPurpose = "login" | "register" | "verify_phone" | "team_owner" | "reset_password";
 
 const OTP_TTL_MS = 10 * 60_000;
 const RESEND_COOLDOWN_SEC = 30;
@@ -105,12 +105,17 @@ export async function issueWhatsAppOtp(phoneE164: string, purpose: OtpPurpose, p
   }
 }
 
-/** Verify the latest active WhatsApp OTP for a mobile number. Returns true if matched, false if no active OTP exists. */
-export async function verifyDirectWhatsAppOtp(phoneE164: string, code: string) {
+/**
+ * Verify the latest active WhatsApp OTP for a mobile number, issued for one of `purposes`
+ * (a login code can never complete a registration or a password reset). Codes are single-use:
+ * the code is consumed atomically, so two simultaneous submissions cannot both succeed.
+ */
+export async function verifyDirectWhatsAppOtp(phoneE164: string, code: string, purposes: OtpPurpose[] = ["login", "team_owner", "verify_phone"]) {
   const { data: row } = await db()
     .from("whatsapp_otps")
     .select("*")
     .eq("phone", phoneE164)
+    .in("purpose", purposes)
     .is("verified_at", null)
     .gt("expires_at", new Date().toISOString())
     .order("created_at", { ascending: false })
@@ -125,7 +130,9 @@ export async function verifyDirectWhatsAppOtp(phoneE164: string, code: string) {
     throw new HttpError(401, "That code is wrong or has expired");
   }
 
-  await db().from("whatsapp_otps").update({ verified_at: new Date().toISOString() }).eq("id", row.id);
+  const { data: used } = await db().from("whatsapp_otps").update({ verified_at: new Date().toISOString() })
+    .eq("id", row.id).is("verified_at", null).select("id");
+  if (!used?.length) throw new HttpError(401, "That code has already been used. Request a new WhatsApp code.");
   return { found: true as const, otpId: row.id as string };
 }
 

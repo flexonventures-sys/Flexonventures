@@ -2,6 +2,7 @@
 // Team owner view (proposal section 7, walkthrough pages 24-25).
 // Mobile + WhatsApp code login; then Next tie (countdown ring), Lineup, Squad, Fixtures.
 // Owners see only their own team and cannot change times, courts or other lineups.
+import { Brand } from "@/components/brand";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 type Player = { id: string; code: string; full_name: string; gender: "M" | "F" | "X"; category?: string | null; photo?: string | null };
@@ -11,7 +12,7 @@ type Fixture = {
   window: { opens: string; closes: string; open: boolean } | null; result: "W" | "L" | null;
 };
 type Data = {
-  team: { id: string; name: string; colour: string | null };
+  team: { id: string; name: string; colour: string | null; crest?: string | null };
   tournament: { code: string; name: string; squadMin: number | null; squadMax: number | null; tieEvents: string[] };
   squad: Player[]; next: Fixture | null; fixtures: Fixture[];
   table: { team: string; played: number; won: number; lost: number; points: number; me: boolean }[];
@@ -56,8 +57,7 @@ export default function OwnerPage() {
   return (
     <div className="mx-auto min-h-dvh max-w-xl pb-24">
       <header className="sticky top-0 z-10 flex items-center gap-2 bg-ink px-4 py-3 text-white">
-        <span className="inline-block h-4 w-4 rounded-full bg-ball" aria-hidden />
-        <b className="font-display tracking-wide">FLEXON</b><small className="opacity-70">Team captain</small>
+        <Brand href="/owner" label="Team captain" />
         <span className="flex-1" />
         {need === "ready" && <a className="text-sm opacity-80 hover:opacity-100" href="/#/me">Player view</a>}
         {need === "ready" && <button className="text-sm underline" onClick={async () => { await api("auth/logout", { body: {} }); setData(null); setNeed("login"); }}>Log out</button>}
@@ -69,9 +69,12 @@ export default function OwnerPage() {
 
       {need === "ready" && data && (
         <>
-          <div className="px-4 pt-4">
-            <p className="muted text-sm">{data.tournament.name}</p>
-            <h1 className="text-3xl font-bold leading-tight">{data.team.name}</h1>
+          <div className="flex items-center gap-3 px-4 pt-4">
+            <Crest name={data.team.name} colour={data.team.colour} src={data.team.crest} />
+            <div className="min-w-0">
+              <p className="muted text-sm">{data.tournament.name}</p>
+              <h1 className="font-display text-3xl font-black uppercase leading-tight [overflow-wrap:anywhere]">{data.team.name}</h1>
+            </div>
           </div>
           <main className="p-4">
             {tab === "tie" && <NextTie d={data} go={() => setTab("lineup")} />}
@@ -149,7 +152,8 @@ function useNow(ms = 1000) {
   return n;
 }
 
-function Crest({ name, colour }: { name: string; colour?: string | null }) {
+function Crest({ name, colour, src }: { name: string; colour?: string | null; src?: string | null }) {
+  if (src) return <img src={src} alt={`${name} logo`} className="h-14 w-14 shrink-0 rounded-full border border-line bg-white object-cover" />;
   return <span className="grid h-14 w-14 place-items-center rounded-full text-lg font-bold text-white" style={{ background: colour ?? "#1F4FD1" }}>{initials(name)}</span>;
 }
 
@@ -167,7 +171,7 @@ function NextTie({ d, go }: { d: Data; go: () => void }) {
     <div className="space-y-4">
       <div className="card">
         <div className="flex items-center justify-between">
-          <div className="flex flex-col items-center gap-1"><Crest name={d.team.name} colour={d.team.colour} /><b className="text-sm">{d.team.name}</b></div>
+          <div className="flex flex-col items-center gap-1"><Crest name={d.team.name} colour={d.team.colour} src={d.team.crest} /><b className="text-sm">{d.team.name}</b></div>
           <span className="muted font-bold">v</span>
           <div className="flex flex-col items-center gap-1"><Crest name={t.opponent} colour="#111" /><b className="text-sm">{t.opponent}</b></div>
         </div>

@@ -54,14 +54,24 @@
     };
     if (live) { X.App.__lastRoute = parse().name; syncMe(); }
 
+    const phoneIn = (id) => (window.FLXPhone ? window.FLXPhone(id) : ($("#" + id) || {}).value || "");
     wrap("send", async () => {
-      const phone = ($("#l-p") || {}).value || reg.phone, email = ($("#l-e") || {}).value || reg.email;
-      await api("auth/otp", { phone, email, channel: "whatsapp", role: "player", purpose: "login" });
+      const usePhone = !!$("#l-p");
+      const phone = usePhone ? phoneIn("l-p") : "", email = usePhone ? "" : ($("#l-e") || {}).value || "";
+      if (!phone && !email) throw new Error(usePhone ? "Enter your WhatsApp mobile number" : "Enter your email");
+      const r = await api("auth/otp", { phone: phone || undefined, email: email || undefined, channel: "whatsapp", role: "player", purpose: "login" });
+      if (r && r.needsRegister) {
+        // No account uses this number: go straight to registration with it filled in
+        location.hash = "#/register?phone=" + encodeURIComponent(phone.startsWith("+") ? phone : "+91" + phone);
+        toast("No account for this number yet. Create one in a minute.");
+        return false;
+      }
       reg.phone = phone; reg.email = email;
-      toast("Code sent on WhatsApp");
+      toast(phone ? "Code sent on WhatsApp" : "Code sent to your email");
     });
     wrap("pwlogin", async () => {
-      await api("auth/password", { email: ($("#l-e") || {}).value, password: ($("#l-pw") || {}).value, role: "player" });
+      const byPhone = !!$("#l-pp");
+      await api("auth/password", { ...(byPhone ? { phone: phoneIn("l-pp") } : { email: ($("#l-e") || {}).value }), password: ($("#l-pw") || {}).value, role: "player" });
       await syncMe();
     });
     wrap("login", async () => {

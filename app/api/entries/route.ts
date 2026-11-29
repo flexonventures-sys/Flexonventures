@@ -6,6 +6,7 @@ import { body, HttpError, normPhone, ok, route } from "@/lib/http";
 import { db } from "@/lib/supabase";
 import { audit, requireUser } from "@/lib/session";
 import { razorpay } from "@/lib/razorpay";
+import { PROFILE_KEYS } from "@/lib/real";
 
 const In = z.object({
   tournament: z.string(),
@@ -37,7 +38,7 @@ export const POST = route(async (req: Request) => {
   const fields = (t.form_fields ?? []) as Field[];
   const answers: Record<string, unknown> = {};
   for (const f of fields) {
-    if (f.mode === "off") continue;
+    if (f.mode === "off" || PROFILE_KEYS.has(f.key)) continue; // profile details are filled in below
     const v = i.answers[f.key];
     if (f.mode === "required" && (v === undefined || v === null || v === "")) throw new HttpError(400, `${f.label} is required`);
     if (v !== undefined && f.options && !f.options.includes(String(v))) throw new HttpError(400, `Pick a valid ${f.label}`);
@@ -50,6 +51,10 @@ export const POST = route(async (req: Request) => {
   const { data: prof } = await db().from("profiles").select("phone_verified_at").eq("id", me.profileId).maybeSingle();
   const { data: player } = await db().from("players").select("id, full_name").eq("profile_id", me.profileId).maybeSingle();
   if (!player || !prof?.phone_verified_at) throw new HttpError(400, "Verify your mobile on WhatsApp first");
+  // Registration details come from the profile, so players never type them twice
+  const { data: pp } = await db().from("players").select("gender, age, dob, dupr_singles, dupr_doubles, dupr_id").eq("id", player.id).maybeSingle();
+  const { data: pe } = await db().from("profiles").select("email, phone").eq("id", me.profileId).maybeSingle();
+  Object.assign(answers, Object.fromEntries(Object.entries({ email: pe?.email, phone: pe?.phone, gender: pp?.gender, age: pp?.age, dob: pp?.dob, dupr_singles: pp?.dupr_singles, dupr_doubles: pp?.dupr_doubles, dupr_id: pp?.dupr_id }).filter(([, v]) => v !== null && v !== undefined && v !== "")));
 
   // Sync optional registration profile updates onto player/profile
   const playerPatch: Record<string, unknown> = {};
@@ -63,15 +68,8 @@ export const POST = route(async (req: Request) => {
   let playerIds: string[] = [player.id];
 
   if (league) {
-    if (!i.teamName?.trim()) throw new HttpError(400, "Enter a team name");
-    const { data: team, error } = await db().from("teams").insert({
-      tournament_id: t.id, name: i.teamName.trim(), owner_name: me.name || player.full_name, owner_phone: me.phone, owner_profile: me.profileId, owner_verified: true,
-    }).select("id").single();
-    if (error?.code === "23505") throw new HttpError(409, "That team name is taken");
-    if (error) throw error;
-    teamId = team.id; display = i.teamName.trim();
-    await db().from("team_players").insert({ team_id: team.id, player_id: player.id });
-    if (me.role === "player") await db().from("profiles").update({ role: "team_owner" }).eq("id", me.profileId);
+    // Teams and their captains are created only by the organiser (Console → Team captains)
+    throw new HttpError(403, "Team entries are set up by the organiser. Ask them to add your team and captain.");
   } else if (participant === "pair" && !i.findPartner) {
     if (!i.partnerName?.trim() || !i.partnerPhone?.trim()) throw new HttpError(400, "Add your partner, or ask to be paired");
     const phone = normPhone(i.partnerPhone);

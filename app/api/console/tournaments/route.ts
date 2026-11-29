@@ -38,6 +38,12 @@ const In = z.object({
   refund_policy: z.enum(["until", "org", "none"]).default("until"),
   find_partner: z.boolean().default(true),
   rules: z.string().max(5000).optional(),
+  // extra registration questions (profile details are filled in automatically)
+  form_fields: z.array(z.object({
+    key: z.string().regex(/^[a-z0-9_]{1,30}$/), label: z.string().trim().min(2).max(120),
+    type: z.enum(["text", "select", "yesno", "number"]), mode: z.enum(["required", "optional", "off"]),
+    options: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
+  })).max(15).default([]),
   description: z.string().max(2000).optional(),
   categories: z.array(Cat).min(1, "Add at least one category"),
 }).refine((x) => x.end >= x.start, { message: "End date must be on or after the start date" });
@@ -62,7 +68,7 @@ export const POST = route(async (req: Request) => {
     capacity: totalCap, reg_open: i.reg_open ?? null, reg_close: i.reg_close ?? null,
     fee_paise: Math.round(i.fee * 100), approval: i.approval, when_full: i.when_full,
     online_payment: i.fee > 0, refund_policy: i.refund_policy, find_partner: i.find_partner,
-    rules: i.rules ?? null, description: i.description ?? null,
+    rules: i.rules ?? null, description: i.description ?? null, form_fields: i.form_fields,
     created_by: staff.profileId,
     fee_unit: types.includes("team") ? "per team" : types.every((p) => p === "player") ? "per player" : "per pair",
   });

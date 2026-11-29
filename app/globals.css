@@ -22,3 +22,26 @@ body { @apply bg-white text-ink antialiased dark:bg-[#0c0e0f] dark:text-[#f1f2ed
   .no-scrollbar { scrollbar-width: none; }
   .no-scrollbar::-webkit-scrollbar { display: none; }
 }
+
+/* ---------- Console: same design language as the user app (public/hub) ---------- */
+@layer components {
+  .console { @apply bg-white dark:bg-[#0c0e0f]; }
+  .console .cn-tabs { @apply border-b border-line bg-white dark:border-line-dark dark:bg-[#0c0e0f]; }
+  .console .cn-tab { @apply relative shrink-0 whitespace-nowrap px-3 py-3.5 text-[15px] font-semibold text-ink-2 transition-colors hover:text-ink dark:text-[#a4a7a0] dark:hover:text-white; }
+  .console .cn-tab[aria-current="page"] { @apply text-ink dark:text-white; }
+  .console .cn-tab[aria-current="page"]::after { content: ""; @apply absolute inset-x-3 bottom-0 h-[3px] bg-ink dark:bg-ball; }
+  .console main h1, .console .cn-h1 { @apply font-display text-[40px] font-bold leading-[.95] tracking-tight; }
+  .console main h2, .console .cn-h2 { @apply font-display text-2xl font-bold leading-none; }
+  .console main h3 { @apply font-semibold; }
+  .console .btn { @apply min-h-12 rounded-full px-6 text-[15px]; }
+  .console .btn-sec { @apply min-h-11 rounded-full border-0 bg-surface px-5 text-[15px] hover:bg-[#e7e9e2] dark:bg-surface-dark dark:hover:bg-[#22262a]; }
+  .console .inp { @apply min-h-[50px] border-[1.5px] text-base focus:border-ink focus:outline-none dark:focus:border-ball; }
+  .console select.inp { @apply pr-8; }
+  .console .card, .console .cn-card { @apply border-[1.5px] border-line bg-white p-[18px] dark:border-line-dark dark:bg-[#111]; }
+  .console .tag, .console .cn-pill { @apply inline-flex h-6 items-center rounded-full px-2.5 text-xs font-bold normal-case tracking-normal; }
+  .console .cn-label { @apply block text-[13.5px] font-semibold; }
+  .console .cn-alert { @apply bg-surface px-3.5 py-3 text-sm shadow-[inset_3px_0_0_#DDF33B] dark:bg-surface-dark; }
+  .console table { @apply text-sm; }
+  .console th { @apply text-xs font-semibold uppercase tracking-wide text-ink-2; }
+  .console details > summary { @apply cursor-pointer; }
+}

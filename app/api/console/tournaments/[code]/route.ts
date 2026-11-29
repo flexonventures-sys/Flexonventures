@@ -34,6 +34,14 @@ const Patch = z.object({
   fee: z.number().min(0).optional(),
   fee_unit: z.string().max(30).optional(),
   progress_step: z.number().int().min(0).max(6).optional(),
+  // test/demo events are hidden from captain and registration pickers
+  is_test: z.boolean().optional(),
+  // organiser's extra registration questions (profile details are always filled in automatically)
+  form_fields: z.array(z.object({
+    key: z.string().regex(/^[a-z0-9_]{1,30}$/), label: z.string().trim().min(2).max(120),
+    type: z.enum(["text", "select", "yesno", "number"]), mode: z.enum(["required", "optional", "off"]),
+    options: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
+  })).max(15).optional(),
 });
 
 export const PATCH = route(async (req: Request, ctx: Ctx) => {

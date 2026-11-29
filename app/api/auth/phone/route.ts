@@ -12,6 +12,9 @@ export const POST = route(async (req: Request) => {
   const { phone } = await body(req, z.object({ phone: z.string() }));
   const p = normPhone(phone);
   rateLimit("phone:" + me.profileId + clientIp(req), 10, 10 * 60_000);
+  // One mobile number = one account
+  const { data: holder } = await db().from("profiles").select("id").eq("phone", p).maybeSingle();
+  if (holder && holder.id !== me.profileId) throw new HttpError(409, "This mobile number is already used by another account.");
 
   const cfg = await getWhatsAppConfig();
   if (cfg.token && cfg.phoneNumberId) {
@@ -32,8 +35,10 @@ export const PUT = route(async (req: Request) => {
   const me = await requireUser();
   const i = await body(req, z.object({ phone: z.string(), code: z.string().regex(/^\d{6}$/, "Enter all 6 digits") }));
   const p = normPhone(i.phone);
+  const { data: holder } = await db().from("profiles").select("id").eq("phone", p).maybeSingle();
+  if (holder && holder.id !== me.profileId) throw new HttpError(409, "This mobile number is already used by another account.");
 
-  const direct = await verifyDirectWhatsAppOtp(p, i.code);
+  const direct = await verifyDirectWhatsAppOtp(p, i.code, ["verify_phone"]);
   if (!direct.found) {
     const { data, error } = await (await userClient()).auth.verifyOtp({ phone: p, token: i.code, type: "phone_change" });
     if (error || !data.user) throw new HttpError(401, "That code is wrong or has expired");

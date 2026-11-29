@@ -15,6 +15,8 @@ export type M = {
   live?: { sc: [number, number]; srv: 0 | 1; games: [number, number][] } | null;
   referee_name?: string | null; next_match?: string | null; next_slot?: 0 | 1 | null; loser_next_match?: string | null; loser_next_slot?: 0 | 1 | null;
 };
+/** Organiser-defined registration question (profile details are never asked again). */
+export type FormField = { key: string; label: string; type: "text" | "select" | "yesno" | "number"; mode: "required" | "optional" | "off"; options?: string[] };
 export type Row = { id: string; name: string; played: number; won: number; lost: number; gf: number; ga: number; pf: number; pa: number; pts: number; extra?: string };
 export type StageT = { id: string; category_id: string; seq: number; kind: string; name: string; config: any; status: string; state: any; scoring: any };
 export type GroupT = { id: string; category_id: string; stage_id: string | null; name: string; sort: number; members: string[] };
@@ -25,6 +27,7 @@ export type Detail = {
     fee_paise?: number; fee_unit?: string; approval?: string; when_full?: string;
     refund_policy?: string; find_partner?: boolean; online_payment?: boolean;
     reg_open?: string | null; reg_close?: string | null; rules?: string | null; description?: string | null;
+    is_test?: boolean; form_fields?: FormField[];
   };
   categories: { id: string; name: string; kind?: string; participant: string; format_id: string; format_config?: any; scoring?: string; points_to?: number; best_of?: number; capacity?: number | null; format: { id: string; name: string; family: string } | null }[];
   stages: StageT[];
@@ -33,6 +36,7 @@ export type Detail = {
   standings: { stageId: string; qualify?: number; kind: string; groups: { name: string; rows: Row[] }[] }[];
   ties: { id: string; stage_id: string | null; group_id?: string | null; nameA?: string; nameB?: string; winnerName?: string | null; winner_team?: string | null; round: string | null; team_a: string; team_b: string; scheduled_at?: string | null; court_no?: number | null }[];
   courts: { number: number; referee_name: string | null; stream_url: string | null; pin_set?: boolean }[];
+  teams?: { id: string; name: string; colour?: string | null; crest_url?: string | null; owner_name?: string | null; team_players?: { player_id: string }[] }[];
   entries?: { id: string; category_id: string; display_name: string; seed: number | null; team_id: string | null }[];
   champions?: { id: string; category: string; player_ids: string[]; names: string[]; teamName: string | null }[];
 };

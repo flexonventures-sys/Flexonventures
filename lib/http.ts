@@ -52,9 +52,16 @@ export const clientIp = (req: Request) =>
   || req.headers.get("cf-connecting-ip")
   || "unknown";
 
+/** E.164 mobile. "+<country><number>" for any country; bare digits are treated as Indian (+91). */
 export const normPhone = (p?: string | null) => {
   if (!p) return "";
-  const d = p.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
+  const s = p.trim();
+  if (s.startsWith("+") && !s.startsWith("+91")) {
+    const intl = s.replace(/\D/g, "");
+    if (!/^[1-9]\d{7,14}$/.test(intl)) throw new HttpError(400, "Enter a valid mobile number with its country code");
+    return "+" + intl;
+  }
+  const d = s.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
   if (!/^[6-9]\d{9}$/.test(d)) throw new HttpError(400, "Enter a valid 10-digit Indian mobile number");
   return "+91" + d;
 };
