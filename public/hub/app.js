@@ -175,12 +175,11 @@ App.views.formats=()=>`<div class="page">${backLink("#/pickleball","Pickleball")
  <p style="margin:6px 0 0"><a class="lnk" href="#/tournaments">See all tournaments</a></p></div>`;
 let loginRole=null;
 App.views.home=()=>{const live=M.filter(m=>m.status==="live"),next=M.filter(m=>m.status==="upcoming").slice(0,2);
-  const feat=T.find(x=>x.status==="live")||T.find(x=>x.status==="upcoming")||T[0];
   const top=Object.keys(P).sort((a,b)=>P[b].w/P[b].pl-P[a].w/P[a].pl).slice(0,8);
   return `<section class="hero"><div class="cw">${courtArt({m:4,par:"xMidYMid meet",lw:.22})}</div><div class="ballfly" aria-hidden="true"><i>${ballSVG()}</i><b></b></div>
-   <div class="in"><div class="kick">${feat&&feat.status==="live"?'<span class="st">Live</span>':'<span class="tag open">Open</span>'}<span>${feat?`${esc(feat.day)}, ${feat.courts||4} courts`:"Flexon Sports Hub"}</span></div><h1>${feat?esc(feat.name):"Flexon<br>Open"}</h1>
-   <p>Follow every rally${feat&&feat.venue?` from ${esc(feat.venue)}`:""}. Scores update the moment the referee taps.</p>
-   <div class="cta"><a class="btn img" href="#/matches">Live matches</a>${feat?`<a class="btn ghost" href="#/t/${feat.id}">Tournament page</a>`:""}</div></div></section>
+   <div class="in"><div class="kick"><span class="st">Live</span><span>${(T.find(t=>t.id==="kol26")||T[0]).day}, quarter-finals on 4 courts</span></div><h1>Kolkata<br>Open</h1>
+   <p>Follow every rally from Flexon Arena, Salt Lake. Scores update the moment the referee taps.</p>
+   <div class="cta"><a class="btn img" href="#/matches">Live matches</a><a class="btn ghost" href="#/t/kol26">Tournament page</a></div></div></section>
   <section class="band"><div class="hd"><h2>On court now</h2><a href="#/matches">All matches</a></div><div class="rail">${live.concat(next).map(m=>stripCard(m)).join("")}</div></section>
   <section class="sec"><div class="hd"><h2 class="sh">Tournaments</h2><a href="#/tournaments">See all</a></div><div class="rail">${T.filter(t=>t.status!=="done").sort((a,b)=>(b.reg?1:0)-(a.reg?1:0)).map(t=>tourTile(t,`#/t/${t.id}`)).join("")}</div></section>
   <section class="sec"><div class="hd"><h2 class="sh">Champions</h2><a href="#/tournaments?s=done">Past events</a></div><div class="rail">${T.filter(t=>t.status==="done").map(t=>recCard(t)).join("")}</div></section>
