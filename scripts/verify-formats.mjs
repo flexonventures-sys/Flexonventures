@@ -234,6 +234,7 @@ async function run(sc) {
   try {
     const today = new Date().toISOString().slice(0, 10), end = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10);
     const r = await api("console/tournaments", { name: `VF ${sc.name}`, start: today, end, courts: 4, status: "live", categories: [{ name: "Cat", format: sc.format, config: sc.config, entry: sc.entry, scoring: "so11bo1", playoffScoring: "so11bo3" }] });
+    await api(`console/tournaments/${r.code}`, { is_test: true }, "PATCH"); // keep test events out of the public view
     code = r.code;
     let d = await api(`console/tournaments/${code}`);
     const cat = d.categories[0];

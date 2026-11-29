@@ -194,7 +194,7 @@ function FormatPicker({ catalog, value, onChange }: { catalog: Catalog; value: C
             <select className="inp mt-1" value={value.playoffScoring} onChange={(e) => onChange({ ...value, playoffScoring: e.target.value })}>{Object.entries(catalog.scoring).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>
         )}
       </div>
-      {f.needsOwners && <p className="text-sm">Team format: add teams and assign owners after creating. Owners log in at <code>/owner</code> to submit lineups.</p>}
+      {f.needsOwners && <p className="text-sm">Team format: after creating, add each team and its captain in <b>Team captains</b>. Captains manage lineups from their player account.</p>}
     </div>
   );
 }

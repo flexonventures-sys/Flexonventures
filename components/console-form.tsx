@@ -3,7 +3,7 @@
 // WhatsApp mobile, email, age, sex, DUPR levels and ID) are always filled in from the profile and never asked again.
 import type { FormField } from "@/components/tournament";
 
-export const PROFILE_FIELDS = ["Name", "WhatsApp mobile (verified)", "Email", "Age", "Sex", "DUPR singles", "DUPR doubles", "DUPR ID"];
+export const PROFILE_FIELDS = ["Name", "Mobile number", "Email", "Age", "Sex", "DUPR singles", "DUPR doubles", "DUPR ID"];
 
 export function QuestionsEditor({ value, onChange }: { value: FormField[]; onChange: (v: FormField[]) => void }) {
   const qs = value.filter((f) => /^q\d+$/.test(f.key));

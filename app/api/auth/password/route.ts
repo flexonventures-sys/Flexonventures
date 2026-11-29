@@ -22,6 +22,7 @@ export const POST = route(async (req: Request) => {
     const phone = normPhone(i.phone);
     const { data: holder } = await db().from("profiles").select("id").eq("phone", phone).maybeSingle();
     if (holder) email = (await db().auth.admin.getUserById(holder.id)).data.user?.email ?? "";
+    if (!holder) throw new HttpError(404, "No account uses this mobile number yet. Create one.");
     if (!email) throw new HttpError(401, "Wrong mobile number or password");
   }
   if (!email) throw new HttpError(400, "Enter your mobile number or email");
