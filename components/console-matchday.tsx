@@ -1,6 +1,7 @@
 "use client";
 // Console: matchday operations and the review queue, ported from the organiser app
-// (admin-frontend/src/features/organiser: Today, Board, Match control, Setup > Courts, Entries review).
+// (admin-frontend/src/features/organiser: Today, Board, Match control, Setup > Courts, Entries review)
+// with its layout: stat strip, slab court cards, "Needs you" and "Up next", segmented Entries.
 // Everything runs on the existing API: /api/matches/:code/action, /api/courts, /api/entries/:id, /api/refunds/:id.
 import { useEffect, useMemo, useState } from "react";
 import type { ApiFn } from "@/components/console-overrides";
@@ -10,25 +11,37 @@ type Staff = Detail & { courts: { number: number; referee_name: string | null; s
 const isDone = (m: M) => m.status === "done" || m.status === "walkover";
 const byTime = (a: M, b: M) => (a.scheduled_at ?? "~").localeCompare(b.scheduled_at ?? "~");
 const rupees = (p: number) => "₹" + (p / 100).toLocaleString("en-IN");
+/** "12:30 PM" -> ["12:30", "PM"] for the big-time layout. */
+const splitTime = (t: string) => { const m = t.match(/^(\d{1,2}:\d{2}) ?(AM|PM)$/i); return m ? [m[1], m[2].toUpperCase()] : [t || "—", ""]; };
+const dayOf = (start: string, end: string) => {
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const total = Math.round((Date.parse(end) - Date.parse(start)) / 864e5) + 1;
+  const n = Math.round((Date.parse(today) - Date.parse(start)) / 864e5) + 1;
+  return n >= 1 && n <= total ? `Day ${n} of ${total}` : start;
+};
 
-// ------------------------------------------------------------------ matchday
+// ------------------------------------------------------------------ today
 export function MatchdayPanel({ api, say }: { api: ApiFn; say: (m: string) => void }) {
   const { data: list } = useLive<{ tournaments: any[] }>("/api/console/tournaments", 30000);
   const [code, setCode] = useState("");
   const running = useMemo(() => (list?.tournaments ?? []).filter((t) => t.status === "live" || t.status === "upcoming")
     .sort((a, b) => (a.status === "live" ? 0 : 1) - (b.status === "live" ? 0 : 1) || a.start_date.localeCompare(b.start_date)), [list]);
   useEffect(() => { if (!code && running[0]) setCode(running[0].code); }, [code, running]);
+  const t = running.find((x) => x.code === code);
 
   if (!list) return <p className="muted">Loading…</p>;
-  if (!running.length) return <div className="card"><h1>Matchday</h1><p className="muted">No live or upcoming tournaments. Set a tournament to Upcoming or Live to run it here.</p></div>;
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="flex-1">Matchday</h1>
-        <select aria-label="Tournament" className="inp w-auto" value={code} onChange={(e) => setCode(e.target.value)}>
-          {running.map((t) => <option key={t.code} value={t.code}>{t.name} ({t.status})</option>)}
-        </select>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end gap-4">
+        <div className="flex-1"><h1 className="cn-big">Today</h1>{t && <p className="muted mt-1">{t.name}, {dayOf(t.start_date, t.end_date ?? t.start_date)}</p>}</div>
+        {running.length > 1 && (
+          <div className="cn-seg" role="group" aria-label="Tournament">
+            {running.slice(0, 4).map((x) => <button key={x.code} aria-pressed={x.code === code} onClick={() => setCode(x.code)}>{x.name}</button>)}
+          </div>
+        )}
+        {running.length > 4 && <select aria-label="More tournaments" className="inp w-auto" value={code} onChange={(e) => setCode(e.target.value)}>{running.map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}</select>}
       </div>
+      {!running.length && <div className="card"><b>No live or upcoming tournaments</b><p className="muted">Set a tournament to Upcoming or Live to run it here.</p></div>}
       {code && <Board key={code} code={code} api={api} say={say} />}
     </div>
   );
@@ -37,8 +50,10 @@ export function MatchdayPanel({ api, say }: { api: ApiFn; say: (m: string) => vo
 function Board({ code, api, say }: { code: string; api: ApiFn; say: (m: string) => void }) {
   const [rev, setRev] = useState(0);
   const { data: d, error } = useLive<Staff>(`/api/console/tournaments/${code}?r=${rev}`, 5000);
+  const [queue, setQueue] = useState(0);
   const [sel, setSel] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  useEffect(() => { api<{ entries: unknown[]; refunds: unknown[] }>("console/refunds").then((x) => setQueue(x.entries.length + x.refunds.length)).catch(() => {}); }, [api, rev]);
   const run = async (f: () => Promise<unknown>, msg: string) => { try { await f(); say(msg); setRev((r) => r + 1); } catch (e) { say((e as Error).message); } };
 
   if (!d) return <p className="muted">{error || "Loading…"}</p>;
@@ -49,54 +64,111 @@ function Board({ code, api, say }: { code: string; api: ApiFn; say: (m: string) 
   const courts = Math.max(d.tournament.courts || 0, ...ms.map((m) => m.court_no ?? 0));
   const match = sel ? d.matches.find((m) => m.id === sel) ?? null : null;
   const find = (m: M) => !q || `${m.code} ${m.nameA} ${m.nameB} ${m.stage} ${m.event ?? ""}`.toLowerCase().includes(q.toLowerCase());
+  const next = waiting.find((m) => m.scheduled_at);
+  const [nt, nap] = splitTime(next?.time ?? "");
+  const late = waiting.filter((m) => m.scheduled_at && Date.parse(m.scheduled_at) < Date.now() - 10 * 60_000).length;
+  const start = (m: M) => run(() => api(`matches/${m.code}/action`, { action: "start" }), `${m.code} started on Court ${m.court_no}`);
+  const free = (n: number) => !live.some((m) => m.court_no === n);
+  const open = (id: string) => { setSel(id); setTimeout(() => document.getElementById("match-control")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); };
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-3">
-        {[["Live", live.length], ["Waiting", waiting.length], ["Finished", done.length]].map(([l, n]) => (
-          <div key={l} className="card text-center"><b className="block text-2xl">{n}</b><span className="muted text-sm">{l}</span></div>
-        ))}
+    <div className="space-y-6">
+      <div className="cn-stats">
+        <div className="cn-stat"><span className="muted text-sm">Played</span><b>{done.length} <small className="font-sans text-sm font-normal">of {ms.length}</small></b></div>
+        <div className="cn-stat"><span className="muted text-sm">On court</span><b>{live.length} <small className="font-sans text-sm font-normal">of {courts}</small></b></div>
+        <div className="cn-stat"><span className="muted text-sm">Next start</span><b>{nt} <small className="font-sans text-sm font-normal">{nap}</small></b></div>
+        <div className="cn-stat"><span className="muted text-sm">Schedule</span><b className={late ? "text-live" : "text-[#1E7B34] dark:text-[#5BD07A]"}>{late ? `${late} running late` : "On time"}</b></div>
       </div>
 
-      <section>
-        <h2 className="mb-2">Courts</h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {Array.from({ length: courts }, (_, i) => i + 1).map((n) => {
-            const now = live.find((m) => m.court_no === n);
-            const next = waiting.find((m) => m.court_no === n);
-            const c = d.courts.find((x) => x.number === n);
-            return (
-              <div key={n} className={`card ${now ? "border-live" : ""}`}>
-                <div className="flex justify-between"><b>Court {n}</b><span className="muted text-xs">{c?.referee_name || "No referee"}{c?.pin_set ? "" : " · no PIN"}</span></div>
-                {now ? (
-                  <button className="mt-2 block w-full text-left" onClick={() => setSel(now.id)}>
-                    <span className="tag bg-live text-white">LIVE</span> <span className="muted text-xs">{now.stage}</span>
-                    <div className="mt-1 text-sm">{now.nameA} <b>{now.live?.sc[0] ?? 0}</b></div>
-                    <div className="text-sm">{now.nameB} <b>{now.live?.sc[1] ?? 0}</b></div>
-                    {!!now.live?.games.length && <div className="muted text-xs">Games {gameText({ ...now, games: now.live.games })}</div>}
-                  </button>
-                ) : next ? (
-                  <div className="mt-2 text-sm">
-                    <span className="muted text-xs">Next · {next.time || "no time"}</span>
-                    <div>{next.nameA} vs {next.nameB}</div>
-                    <button className="btn mt-2 w-full" onClick={() => run(() => api(`matches/${next.code}/action`, { action: "start" }), `${next.code} started on Court ${n}`)}>Start</button>
+      <div className="grid gap-8 xl:grid-cols-[1fr_380px]">
+        <section>
+          <div className="mb-3 flex items-baseline gap-3"><h2 className="cn-court flex-1">Courts</h2><span className="muted text-sm">{live.length} live, {Array.from({ length: courts }, (_, i) => i + 1).filter(free).length} free</span></div>
+          <div className="grid gap-3 md:grid-cols-2">
+            {Array.from({ length: courts }, (_, i) => i + 1).map((n) => {
+              const now = live.find((m) => m.court_no === n);
+              const up = waiting.find((m) => m.court_no === n);
+              const c = d.courts.find((x) => x.number === n);
+              const ref = <>Referee <b>{c?.referee_name || "not set"}</b>{!c?.pin_set && <span className="text-[#F5A524]"> · no PIN</span>}</>;
+              if (now) {
+                const sc = now.live?.sc ?? [0, 0], g = now.live?.games ?? [];
+                return (
+                  <article key={n} className="cn-slab">
+                    <div className="space-y-2 p-3.5">
+                      <div className="flex items-center"><h3 className="cn-court flex-1">Court {n}</h3><span className="text-sm font-semibold text-[#FF5A4E]">● Live</span></div>
+                      {([0, 1] as const).map((s) => (
+                        <div key={s} className="flex items-center gap-2 text-[17px]">
+                          <span className={`h-2.5 w-2.5 rounded-full ${now.live?.srv === s ? "bg-ball" : ""}`} />
+                          <span className="flex-1 truncate">{s ? now.nameB : now.nameA}</span>
+                          {g.map((x, i) => <span key={i} className="w-6 text-right font-display text-xl text-white/60">{x[s]}</span>)}
+                          <span className="cn-sq">{sc[s]}</span>
+                        </div>
+                      ))}
+                      <p className="text-sm text-white/70">{[now.event, now.stage].filter(Boolean).join(", ")}<br />{ref}<br />{c?.stream_url ? "Stream on" : "No stream"}</p>
+                    </div>
+                    <div className="cn-split"><a href={`/scoreboard/${now.code}`} target="_blank" rel="noreferrer">Score</a><button onClick={() => open(now.id)}>Manage</button></div>
+                  </article>
+                );
+              }
+              const [t, ap] = splitTime(up?.time ?? "");
+              return (
+                <article key={n} className="flex flex-col bg-surface p-3.5 dark:bg-surface-dark">
+                  <div className="flex items-center"><h3 className="cn-court flex-1">Court {n}</h3><span className="tag border-[1.5px] border-ink-2">Free</span></div>
+                  {up ? (
+                    <>
+                      <p className="mt-2"><span className="muted text-sm">Next </span><span className="font-display text-3xl font-bold">{t} {ap}</span></p>
+                      <p>{up.nameA}<br />{up.nameB}</p>
+                      <p className="muted mt-2 text-sm">{[up.event, up.stage].filter(Boolean).join(", ")}<br />{ref}</p>
+                      <div className="mt-auto grid grid-cols-2 gap-2 pt-3"><button className="btn-ball" onClick={() => start(up)}>Start</button><button className="btn-line" onClick={() => open(up.id)}>Manage</button></div>
+                    </>
+                  ) : <p className="muted mt-2">Nothing scheduled on this court.</p>}
+                </article>
+              );
+            })}
+          </div>
+        </section>
+
+        <aside className="space-y-8">
+          <section>
+            <div className="mb-2 flex items-center"><h2 className="cn-court flex-1">Needs you</h2>{queue > 0 && <span className="cn-badge h-7 min-w-7 text-sm">{queue}</span>}</div>
+            {queue > 0 ? (
+              <a href="#review" className="cn-row flex items-center gap-4">
+                <span className="grid h-11 w-14 place-items-center bg-ball text-ink">₹</span>
+                <span className="flex-1"><b>{queue} item{queue > 1 ? "s" : ""} to review</b><br /><span className="muted text-sm">Entries tab</span></span><span aria-hidden>›</span>
+              </a>
+            ) : <p className="cn-row muted">Nothing waiting for you.</p>}
+          </section>
+          <section>
+            <h2 className="cn-court mb-2">Up next</h2>
+            {waiting.slice(0, 5).map((m) => {
+              const [t, ap] = splitTime(m.time);
+              return (
+                <div key={m.id} className="cn-row">
+                  <div className="flex gap-3">
+                    <div className="flex-1"><span className="text-sm"><b>{m.court_no ? `Court ${m.court_no}` : "No court"}</b> <span className="muted">{[m.event, m.stage].filter(Boolean).join(", ")}</span></span>
+                      <p className="mt-1">{m.nameA}<br />{m.nameB}</p></div>
+                    <span className="cn-time">{t}<small className="font-sans text-xs"> {ap}</small></span>
                   </div>
-                ) : <p className="muted mt-2 text-sm">Free</p>}
-              </div>
-            );
-          })}
-        </div>
-      </section>
+                  <div className="mt-2 flex gap-2">
+                    {m.court_no && free(m.court_no) && <button className="btn-ball" onClick={() => start(m)}>Start on Court {m.court_no}</button>}
+                    <button className="btn-sec" onClick={() => open(m.id)}>Manage</button>
+                  </div>
+                </div>
+              );
+            })}
+            {!waiting.length && <p className="cn-row muted">Nothing waiting.</p>}
+          </section>
+        </aside>
+      </div>
 
       {match && <MatchControl key={match.id} m={match} courts={courts} run={run} api={api} close={() => setSel(null)} />}
 
-      <section className="card">
-        <div className="mb-2 flex flex-wrap items-center gap-2"><h2 className="flex-1">Order of play</h2><input className="inp w-56" placeholder="Search match, player, event" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        <MatchTable rows={[...live, ...waiting].filter(find)} onPick={setSel} empty="Nothing waiting." />
+      <section>
+        <div className="mb-2 flex flex-wrap items-center gap-2"><h2 className="cn-court flex-1">Order of play</h2><input className="inp w-64" placeholder="Search match, player, event" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <MatchTable rows={[...live, ...waiting].filter(find)} onPick={open} empty="Nothing waiting." />
       </section>
-      <section className="card">
-        <h2 className="mb-2">Results</h2>
-        <MatchTable rows={done.filter(find).slice(0, 40)} onPick={setSel} empty="No results yet." />
+      <section>
+        <h2 className="cn-court mb-2">Results</h2>
+        <MatchTable rows={done.filter(find).slice(0, 40)} onPick={open} empty="No results yet." />
       </section>
 
       <CourtSetup code={code} d={d} run={run} api={api} />
@@ -108,13 +180,13 @@ function MatchTable({ rows, onPick, empty }: { rows: M[]; onPick: (id: string) =
   if (!rows.length) return <p className="muted text-sm">{empty}</p>;
   return (
     <div className="overflow-x-auto"><table className="w-full text-sm">
-      <thead><tr className="muted text-left text-xs"><th>Time</th><th>Court</th><th>Match</th><th>Event</th><th>Status</th></tr></thead>
+      <thead><tr className="text-left"><th className="py-2">Time</th><th>Court</th><th>Match</th><th>Event</th><th>Status</th></tr></thead>
       <tbody>{rows.map((m) => (
-        <tr key={m.id} className="cursor-pointer border-t border-line hover:bg-surface dark:border-line-dark dark:hover:bg-surface-dark" onClick={() => onPick(m.id)}>
-          <td className="py-1">{m.time || "—"}</td><td>{m.court_no ?? "—"}</td>
+        <tr key={m.id} className="cursor-pointer border-t-[1.5px] border-line hover:bg-surface dark:border-line-dark dark:hover:bg-surface-dark" onClick={() => onPick(m.id)}>
+          <td className="py-2.5 font-semibold">{m.time || "—"}</td><td>{m.court_no ?? "—"}</td>
           <td>{m.nameA} <span className="muted">vs</span> {m.nameB}{isDone(m) && <span className="muted"> · {gameText(m)}</span>}</td>
           <td className="muted">{[m.event, m.stage].filter(Boolean).join(" · ")}</td>
-          <td><span className={`tag ${m.status === "live" ? "bg-live text-white" : ""}`}>{m.status}</span></td>
+          <td><span className={`tag ${m.status === "live" ? "bg-[#D30005] text-white" : "bg-surface dark:bg-surface-dark"}`}>{m.status}</span></td>
         </tr>))}</tbody>
     </table></div>
   );
@@ -130,22 +202,22 @@ function MatchControl({ m, courts, run, api, close }: { m: M; courts: number; ru
   const scoreOk = parsed.length >= need && parsed.every((g) => g.length === 2 && g.every((x) => Number.isInteger(x) && x >= 0));
 
   return (
-    <section className="card space-y-3 border-court" aria-label={`Match ${m.code}`}>
+    <section id="match-control" className="card scroll-mt-24 space-y-4 !border-ink dark:!border-ball" aria-label={`Match ${m.code}`}>
       <div className="flex items-start gap-2">
         <div className="flex-1"><span className="muted text-xs">{m.code} · {[m.event, m.stage].filter(Boolean).join(" · ")}</span>
-          <h3 className="text-lg font-bold">{m.nameA} vs {m.nameB}</h3>
+          <h3 className="cn-court">{m.nameA} vs {m.nameB}</h3>
           <span className="muted text-sm">{m.status}{m.court_no ? ` · Court ${m.court_no}` : ""}{m.time ? ` · ${m.time}` : ""}{m.games.length ? ` · ${gameText(m)}` : ""}</span></div>
         <a className="btn-sec" href={`/scoreboard/${m.code}`} target="_blank" rel="noreferrer">Scoreboard</a>
         <button className="btn-sec" onClick={close} aria-label="Close">✕</button>
       </div>
 
-      {m.status === "upcoming" && <button className="btn" onClick={() => act({ action: "start" }, `${m.code} started`)}>Start match</button>}
+      {m.status === "upcoming" && <button className="btn-ball" onClick={() => act({ action: "start" }, `${m.code} started`)}>Start match</button>}
 
       {!isDone(m) && (
         <div className="flex flex-wrap items-end gap-2">
-          <label className="text-sm">Time<input className="inp w-28" placeholder="3:00 PM" value={time} onChange={(e) => setTime(e.target.value)} /></label>
-          <label className="text-sm">Court<select className="inp w-24" value={court} onChange={(e) => setCourt(+e.target.value)}>{Array.from({ length: Math.max(courts, 1) }, (_, i) => <option key={i + 1}>{i + 1}</option>)}</select></label>
-          <button className="btn-sec" disabled={!/^\d{1,2}:\d{2} ?(AM|PM)$/i.test(time)} onClick={() => act({ action: "move", time, court }, `Moved to ${time}, Court ${court}. Followers alerted.`)}>Move</button>
+          <label className="cn-label">Time<input className="inp w-32" placeholder="3:00 PM" value={time} onChange={(e) => setTime(e.target.value)} /></label>
+          <label className="cn-label">Court<select className="inp w-24" value={court} onChange={(e) => setCourt(+e.target.value)}>{Array.from({ length: Math.max(courts, 1) }, (_, i) => <option key={i + 1}>{i + 1}</option>)}</select></label>
+          <button className="btn-line" disabled={!/^\d{1,2}:\d{2} ?(AM|PM)$/i.test(time)} onClick={() => act({ action: "move", time, court }, `Moved to ${time}, Court ${court}. Followers alerted.`)}>Move</button>
         </div>
       )}
 
@@ -153,7 +225,7 @@ function MatchControl({ m, courts, run, api, close }: { m: M; courts: number; ru
         <div className="space-y-2">
           <b className="text-sm">Result by hand</b>
           <div className="flex flex-wrap items-center gap-2">
-            {score.map((s, i) => <input key={i} aria-label={`Game ${i + 1}`} className="inp w-20" placeholder={`G${i + 1} 11-7`} value={s} onChange={(e) => setScore(score.map((x, j) => (j === i ? e.target.value : x)))} />)}
+            {score.map((s, i) => <input key={i} aria-label={`Game ${i + 1}`} className="inp w-24" placeholder={`G${i + 1} 11-7`} value={s} onChange={(e) => setScore(score.map((x, j) => (j === i ? e.target.value : x)))} />)}
             <button className="btn" disabled={!scoreOk} onClick={() => confirm(`Lock ${m.code} as ${parsed.map((g) => g.join("–")).join(", ")}?`) && act({ action: "lock", games: parsed }, "Result locked")}>Lock result</button>
           </div>
           <p className="muted text-xs">A live-scored match that has finished locks from the referee's rallies; the games here are used otherwise.</p>
@@ -164,7 +236,7 @@ function MatchControl({ m, courts, run, api, close }: { m: M; courts: number; ru
         </div>
       )}
 
-      {isDone(m) && <button className="btn-sec" onClick={() => confirm(`Reopen ${m.code}? The result is cleared and logged.`) && act({ action: "reopen" }, `${m.code} reopened`)}>Correct result (reopen)</button>}
+      {isDone(m) && <button className="btn-line" onClick={() => confirm(`Reopen ${m.code}? The result is cleared and logged.`) && act({ action: "reopen" }, `${m.code} reopened`)}>Correct result (reopen)</button>}
     </section>
   );
 }
@@ -173,8 +245,8 @@ function CourtSetup({ code, d, run, api }: { code: string; d: Staff; run: (f: ()
   const n = Math.max(d.tournament.courts || 0, d.courts.length);
   return (
     <details className="card">
-      <summary className="cursor-pointer font-bold">Courts, referees, PINs and streams</summary>
-      <p className="muted my-2 text-sm">Referees sign in at the matchday link with the court number and its 4-digit PIN. PINs are stored hashed and never shown again.</p>
+      <summary className="cn-h2">Courts, referees, PINs and streams</summary>
+      <p className="muted my-2 text-sm">Referees score at <a className="underline" href={`/ref?t=${code}`} target="_blank" rel="noreferrer">/ref?t={code}</a> with the court number and its 4-digit PIN. PINs are stored hashed and never shown again.</p>
       <div className="space-y-2">
         {Array.from({ length: n }, (_, i) => i + 1).map((no) => {
           const c = d.courts.find((x) => x.number === no);
@@ -188,17 +260,17 @@ function CourtSetup({ code, d, run, api }: { code: string; d: Staff; run: (f: ()
 function CourtRow({ no, c, save }: { no: number; c?: Staff["courts"][number]; save: (b: { referee: string; stream: string; pin?: string }) => void }) {
   const [ref, setRef] = useState(c?.referee_name ?? ""), [stream, setStream] = useState(c?.stream_url ?? ""), [pin, setPin] = useState("");
   return (
-    <form className="flex flex-wrap items-end gap-2 border-t border-line pt-2 dark:border-line-dark" onSubmit={(e) => { e.preventDefault(); save({ referee: ref, stream, ...(pin && { pin }) }); setPin(""); }}>
-      <b className="w-16">Court {no}</b>
-      <label className="text-sm">Referee<input className="inp w-40" value={ref} onChange={(e) => setRef(e.target.value)} /></label>
-      <label className="text-sm">{c?.pin_set ? "New PIN" : "PIN"}<input className="inp w-24" inputMode="numeric" maxLength={4} placeholder={c?.pin_set ? "••••" : "4 digits"} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} /></label>
-      <label className="flex-1 text-sm">YouTube live link<input className="inp" type="url" value={stream} onChange={(e) => setStream(e.target.value)} /></label>
+    <form className="flex flex-wrap items-end gap-2 border-t-[1.5px] border-line pt-3 dark:border-line-dark" onSubmit={(e) => { e.preventDefault(); save({ referee: ref, stream, ...(pin && { pin }) }); setPin(""); }}>
+      <b className="w-20 font-display text-xl">Court {no}</b>
+      <label className="cn-label">Referee<input className="inp w-44" value={ref} onChange={(e) => setRef(e.target.value)} /></label>
+      <label className="cn-label">{c?.pin_set ? "New PIN" : "PIN"}<input className="inp w-28" inputMode="numeric" maxLength={4} placeholder={c?.pin_set ? "••••" : "4 digits"} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} /></label>
+      <label className="cn-label flex-1">YouTube live link<input className="inp" type="url" value={stream} onChange={(e) => setStream(e.target.value)} /></label>
       <button className="btn-sec" disabled={!!pin && pin.length !== 4}>Save</button>
     </form>
   );
 }
 
-// ------------------------------------------------------------------ review queue
+// ------------------------------------------------------------------ entries (review queue)
 type Queue = {
   entries: { id: string; no: number; name: string; status: string; amount_paise: number | null; at: string; category: string | null; tournament: { code: string; name: string; is_test?: boolean } | null }[];
   refunds: { id: string; amount_paise: number; reason: string | null; status: string; at: string; name: string; tournament: { code: string; name: string } | null }[];
@@ -206,6 +278,7 @@ type Queue = {
 
 export function ReviewPanel({ api, say }: { api: ApiFn; say: (m: string) => void }) {
   const [q, setQ] = useState<Queue | null>(null);
+  const [view, setView] = useState<"review" | "refunds">("review");
   const load = () => api<Queue>("console/refunds").then(setQ).catch((e) => say((e as Error).message));
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const run = async (f: () => Promise<unknown>, msg: string) => { try { await f(); say(msg); await load(); } catch (e) { say((e as Error).message); } };
@@ -213,46 +286,45 @@ export function ReviewPanel({ api, say }: { api: ApiFn; say: (m: string) => void
   const decide = (id: string, action: string, name: string, ask?: boolean) => {
     const reason = ask ? prompt(`Reason for ${action === "reject" ? "rejecting" : action} ${name} (sent to the player)`) : undefined;
     if (ask && reason === null) return;
-    run(() => api(`entries/${id}`, { action, ...(reason && { reason }) }, "PATCH"), `${name}: ${action}`);
+    run(() => api(`entries/${id}`, { action, ...(reason && { reason }) }, "PATCH"), `${name}: ${action === "approve" ? "approved" : action === "reject" ? "rejected" : "waitlisted"}`);
   };
+  const owed = q.refunds.filter((r) => r.status === "requested").reduce((s, r) => s + r.amount_paise, 0);
+  const held = q.entries.reduce((s, e) => s + (e.amount_paise ?? 0), 0);
   return (
-    <div className="space-y-4">
-      <h1>Review</h1>
-      <section className="card">
-        <h2 className="mb-2">Entries waiting ({q.entries.length})</h2>
-        {!q.entries.length ? <p className="muted text-sm">Nothing to review.</p> : (
-          <div className="overflow-x-auto"><table className="w-full text-sm">
-            <thead><tr className="muted text-left text-xs"><th>#</th><th>Entry</th><th>Tournament</th><th>Status</th><th>Paid</th><th /></tr></thead>
-            <tbody>{q.entries.map((e) => (
-              <tr key={e.id} className="border-t border-line dark:border-line-dark">
-                <td className="py-1">{e.no}</td><td>{e.name}</td>
-                <td><a className="underline" href={`#tournaments/${e.tournament?.code}`}>{e.tournament?.name}</a>{e.category && <span className="muted"> · {e.category}</span>}</td>
-                <td><span className="tag">{e.status}</span></td><td>{e.amount_paise ? rupees(e.amount_paise) : "—"}</td>
-                <td className="space-x-2 whitespace-nowrap text-right">
-                  <button className="btn-sec" onClick={() => decide(e.id, "approve", e.name)}>Approve</button>
-                  {e.status !== "waitlist" && <button className="btn-sec" onClick={() => decide(e.id, "waitlist", e.name)}>Waitlist</button>}
-                  <button className="text-xs underline" onClick={() => decide(e.id, "reject", e.name, true)}>Reject</button>
-                </td>
-              </tr>))}</tbody>
-          </table></div>
-        )}
-      </section>
-      <section className="card">
-        <h2 className="mb-2">Refunds ({q.refunds.length})</h2>
-        {!q.refunds.length ? <p className="muted text-sm">No refunds pending.</p> : (
-          <div className="overflow-x-auto"><table className="w-full text-sm">
-            <thead><tr className="muted text-left text-xs"><th>Entry</th><th>Tournament</th><th>Amount</th><th>Reason</th><th>Status</th><th /></tr></thead>
-            <tbody>{q.refunds.map((r) => (
-              <tr key={r.id} className="border-t border-line dark:border-line-dark">
-                <td className="py-1">{r.name}</td><td>{r.tournament?.name}</td><td>{rupees(r.amount_paise)}</td><td className="muted">{r.reason ?? "—"}</td><td><span className="tag">{r.status}</span></td>
-                <td className="space-x-2 whitespace-nowrap text-right">{r.status === "requested" && <>
-                  <button className="btn-sec" onClick={() => confirm(`Refund ${rupees(r.amount_paise)} to ${r.name} through Razorpay?`) && run(() => api(`refunds/${r.id}`, { action: "process" }), "Refund sent")}>Refund</button>
-                  <button className="text-xs underline" onClick={() => confirm(`Decline refund for ${r.name}?`) && run(() => api(`refunds/${r.id}`, { action: "reject" }), "Refund declined")}>Decline</button>
-                </>}</td>
-              </tr>))}</tbody>
-          </table></div>
-        )}
-      </section>
+    <div className="mx-auto max-w-4xl space-y-6">
+      <div><h1 className="cn-big">Entries</h1><p className="muted mt-1">Every payment comes in through Razorpay.</p></div>
+      <div className="cn-stats md:!grid-cols-3">
+        <div className="cn-stat"><span className="muted text-sm">To review</span><b>{q.entries.length}</b></div>
+        <div className="cn-stat"><span className="muted text-sm">Paid, awaiting decision</span><b>{rupees(held)}</b></div>
+        <div className="cn-stat"><span className="muted text-sm">Refunds to send</span><b>{rupees(owed)}</b></div>
+      </div>
+      <div className="cn-seg flex w-full [&>button]:flex-1" role="group" aria-label="View">
+        <button aria-pressed={view === "review"} onClick={() => setView("review")}>To review ({q.entries.length})</button>
+        <button aria-pressed={view === "refunds"} onClick={() => setView("refunds")}>Refunds ({q.refunds.length})</button>
+      </div>
+
+      {view === "review" && (q.entries.length ? (
+        <div className="border-b-[1.5px] border-line dark:border-line-dark">{q.entries.map((e) => (
+          <div key={e.id} className="cn-row flex flex-wrap items-center gap-3">
+            <div className="min-w-0 flex-1"><b className="text-[17px]">{e.name}</b>
+              <p className="muted text-sm">{[e.tournament?.name, e.category].filter(Boolean).join(", ")}.{e.amount_paise ? ` Paid ${rupees(e.amount_paise)}.` : ""}{e.status === "waitlist" ? " On the waitlist." : ""}</p></div>
+            {e.status !== "waitlist" && <button className="btn-sec" onClick={() => decide(e.id, "waitlist", e.name)}>Waitlist</button>}
+            <button className="btn-sec" onClick={() => decide(e.id, "reject", e.name, true)}>Reject</button>
+            <button className="btn" onClick={() => decide(e.id, "approve", e.name)}>Approve</button>
+          </div>))}</div>
+      ) : <div className="py-10 text-center"><b className="cn-court">All caught up</b><p className="muted">No entries are waiting for a decision.</p></div>)}
+
+      {view === "refunds" && (q.refunds.length ? (
+        <div className="border-b-[1.5px] border-line dark:border-line-dark">{q.refunds.map((r) => (
+          <div key={r.id} className="cn-row flex flex-wrap items-center gap-3">
+            <div className="min-w-0 flex-1"><b className="text-[17px]">{r.name}</b>
+              <p className="muted text-sm">{r.tournament?.name}. {rupees(r.amount_paise)}{r.reason ? `, ${r.reason}` : ""}.{r.status === "processing" ? " Processing at Razorpay." : ""}</p></div>
+            {r.status === "requested" && <>
+              <button className="btn-sec" onClick={() => confirm(`Decline refund for ${r.name}?`) && run(() => api(`refunds/${r.id}`, { action: "reject" }), "Refund declined")}>Decline</button>
+              <button className="btn" onClick={() => confirm(`Refund ${rupees(r.amount_paise)} to ${r.name} through Razorpay?`) && run(() => api(`refunds/${r.id}`, { action: "process" }), "Refund sent")}>Refund</button>
+            </>}
+          </div>))}</div>
+      ) : <div className="py-10 text-center"><b className="cn-court">No refunds pending</b><p className="muted">Withdrawn and rejected paid entries appear here.</p></div>)}
     </div>
   );
 }

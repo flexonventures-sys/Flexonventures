@@ -25,12 +25,21 @@ async function api<T = any>(path: string, body?: unknown, method?: string): Prom
   return j as T;
 }
 
-const TABS = [["matchday", "Matchday"], ["review", "Review"], ["tournaments", "Tournaments"],["new", "New tournament"], ["captains", "Team captains"], ["formats", "Format library"], ["ecosystem", "Ecosystem & Enquiries"], ["whatsapp", "WhatsApp & OTP"], ["users", "Users & logins"], ["players", "Players"]] as const;
+const TABS = [["matchday", "Today"], ["tournaments", "Tournaments"], ["review", "Entries"], ["new", "New tournament"], ["captains", "Team captains"], ["formats", "Format library"], ["ecosystem", "Ecosystem & Enquiries"], ["whatsapp", "WhatsApp & OTP"], ["users", "Users & logins"], ["players", "Players"]] as const;
+// The side rail: the organiser app's four destinations first, the rest of setup below them.
+const PRIMARY = 4;
+const ICON: Partial<Record<Tab, string>> = {
+  matchday: "M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z",
+  tournaments: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
+  review: "M3 7h18v10H3zM9 12a3 3 0 1 0 6 0 3 3 0 0 0-6 0",
+  new: "M12 5v14M5 12h14",
+};
 type Tab = (typeof TABS)[number][0];
 
 export default function Console() {
   const [me, setMe] = useState<{ ok: boolean; checked: boolean }>({ ok: false, checked: false });
-  const [tab, setTab] = useState<Tab>("tournaments");
+  const [tab, setTab] = useState<Tab>("matchday");
+  const [waiting, setWaiting] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
   const [preFormat, setPreFormat] = useState<string | null>(null);
   const [toast, setToast] = useState("");
@@ -44,6 +53,17 @@ export default function Console() {
     h(); addEventListener("hashchange", h); return () => removeEventListener("hashchange", h);
   }, []);
   const go = (t: Tab, code?: string) => { location.hash = code ? `${t}/${code}` : t; };
+  useEffect(() => {
+    if (!me.ok) return;
+    const count = () => api<{ entries: unknown[]; refunds: unknown[] }>("console/refunds").then((q) => setWaiting(q.entries.length + q.refunds.length)).catch(() => {});
+    count(); const id = setInterval(count, 30000); return () => clearInterval(id);
+  }, [me.ok, tab]);
+  const railItem = ([k, l]: (typeof TABS)[number], sub = false) => (
+    <button key={k} onClick={() => go(k)} aria-current={tab === k ? "page" : undefined} className={`cn-rail-item ${sub ? "cn-rail-sub" : ""}`}>
+      {ICON[k] && <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={ICON[k]} /></svg>}
+      {l}{k === "review" && waiting > 0 && <span className="cn-badge">{waiting}</span>}
+    </button>
+  );
 
   if (!me.checked) return <p className="muted p-6">Loading…</p>;
   if (!me.ok) return <Login onIn={() => setMe({ ok: true, checked: true })} />;
@@ -51,17 +71,23 @@ export default function Console() {
   return (
     <div className="console min-h-dvh">
       <header className="sticky top-0 z-20">
-        <div className="bg-ink text-white"><div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
-          <Brand href="/console" label="Console" />
+        <div className="cn-top"><div className="flex h-[60px] items-center gap-3 px-4 lg:px-8">
+          <Brand href="/console" label="Admin" />
           <span className="flex-1" />
-          <a href="/" className="text-sm opacity-80 hover:opacity-100">Public site</a>
-          <button className="text-sm underline" onClick={async () => { await api("auth/logout", {}); location.reload(); }}>Log out</button>
+          <a href="/" className="hidden text-sm opacity-80 hover:opacity-100 sm:inline">Public site</a>
+          <button className="cn-out" onClick={async () => { await api("auth/logout", {}); location.reload(); }}>Log out</button>
         </div></div>
-        <nav className="cn-tabs" aria-label="Console sections"><div className="no-scrollbar mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4">
-          {TABS.map(([k, l]) => <button key={k} onClick={() => go(k)} aria-current={tab === k ? "page" : undefined} className="cn-tab">{l}</button>)}
+        <nav className="cn-tabs" aria-label="Console sections"><div className="no-scrollbar flex gap-1 overflow-x-auto px-4">
+          {TABS.map(([k, l]) => <button key={k} onClick={() => go(k)} aria-current={tab === k ? "page" : undefined} className="cn-tab">{l}{k === "review" && waiting > 0 && <span className="cn-badge ml-1.5">{waiting}</span>}</button>)}
         </div></nav>
       </header>
-      <main className="mx-auto max-w-7xl p-4">
+      <div className="flex">
+      <nav className="cn-rail" aria-label="Console sections">
+        {TABS.slice(0, PRIMARY).map((t) => railItem(t))}
+        <span className="muted mt-5 px-4 text-xs font-semibold uppercase tracking-wide">Setup</span>
+        {TABS.slice(PRIMARY).map((t) => railItem(t, true))}
+      </nav>
+      <main className="mx-auto min-w-0 max-w-7xl flex-1 p-4 lg:px-16 lg:py-6">
         {tab === "matchday" && <MatchdayPanel api={api} say={say} />}
         {tab === "review" && <ReviewPanel api={api} say={say} />}
         {tab === "tournaments" && (open ? <Manage code={open} say={say} catalog={catalog} go={go} /> : <TournamentList go={go} />)}
@@ -73,6 +99,7 @@ export default function Console() {
         {tab === "users" && <Users say={say} />}
         {tab === "players" && <Players say={say} />}
       </main>
+      </div>
       <div role="status" aria-live="polite" className="fixed inset-x-0 bottom-4 z-30 flex justify-center px-4">{toast && <div className="max-w-xl bg-ink px-4 py-2 text-sm text-white shadow-lg">{toast}</div>}</div>
     </div>
   );

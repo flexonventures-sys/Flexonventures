@@ -44,6 +44,35 @@ body { @apply bg-white text-ink antialiased dark:bg-[#0c0e0f] dark:text-[#f1f2ed
   .console table { @apply text-sm; }
   .console th { @apply text-xs font-semibold uppercase tracking-wide text-ink-2; }
   .console details > summary { @apply cursor-pointer; }
+
+  /* Organiser frame from the IV-AI flexon-frontend (ORG-002): slab top bar, side rail from 1024 px, tab bar below it. */
+  .console .cn-top { @apply bg-[#0F1011] text-white; }
+  .console .cn-out { @apply inline-flex min-h-11 items-center rounded-full border-[1.5px] border-white/80 px-4 text-[15px] font-semibold hover:bg-white hover:text-ink; }
+  .console .cn-rail { @apply sticky top-[60px] hidden h-[calc(100dvh-60px)] w-[216px] shrink-0 flex-col gap-1 overflow-y-auto border-r border-line px-3.5 py-4 dark:border-line-dark lg:flex; }
+  .console .cn-rail-item { @apply flex min-h-12 items-center gap-3 rounded-full px-4 text-[15px] font-semibold text-ink-2 hover:bg-surface hover:text-ink dark:text-[#a4a7a0] dark:hover:bg-surface-dark dark:hover:text-white; }
+  .console .cn-rail-item[aria-current="page"] { @apply bg-[#0F1011] text-white dark:bg-ball dark:text-ink; }
+  .console .cn-rail-sub { @apply min-h-10 text-sm font-medium; }
+  .console .cn-badge { @apply ml-auto inline-grid h-5 min-w-5 place-items-center rounded-full bg-[#D30005] px-1 text-[11px] font-bold text-white; }
+  .console .cn-tabs { @apply lg:hidden; }
+
+  /* Today: stat strip, segmented control, slab court cards, ball buttons. */
+  .console .cn-big { @apply font-display text-[64px] font-bold leading-[.9] tracking-tight; }
+  .console .cn-stats { @apply grid grid-cols-2 border-[1.5px] border-line dark:border-line-dark md:grid-cols-4; }
+  .console .cn-stat { @apply border-line px-3.5 py-3 dark:border-line-dark [&:not(:first-child)]:border-l-[1.5px] max-md:[&:nth-child(3)]:border-l-0 max-md:[&:nth-child(n+3)]:border-t-[1.5px]; }
+  .console .cn-stat b { @apply mt-1 block font-display text-[40px] font-bold leading-none; }
+  .console .cn-seg { @apply inline-flex flex-wrap gap-1 rounded-full bg-surface p-1 dark:bg-surface-dark; }
+  .console .cn-seg button { @apply min-h-11 rounded-full px-5 text-[15px] font-semibold text-ink-2 dark:text-[#a4a7a0]; }
+  .console .cn-seg button[aria-pressed="true"] { @apply border-[1.5px] border-ink bg-white text-ink shadow-sm dark:border-ball dark:bg-[#111] dark:text-white; }
+  .console .cn-slab { @apply flex flex-col bg-[#0F1011] text-white; }
+  .console .cn-slab-live { @apply outline outline-2 -outline-offset-2 outline-[#F5A524]; }
+  .console .cn-court { @apply font-display text-[36px] font-bold leading-none; }
+  .console .cn-sq { @apply inline-grid h-7 min-w-7 place-items-center bg-ball px-1 font-display text-2xl font-bold text-ink; }
+  .console .cn-split { @apply mt-auto grid grid-cols-2 border-t border-white/15; }
+  .console .cn-split button, .console .cn-split a { @apply min-h-12 text-center text-[15px] font-semibold leading-[48px] hover:bg-white/10 [&:not(:first-child)]:border-l [&:not(:first-child)]:border-white/15; }
+  .console .btn-ball { @apply inline-flex min-h-12 items-center justify-center rounded-full bg-ball px-6 text-[15px] font-semibold text-ink hover:brightness-95 disabled:opacity-50; }
+  .console .btn-line { @apply inline-flex min-h-12 items-center justify-center rounded-full border-[1.5px] border-ink px-6 text-[15px] font-semibold hover:bg-surface dark:border-white dark:hover:bg-surface-dark; }
+  .console .cn-time { @apply font-display text-[36px] font-bold leading-none; }
+  .console .cn-row { @apply border-t-[1.5px] border-line py-4 dark:border-line-dark; }
 }
 
 /* ---------- FLEXON Ecosystem motion animations (artifact parity) ---------- */
