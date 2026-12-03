@@ -83,8 +83,8 @@ export default function Console() {
   return (
     <div className="console min-h-dvh">
       <header className="sticky top-0 z-20">
-        <div className="cn-top"><div className="flex h-[60px] items-center gap-3 px-4 lg:px-8">
-          <Brand href="/console" label="Admin" />
+        <div className="cn-top"><div className="flex h-14 items-center gap-3 px-4 lg:h-[60px] lg:px-8">
+          <Brand href="/console" label="Admin" size={26} />
           <span className="flex-1" />
           <a href="/" className="hidden text-sm opacity-80 hover:opacity-100 sm:inline">Public site</a>
           <button className="cn-out" onClick={async () => { await api("auth/logout", {}); location.reload(); }}>Log out</button>
@@ -97,7 +97,15 @@ export default function Console() {
       <nav className="cn-rail" aria-label="Console sections">
         {TABS.map((t) => railItem(t))}
       </nav>
-      <main className={`mx-auto min-w-0 max-w-7xl flex-1 p-4 lg:px-16 lg:py-6 ${tab === "tournaments" && open ? "!pt-0" : ""}`}>
+      <nav className="cn-bottom" aria-label="Console sections">
+        {TABS.map(([k, l]) => (
+          <button key={k} onClick={() => go(k)} aria-current={railOf(tab) === k ? "page" : undefined}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={ICON[k]} /></svg>
+            {l}{k === "review" && waiting > 0 && <span className="cn-badge">{waiting}</span>}
+          </button>
+        ))}
+      </nav>
+      <main className={`mx-auto min-w-0 max-w-7xl flex-1 p-4 pb-24 lg:px-16 lg:py-6 ${tab === "tournaments" && open ? "!pt-0" : ""}`}>
         {sub && <div className="mb-3"><Back href="#setup" label="Setup" /></div>}
         {tab === "setup" && (
           <div className="mx-auto max-w-3xl">
@@ -120,7 +128,7 @@ export default function Console() {
         {tab === "players" && <Players say={say} />}
       </main>
       </div>
-      <div role="status" aria-live="polite" className="fixed inset-x-0 bottom-4 z-30 flex justify-center px-4">{toast && <div className="max-w-xl bg-ink px-4 py-2 text-sm text-white shadow-lg">{toast}</div>}</div>
+      <div role="status" aria-live="polite" className="fixed inset-x-0 bottom-20 z-40 lg:bottom-4 flex justify-center px-4">{toast && <div className="max-w-xl bg-ink px-4 py-2 text-sm text-white shadow-lg">{toast}</div>}</div>
     </div>
   );
 }

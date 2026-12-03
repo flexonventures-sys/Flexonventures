@@ -47,26 +47,36 @@ body { @apply bg-white text-ink antialiased dark:bg-[#0c0e0f] dark:text-[#f1f2ed
 
   /* Organiser frame from the IV-AI flexon-frontend (ORG-002): slab top bar, side rail from 1024 px, tab bar below it. */
   .console .cn-top { @apply bg-[#0F1011] text-white; }
-  .console .cn-out { @apply inline-flex min-h-11 items-center rounded-full border-[1.5px] border-white/80 px-4 text-[15px] font-semibold hover:bg-white hover:text-ink; }
+  .console .cn-out { @apply inline-flex min-h-9 items-center rounded-full border-[1.5px] border-white/80 px-3 text-sm font-semibold hover:bg-white hover:text-ink md:min-h-11 md:px-4 md:text-[15px]; }
   .console .cn-rail { @apply sticky top-[60px] hidden h-[calc(100dvh-60px)] w-[216px] shrink-0 flex-col gap-1 overflow-y-auto border-r border-line px-3.5 py-4 dark:border-line-dark lg:flex; }
   .console .cn-rail-item { @apply flex min-h-12 items-center gap-3 rounded-full px-4 text-[15px] font-semibold text-ink-2 hover:bg-surface hover:text-ink dark:text-[#a4a7a0] dark:hover:bg-surface-dark dark:hover:text-white; }
   .console .cn-rail-item[aria-current="page"] { @apply bg-[#0F1011] text-white dark:bg-ball dark:text-ink; }
   .console .cn-rail-sub { @apply min-h-10 text-sm font-medium; }
   .console .cn-badge { @apply ml-auto inline-grid h-5 min-w-5 place-items-center rounded-full bg-[#D30005] px-1 text-[11px] font-bold text-white; }
-  .console .cn-tabs { @apply lg:hidden; }
+  .console .cn-tabs { @apply hidden; }
+  /* Phones and tablets: bottom tab bar with icons, as the organiser app (ORG-002 at 390 px). */
+  .console .cn-bottom { @apply fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] dark:border-line-dark dark:bg-[#0c0e0f] lg:hidden; }
+  .console .cn-bottom button { @apply relative flex min-h-[60px] flex-col items-center justify-center gap-1 text-[13px] font-semibold text-ink-2 dark:text-[#a4a7a0]; }
+  .console .cn-bottom button[aria-current="page"] { @apply text-ink dark:text-white; }
+  .console .cn-bottom button[aria-current="page"]::before { content: ""; @apply absolute inset-x-6 top-0 h-[3px] bg-ink dark:bg-ball; }
+  .console .cn-bottom .cn-badge { @apply absolute left-1/2 top-1.5 ml-1.5; }
 
   /* Today: stat strip, segmented control, slab court cards, ball buttons. */
-  .console .cn-big { @apply font-display text-[64px] font-bold leading-[.9] tracking-tight; }
-  .console .cn-stats { @apply grid grid-cols-2 border-[1.5px] border-line dark:border-line-dark md:grid-cols-4; }
-  .console .cn-stat { @apply border-line px-3.5 py-3 dark:border-line-dark [&:not(:first-child)]:border-l-[1.5px] max-md:[&:nth-child(3)]:border-l-0 max-md:[&:nth-child(n+3)]:border-t-[1.5px]; }
-  .console .cn-stat b { @apply mt-1 block font-display text-[40px] font-bold leading-none; }
+  .console .cn-big { @apply font-display text-[44px] font-bold leading-[.9] tracking-tight md:text-[64px]; }
+  .console .cn-stats { @apply grid grid-cols-4 border-[1.5px] border-line dark:border-line-dark; }
+  .console .cn-stat { @apply min-w-0 border-line px-2.5 py-2 dark:border-line-dark md:px-3.5 md:py-3 [&:not(:first-child)]:border-l-[1.5px]; }
+  .console .cn-stat > span { @apply block truncate text-xs md:text-sm; }
+  .console .cn-stat b { @apply mt-1 block whitespace-nowrap font-display text-[22px] font-bold leading-none md:text-[40px]; }
+  .console .cn-stat b small { @apply text-[10px] md:text-sm; }
   .console .cn-seg { @apply inline-flex flex-wrap gap-1 rounded-full bg-surface p-1 dark:bg-surface-dark; }
   .console .cn-seg button { @apply min-h-11 rounded-full px-5 text-[15px] font-semibold text-ink-2 dark:text-[#a4a7a0]; }
+  .console .cn-seg-fit { @apply flex w-full flex-nowrap md:inline-flex md:w-auto; }
+  .console .cn-seg-fit button { @apply min-w-0 flex-1 truncate px-3 md:flex-none md:px-5; }
   .console .cn-seg button[aria-pressed="true"] { @apply border-[1.5px] border-ink bg-white text-ink shadow-sm dark:border-ball dark:bg-[#111] dark:text-white; }
-  .console .cn-slab { @apply flex flex-col bg-[#0F1011] text-white; }
+  .console .cn-slab { @apply flex min-w-0 flex-col bg-[#0F1011] text-white dark:outline dark:outline-1 dark:-outline-offset-1 dark:outline-white/20; }
   .console .cn-slab-live { @apply outline outline-2 -outline-offset-2 outline-[#F5A524]; }
-  .console .cn-court { @apply font-display text-[36px] font-bold leading-none; }
-  .console .cn-sq { @apply inline-grid h-7 min-w-7 place-items-center bg-ball px-1 font-display text-2xl font-bold text-ink; }
+  .console .cn-court { @apply font-display text-[28px] font-bold leading-none md:text-[36px]; }
+  .console .cn-sq { @apply inline-grid h-6 min-w-6 place-items-center bg-ball px-1 font-display text-xl font-bold text-ink md:h-7 md:min-w-7 md:text-2xl; }
   .console .cn-split { @apply mt-auto grid grid-cols-2 border-t border-white/15; }
   .console .cn-split button, .console .cn-split a { @apply min-h-12 text-center text-[15px] font-semibold leading-[48px] hover:bg-white/10 [&:not(:first-child)]:border-l [&:not(:first-child)]:border-white/15; }
   .console .btn-ball { @apply inline-flex min-h-12 items-center justify-center rounded-full bg-ball px-6 text-[15px] font-semibold text-ink hover:brightness-95 disabled:opacity-50; }

@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ApiFn } from "@/components/console-overrides";
 import { games as gameText, useLive, type Detail, type M } from "@/components/tournament";
+import { dateRange } from "@/components/console-organiser";
 
 type Staff = Detail & { courts: { number: number; referee_name: string | null; stream_url: string | null; pin_set?: boolean }[] };
 const isDone = (m: M) => m.status === "done" || m.status === "walkover";
@@ -17,7 +18,7 @@ const dayOf = (start: string, end: string) => {
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   const total = Math.round((Date.parse(end) - Date.parse(start)) / 864e5) + 1;
   const n = Math.round((Date.parse(today) - Date.parse(start)) / 864e5) + 1;
-  return n >= 1 && n <= total ? `Day ${n} of ${total}` : start;
+  return n >= 1 && n <= total ? `Day ${n} of ${total}` : dateRange(start, end);
 };
 
 // ------------------------------------------------------------------ today
@@ -25,29 +26,36 @@ export function MatchdayPanel({ api, say }: { api: ApiFn; say: (m: string) => vo
   const { data: list } = useLive<{ tournaments: any[] }>("/api/console/tournaments", 30000);
   const [code, setCode] = useState("");
   const running = useMemo(() => (list?.tournaments ?? []).filter((t) => t.status === "live" || t.status === "upcoming")
-    .sort((a, b) => (a.status === "live" ? 0 : 1) - (b.status === "live" ? 0 : 1) || a.start_date.localeCompare(b.start_date)), [list]);
+    // Real events before test/demo ones, live before upcoming, then by start date.
+    .sort((a, b) => Number(!!a.is_test) - Number(!!b.is_test) || (a.status === "live" ? 0 : 1) - (b.status === "live" ? 0 : 1) || a.start_date.localeCompare(b.start_date)), [list]);
   useEffect(() => { if (!code && running[0]) setCode(running[0].code); }, [code, running]);
+  const [checkin, setCheckin] = useState(false);
   const t = running.find((x) => x.code === code);
+  const pinned = running.slice(0, 4);
+  const shown = (i: number) => (i < 2 ? "" : "max-md:!hidden");
 
   if (!list) return <p className="muted">Loading…</p>;
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end gap-4">
-        <div className="flex-1"><h1 className="cn-big">Today</h1>{t && <p className="muted mt-1">{t.name}, {dayOf(t.start_date, t.end_date ?? t.start_date)}</p>}</div>
-        {running.length > 1 && (
-          <div className="cn-seg max-md:!hidden" role="group" aria-label="Tournament">
-            {running.slice(0, 4).map((x) => <button key={x.code} aria-pressed={x.code === code} onClick={() => setCode(x.code)}>{x.name}</button>)}
-          </div>
-        )}
-        {running.length > 1 && <select aria-label="Tournament" className={`inp w-full md:w-auto ${running.length > 4 ? "" : "md:hidden"}`} value={code} onChange={(e) => setCode(e.target.value)}>{running.map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}</select>}
+    <div className="space-y-5">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1"><h1 className="cn-big">Today</h1>{t && <p className="muted mt-1 truncate">{t.name}, {dayOf(t.start_date, t.end_date ?? t.start_date)}</p>}</div>
+        {t && <button className={`btn-line mt-1 shrink-0 !min-h-11 !px-4 ${checkin ? "!bg-ink !text-white dark:!bg-ball dark:!text-ink" : ""}`} aria-pressed={checkin} onClick={() => setCheckin((v) => !v)}>✓ Check-in</button>}
       </div>
+      {running.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="cn-seg cn-seg-fit" role="group" aria-label="Tournament">
+            {pinned.map((x, i) => <button key={x.code} className={shown(i)} aria-pressed={x.code === code} onClick={() => setCode(x.code)} title={x.name}>{x.name}</button>)}
+          </div>
+          {running.length > 2 && <select aria-label="More tournaments" className={`inp !min-h-11 w-full md:w-auto ${running.length > 4 ? "" : "md:hidden"}`} value={code} onChange={(e) => setCode(e.target.value)}>{running.map((x) => <option key={x.code} value={x.code}>{x.name}{x.is_test ? " (test)" : ""}</option>)}</select>}
+        </div>
+      )}
       {!running.length && <div className="card"><b>No live or upcoming tournaments</b><p className="muted">Set a tournament to Upcoming or Live to run it here.</p></div>}
-      {code && <Board key={code} code={code} api={api} say={say} />}
+      {code && <Board key={code} code={code} api={api} say={say} checkin={checkin} />}
     </div>
   );
 }
 
-function Board({ code, api, say }: { code: string; api: ApiFn; say: (m: string) => void }) {
+function Board({ code, api, say, checkin }: { code: string; api: ApiFn; say: (m: string) => void; checkin: boolean }) {
   const [rev, setRev] = useState(0);
   const { data: d, error } = useLive<Staff>(`/api/console/tournaments/${code}?r=${rev}`, 5000);
   const [queue, setQueue] = useState(0);
@@ -69,22 +77,24 @@ function Board({ code, api, say }: { code: string; api: ApiFn; say: (m: string) 
   const late = waiting.filter((m) => m.scheduled_at && Date.parse(m.scheduled_at) < Date.now() - 10 * 60_000).length;
   const start = (m: M) => run(() => api(`matches/${m.code}/action`, { action: "start" }), `${m.code} started on Court ${m.court_no}`);
   const free = (n: number) => !live.some((m) => m.court_no === n);
-  const entry = new Map(((d.entries ?? []) as { id: string; display_name: string; checked_in_at?: string | null }[]).map((e) => [e.id, e]));
+  const entry = new Map(((d.entries ?? []) as DeskEntry[]).map((e) => [e.id, e]));
   const open = (id: string) => { setSel(id); setTimeout(() => document.getElementById("match-control")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); };
 
   return (
     <div className="space-y-6">
       <div className="cn-stats">
-        <div className="cn-stat"><span className="muted text-sm">Played</span><b>{done.length} <small className="font-sans text-sm font-normal">of {ms.length}</small></b></div>
-        <div className="cn-stat"><span className="muted text-sm">On court</span><b>{live.length} <small className="font-sans text-sm font-normal">of {courts}</small></b></div>
-        <div className="cn-stat"><span className="muted text-sm">Next start</span><b>{nt} <small className="font-sans text-sm font-normal">{nap}</small></b></div>
-        <div className="cn-stat"><span className="muted text-sm">Schedule</span><b className={late ? "text-live" : "text-[#1E7B34] dark:text-[#5BD07A]"}>{late ? <>{late} <small className="font-sans text-sm font-normal">running late</small></> : "On time"}</b></div>
+        <div className="cn-stat"><span className="muted">Played</span><b>{done.length} <small className="font-sans font-normal">of {ms.length}</small></b></div>
+        <div className="cn-stat"><span className="muted">On court</span><b>{live.length} <small className="font-sans font-normal">of {courts}</small></b></div>
+        <div className="cn-stat"><span className="muted">Next start</span><b>{nt} <small className="font-sans font-normal">{nap}</small></b></div>
+        <div className="cn-stat"><span className="muted">Schedule</span><b className={late ? "text-live" : "text-[#1E7B34] dark:text-[#5BD07A]"}>{late ? <>{late} <small className="font-sans font-normal"><span className="max-md:hidden">running </span>late</small></> : "On time"}</b></div>
       </div>
+
+      {checkin && <CheckIn entries={[...entry.values()]} toggle={(e) => run(() => api("console/entries", { id: e.id, checkedIn: !e.checked_in_at }, "PATCH"), `${e.display_name}: ${e.checked_in_at ? "check-in undone" : "checked in"}`)} />}
 
       <div className="grid gap-8 xl:grid-cols-[1fr_380px]">
         <section>
           <div className="mb-3 flex items-baseline gap-3"><h2 className="cn-court flex-1">Courts</h2><span className="muted text-sm">{live.length} live, {Array.from({ length: courts }, (_, i) => i + 1).filter(free).length} free</span></div>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-2 gap-2 md:gap-3">
             {Array.from({ length: courts }, (_, i) => i + 1).map((n) => {
               const now = live.find((m) => m.court_no === n);
               const up = waiting.find((m) => m.court_no === n);
@@ -94,17 +104,17 @@ function Board({ code, api, say }: { code: string; api: ApiFn; say: (m: string) 
                 const sc = now.live?.sc ?? [0, 0], g = now.live?.games ?? [];
                 return (
                   <article key={n} className="cn-slab">
-                    <div className="space-y-2 p-3.5">
-                      <div className="flex items-center"><h3 className="cn-court flex-1">Court {n}</h3><span className="text-sm font-semibold text-[#FF5A4E]">● Live</span></div>
+                    <div className="space-y-1.5 p-2.5 md:space-y-2 md:p-3.5">
+                      <div className="flex items-center"><h3 className="cn-court flex-1">Court {n}</h3><span className="text-xs font-semibold text-[#FF5A4E] md:text-sm">● Live</span></div>
                       {([0, 1] as const).map((s) => (
-                        <div key={s} className="flex items-center gap-2 text-[17px]">
+                        <div key={s} className="flex min-w-0 items-center gap-1.5 text-[14px] md:gap-2 md:text-[17px]">
                           <span className={`h-2.5 w-2.5 rounded-full ${now.live?.srv === s ? "bg-ball" : ""}`} />
                           <span className="flex-1 truncate">{s ? now.nameB : now.nameA}</span>
-                          {g.map((x, i) => <span key={i} className="w-6 text-right font-display text-xl text-white/60">{x[s]}</span>)}
+                          {g.map((x, i) => <span key={i} className="w-5 text-right font-display text-lg text-white/60 max-sm:hidden md:w-6 md:text-xl">{x[s]}</span>)}
                           <span className="cn-sq">{sc[s]}</span>
                         </div>
                       ))}
-                      <p className="text-sm text-white/70">{[now.event, now.stage].filter(Boolean).join(", ")}<br />{ref}<br />{c?.stream_url ? "Stream on" : "No stream"}</p>
+                      <p className="text-xs text-white/70 md:text-sm">{[now.event, now.stage].filter(Boolean).join(", ")}<br />{ref}<br />{c?.stream_url ? "Stream on" : "No stream"}</p>
                     </div>
                     <div className="cn-split"><a href={`/scoreboard/${now.code}`} target="_blank" rel="noreferrer">Score</a><button onClick={() => open(now.id)}>Manage</button></div>
                   </article>
@@ -112,14 +122,14 @@ function Board({ code, api, say }: { code: string; api: ApiFn; say: (m: string) 
               }
               const [t, ap] = splitTime(up?.time ?? "");
               return (
-                <article key={n} className="flex flex-col bg-surface p-3.5 dark:bg-surface-dark">
+                <article key={n} className="flex min-w-0 flex-col bg-surface p-2.5 dark:bg-surface-dark md:p-3.5">
                   <div className="flex items-center"><h3 className="cn-court flex-1">Court {n}</h3><span className="tag border-[1.5px] border-ink-2">Free</span></div>
                   {up ? (
                     <>
-                      <p className="mt-2"><span className="muted text-sm">Next </span><span className="font-display text-3xl font-bold">{t} {ap}</span></p>
-                      <p>{up.nameA}<br />{up.nameB}</p>
-                      <p className="muted mt-2 text-sm">{[up.event, up.stage].filter(Boolean).join(", ")}<br />{ref}</p>
-                      <div className="mt-auto grid grid-cols-2 gap-2 pt-3"><button className="btn-ball" onClick={() => start(up)}>Start</button><button className="btn-line" onClick={() => open(up.id)}>Manage</button></div>
+                      <p className="mt-2"><span className="muted text-sm">Next </span><span className="font-display text-2xl font-bold md:text-3xl">{t} {ap}</span></p>
+                      <p className="text-[14px] md:text-base">{up.nameA}<br />{up.nameB}</p>
+                      <p className="muted mt-2 text-xs md:text-sm">{[up.event, up.stage].filter(Boolean).join(", ")}<br />{ref}</p>
+                      <div className="mt-auto grid gap-2 pt-3 md:grid-cols-2"><button className="btn-ball !min-h-10" onClick={() => start(up)}>Start</button><button className="btn-line !min-h-10" onClick={() => open(up.id)}>Manage</button></div>
                     </>
                   ) : <p className="muted mt-2">Nothing scheduled on this court.</p>}
                 </article>
@@ -183,6 +193,31 @@ function Board({ code, api, say }: { code: string; api: ApiFn; say: (m: string) 
 
       <CourtSetup code={code} d={d} run={run} api={api} />
     </div>
+  );
+}
+
+type DeskEntry = { id: string; display_name: string; status?: string; checked_in_at?: string | null };
+/** ORG-CHECKIN: the desk list. Confirmed entries, not-here first, tap to check in or undo. */
+function CheckIn({ entries, toggle }: { entries: DeskEntry[]; toggle: (e: DeskEntry) => void }) {
+  const [q, setQ] = useState("");
+  const list = entries.filter((e) => e.status === "confirmed" && (!q || e.display_name.toLowerCase().includes(q.toLowerCase())))
+    .sort((a, b) => Number(!!a.checked_in_at) - Number(!!b.checked_in_at) || a.display_name.localeCompare(b.display_name));
+  const here = entries.filter((e) => e.status === "confirmed" && e.checked_in_at).length;
+  const total = entries.filter((e) => e.status === "confirmed").length;
+  return (
+    <section className="card space-y-3">
+      <div className="flex flex-wrap items-center gap-2"><h2 className="cn-h2 flex-1">Check-in</h2><span className="muted text-sm">{here} of {total} here</span></div>
+      <input className="inp" placeholder="Search a name" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="max-h-80 overflow-y-auto">
+        {list.map((e) => (
+          <div key={e.id} className="cn-row flex items-center gap-3 !py-2.5">
+            <span className="min-w-0 flex-1 truncate">{e.display_name}</span>
+            <button className={e.checked_in_at ? "btn-sec !min-h-10" : "btn !min-h-10"} onClick={() => toggle(e)}>{e.checked_in_at ? "✓ Here · undo" : "Check in"}</button>
+          </div>
+        ))}
+        {!list.length && <p className="muted py-4 text-sm">No confirmed entries{q ? " match" : ""}.</p>}
+      </div>
+    </section>
   );
 }
 

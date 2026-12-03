@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export const GET = route(async () => {
   await requireStaff();
-  const { data } = await db().from("tournaments").select("code, name, type, status, progress_step, start_date, end_date, courts, cover_url, categories(id, name, format_id, participant)").order("start_date", { ascending: false });
+  const { data } = await db().from("tournaments").select("code, name, type, status, progress_step, start_date, end_date, courts, cover_url, is_test, categories(id, name, format_id, participant)").order("start_date", { ascending: false });
   return ok({ tournaments: data ?? [] });
 });
 
