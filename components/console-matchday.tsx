@@ -116,7 +116,7 @@ function Board({ code, api, say, checkin }: { code: string; api: ApiFn; say: (m:
                       ))}
                       <p className="text-xs text-white/70 md:text-sm">{[now.event, now.stage].filter(Boolean).join(", ")}<br />{ref}<br />{c?.stream_url ? "Stream on" : "No stream"}</p>
                     </div>
-                    <div className="cn-split"><a href={`/scoreboard/${now.code}`} target="_blank" rel="noreferrer">Score</a><button onClick={() => open(now.id)}>Manage</button></div>
+                    <div className="cn-split"><a href={`/ref?t=${code}&c=${n}`}>Score</a><button onClick={() => open(now.id)}>Manage</button></div>
                   </article>
                 );
               }

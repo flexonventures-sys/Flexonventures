@@ -26,13 +26,25 @@ async function post<T = any>(path: string, body: unknown): Promise<T> {
 export default function Referee() {
   const [who, setWho] = useState<{ tournament: string; court: number } | null>(null);
   const [ready, setReady] = useState(false);
-  useEffect(() => { setWho(read(KEY, null)); setReady(true); }, []);
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    // From the console's "Score" button (?t=&c=): an admin session scores without a court PIN.
+    const p = new URLSearchParams(location.search), t = p.get("t"), c = Number(p.get("c"));
+    if (t && c) {
+      fetch("/api/auth/me", { cache: "no-store" }).then((r) => r.json()).then((me) => {
+        if (me.staffSession) { setAdmin(true); setWho({ tournament: t, court: c }); } else setWho(read(KEY, null));
+      }).catch(() => setWho(read(KEY, null))).finally(() => setReady(true));
+      return;
+    }
+    setWho(read(KEY, null)); setReady(true);
+  }, []);
   if (!ready) return null;
   return (
     <div className="min-h-dvh">
       <header className="bg-ink text-white"><div className="mx-auto flex max-w-xl items-center gap-3 px-4 py-3">
         <Brand href="/" label="Referee" /><span className="flex-1" />
-        {who && <button className="text-sm underline" onClick={async () => { await post("auth/logout", {}).catch(() => {}); write(KEY, null); setWho(null); }}>Leave court {who.court}</button>}
+        {who && admin && <a className="text-sm underline" href="/console#matchday">Back to Today</a>}
+        {who && !admin && <button className="text-sm underline" onClick={async () => { await post("auth/logout", {}).catch(() => {}); write(KEY, null); setWho(null); }}>Leave court {who.court}</button>}
       </div></header>
       <main className="mx-auto max-w-xl p-4">{who ? <Court who={who} /> : <Login onIn={(w) => { write(KEY, w); setWho(w); }} />}</main>
     </div>
