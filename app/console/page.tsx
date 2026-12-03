@@ -11,6 +11,7 @@ import type { FormField } from "@/components/tournament";
 import { CreateMatchModal, GroupEditorModal, MatchOverrideSheet, StageOverrideModal, TieModal, WhatsAppPanel } from "@/components/console-overrides";
 import { EcosystemPanel } from "@/components/console-ecosystem";
 import { MatchdayPanel, ReviewPanel } from "@/components/console-matchday";
+import { Back, CourtArt, Ico, MenuRow, Progress, StatusPill, TournamentTile, dateRange, entriesCsv } from "@/components/console-organiser";
 
 type Param = { key: string; label: string; type: "number" | "select" | "boolean"; default: any; min?: number; max?: number; options?: [string, string][]; help?: string };
 type Fmt = { id: string; name: string; family: string; participant: "player" | "pair" | "team"; allows?: string[]; scale: string; players: string; summary: string; how: string[]; params: Param[]; stagePreview: string[]; needsOwners?: boolean };
@@ -25,16 +26,26 @@ async function api<T = any>(path: string, body?: unknown, method?: string): Prom
   return j as T;
 }
 
-const TABS = [["matchday", "Today"], ["tournaments", "Tournaments"], ["review", "Entries"], ["new", "New tournament"], ["captains", "Team captains"], ["formats", "Format library"], ["ecosystem", "Ecosystem & Enquiries"], ["whatsapp", "WhatsApp & OTP"], ["users", "Users & logins"], ["players", "Players"]] as const;
-// The side rail: the organiser app's four destinations first, the rest of setup below them.
-const PRIMARY = 4;
-const ICON: Partial<Record<Tab, string>> = {
+// The organiser frame's four destinations (ORG-002); the other views open from Tournaments or the Setup menu.
+const TABS = [["matchday", "Today"], ["tournaments", "Tournaments"], ["review", "Entries"], ["setup", "Setup"]] as const;
+type Tab = (typeof TABS)[number][0] | "new" | "captains" | "formats" | "ecosystem" | "whatsapp" | "users" | "players";
+const ICON: Record<(typeof TABS)[number][0], string> = {
   matchday: "M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z",
   tournaments: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
   review: "M3 7h18v10H3zM9 12a3 3 0 1 0 6 0 3 3 0 0 0-6 0",
-  new: "M12 5v14M5 12h14",
+  setup: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1",
 };
-type Tab = (typeof TABS)[number][0];
+const SETUP: { tab: Tab; title: string; meta: string; icon: string }[] = [
+  { tab: "matchday", title: "Courts and referees", meta: "Referee names, 4-digit PINs and YouTube streams, on Today", icon: "M4 5h16v14H4zM9 5v14M15 5v14" },
+  { tab: "captains", title: "Team captains", meta: "Teams, owners and captain access for leagues", icon: "M16 11a4 4 0 1 0-8 0M3 21a9 9 0 0 1 18 0" },
+  { tab: "formats", title: "Format library", meta: "22 formats with their rules and parameters", icon: "M4 6h16M4 12h16M4 18h10" },
+  { tab: "ecosystem", title: "FLEXON home and enquiries", meta: "The four businesses, sliding text and the enquiries inbox", icon: "M3 11l9-7 9 7v9H3z" },
+  { tab: "whatsapp", title: "Login codes", meta: "WhatsApp Cloud API and one-time codes", icon: "M14 7a4 4 0 1 1-3.9 5H3v3h3v3h3v-3" },
+  { tab: "users", title: "Users and logins", meta: "Admins, captains, referees and players", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0" },
+  { tab: "players", title: "Players", meta: "Every player's profile, rating and mobile", icon: "M8 7a3 3 0 1 0 6 0 3 3 0 0 0-6 0M2 21a9 9 0 0 1 18 0" },
+];
+/** Which rail destination a view belongs to. */
+const railOf = (t: Tab): Tab => (t === "new" ? "tournaments" : TABS.some(([k]) => k === t) ? t : "setup");
 
 export default function Console() {
   const [me, setMe] = useState<{ ok: boolean; checked: boolean }>({ ok: false, checked: false });
@@ -58,12 +69,13 @@ export default function Console() {
     const count = () => api<{ entries: unknown[]; refunds: unknown[] }>("console/refunds").then((q) => setWaiting(q.entries.length + q.refunds.length)).catch(() => {});
     count(); const id = setInterval(count, 30000); return () => clearInterval(id);
   }, [me.ok, tab]);
-  const railItem = ([k, l]: (typeof TABS)[number], sub = false) => (
-    <button key={k} onClick={() => go(k)} aria-current={tab === k ? "page" : undefined} className={`cn-rail-item ${sub ? "cn-rail-sub" : ""}`}>
-      {ICON[k] && <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={ICON[k]} /></svg>}
+  const railItem = ([k, l]: (typeof TABS)[number]) => (
+    <button key={k} onClick={() => go(k)} aria-current={railOf(tab) === k ? "page" : undefined} className="cn-rail-item">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={ICON[k]} /></svg>
       {l}{k === "review" && waiting > 0 && <span className="cn-badge">{waiting}</span>}
     </button>
   );
+  const sub = SETUP.find((s) => s.tab === tab && tab !== "matchday");
 
   if (!me.checked) return <p className="muted p-6">Loading…</p>;
   if (!me.ok) return <Login onIn={() => setMe({ ok: true, checked: true })} />;
@@ -78,16 +90,24 @@ export default function Console() {
           <button className="cn-out" onClick={async () => { await api("auth/logout", {}); location.reload(); }}>Log out</button>
         </div></div>
         <nav className="cn-tabs" aria-label="Console sections"><div className="no-scrollbar flex gap-1 overflow-x-auto px-4">
-          {TABS.map(([k, l]) => <button key={k} onClick={() => go(k)} aria-current={tab === k ? "page" : undefined} className="cn-tab">{l}{k === "review" && waiting > 0 && <span className="cn-badge ml-1.5">{waiting}</span>}</button>)}
+          {TABS.map(([k, l]) => <button key={k} onClick={() => go(k)} aria-current={railOf(tab) === k ? "page" : undefined} className="cn-tab">{l}{k === "review" && waiting > 0 && <span className="cn-badge ml-1.5">{waiting}</span>}</button>)}
         </div></nav>
       </header>
       <div className="flex">
       <nav className="cn-rail" aria-label="Console sections">
-        {TABS.slice(0, PRIMARY).map((t) => railItem(t))}
-        <span className="muted mt-5 px-4 text-xs font-semibold uppercase tracking-wide">Setup</span>
-        {TABS.slice(PRIMARY).map((t) => railItem(t, true))}
+        {TABS.map((t) => railItem(t))}
       </nav>
-      <main className="mx-auto min-w-0 max-w-7xl flex-1 p-4 lg:px-16 lg:py-6">
+      <main className={`mx-auto min-w-0 max-w-7xl flex-1 p-4 lg:px-16 lg:py-6 ${tab === "tournaments" && open ? "!pt-0" : ""}`}>
+        {sub && <div className="mb-3"><Back href="#setup" label="Setup" /></div>}
+        {tab === "setup" && (
+          <div className="mx-auto max-w-3xl">
+            <h1 className="cn-big">Setup</h1><p className="muted mb-4 mt-1">Set once, change any time.</p>
+            <div className="border-b-[1.5px] border-line dark:border-line-dark">
+              {SETUP.map((s) => <MenuRow key={s.title} icon={<Ico d={s.icon} />} title={s.title} meta={s.meta} onClick={() => go(s.tab)} />)}
+            </div>
+            <button className="btn-sec mt-6 w-full" onClick={async () => { await api("auth/logout", {}); location.reload(); }}>Log out</button>
+          </div>
+        )}
         {tab === "matchday" && <MatchdayPanel api={api} say={say} />}
         {tab === "review" && <ReviewPanel api={api} say={say} />}
         {tab === "tournaments" && (open ? <Manage code={open} say={say} catalog={catalog} go={go} /> : <TournamentList go={go} />)}
@@ -128,19 +148,30 @@ function Login({ onIn }: { onIn: () => void }) {
 // ------------------------------------------------------------------ tournaments list
 function TournamentList({ go }: { go: (t: Tab, c?: string) => void }) {
   const { data } = useLive<{ tournaments: any[] }>("/api/console/tournaments", 15000);
+  const [seg, setSeg] = useState<"live" | "upcoming" | "past">("live");
+  const groups = useMemo(() => {
+    const all = data?.tournaments ?? [];
+    return {
+      live: all.filter((t) => t.status === "live"),
+      upcoming: all.filter((t) => t.status === "upcoming" || t.status === "draft").sort((a, b) => a.start_date.localeCompare(b.start_date)),
+      past: all.filter((t) => t.status === "done" || t.status === "cancelled"),
+    };
+  }, [data]);
+  useEffect(() => { if (data && !groups.live.length && seg === "live") setSeg(groups.upcoming.length ? "upcoming" : "past"); }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!data) return <p className="muted">Loading…</p>;
+  const list = groups[seg];
   return (
-    <div>
-      <div className="mb-4 flex items-center justify-between"><h1>Tournaments</h1><button className="btn" onClick={() => go("new")}>+ New tournament</button></div>
-      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-        {data.tournaments.map((t) => (
-          <button key={t.code} className="card text-left hover:border-court" onClick={() => go("tournaments", t.code)}>
-            <div className="flex justify-between"><span className="muted text-xs">{t.start_date}</span><span className={`tag ${t.status === "live" ? "bg-live text-white" : t.status === "done" ? "bg-surface dark:bg-surface-dark" : "bg-ball text-ink"}`}>{t.status}</span></div>
-            <b className="mt-1 block text-lg">{t.name}</b>
-            <span className="muted text-sm">{t.categories.length} categor{t.categories.length === 1 ? "y" : "ies"}: {t.categories.map((c: any) => c.name).join(", ")}</span>
-          </button>
-        ))}
+    <div className="space-y-5">
+      <div className="flex items-start gap-3"><div className="flex-1"><h1 className="cn-big">Tournaments</h1><p className="muted mt-1">Every tournament Flexon runs, by where it stands.</p></div>
+        <button className="btn" onClick={() => go("new")}><span aria-hidden className="text-xl leading-none">+</span> New</button></div>
+      <div className="cn-seg" role="group" aria-label="Show">
+        {(["live", "upcoming", "past"] as const).map((k) => <button key={k} aria-pressed={seg === k} onClick={() => setSeg(k)}>{k === "live" ? "Live" : k === "upcoming" ? "Upcoming" : "Past"} <span className="muted text-sm">{groups[k].length}</span></button>)}
       </div>
+      {list.length ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {list.map((t) => <TournamentTile key={t.code} t={{ ...t, line: `${t.categories.length} categor${t.categories.length === 1 ? "y" : "ies"}${t.status === "draft" ? ", draft (hidden)" : ""}` }} onClick={() => go("tournaments", t.code)} />)}
+        </div>
+      ) : <div className="py-12 text-center"><b className="cn-h2">No {seg} tournaments</b><p className="muted mt-1">{seg === "upcoming" ? "Create one with New." : "They appear here as they run."}</p></div>}
     </div>
   );
 }
@@ -236,14 +267,30 @@ function Builder({ catalog, initialFormat, say, done }: { catalog: Catalog; init
   const [cats, setCats] = useState<CatDraft[]>(() => [blank(initialFormat || "pools_single_elim")]);
   const [busy, setBusy] = useState(false);
   const [questions, setQuestions] = useState<FormField[]>([]);
+  const [step, setStep] = useState(0);
 
   useEffect(() => {
     if (initialFormat) setCats((prev) => [{ ...prev[0], format: initialFormat, config: {} }, ...prev.slice(1)]);
   }, [initialFormat]);
 
+  // ORG-012..021: the wizard's steps, with the live tile preview beside them.
+  const STEPS_W = ["Details", "Entries and fees", "Categories and formats", "Registration form", "Review"];
+  const stepErr = step === 0 ? (t.name.trim().length < 3 ? "Give the tournament a name (3 letters or more)" : t.end < t.start ? "The end date is before the start" : "")
+    : step === 2 ? (cats.some((c) => !c.name.trim()) ? "Every category needs a name" : "") : step === 3 ? checkQuestions(questions) ?? "" : "";
+  const next = () => { if (stepErr) { say(stepErr); return; } setStep((s) => Math.min(s + 1, STEPS_W.length - 1)); scrollTo({ top: 0 }); };
+  const fmtName = (id: string) => catalog.formats.find((f) => f.id === id)?.name ?? id;
+
   return (
-    <form className="space-y-6" onSubmit={async (e) => {
+    <div className="grid gap-8 lg:grid-cols-[200px_1fr] xl:grid-cols-[200px_1fr_300px]">
+      <ol className="hidden space-y-1 pt-16 lg:block">
+        {STEPS_W.map((s, i) => (
+          <li key={s}><button type="button" disabled={i > step} onClick={() => setStep(i)} className={`flex w-full items-center gap-3 rounded-full px-3 py-2.5 text-left text-[15px] font-semibold ${i === step ? "bg-surface dark:bg-surface-dark" : "muted"}`}>
+            <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm ${i === step ? "bg-ball text-ink" : i < step ? "bg-[#1E7B34] text-white" : "border-[1.5px] border-line dark:border-line-dark"}`}>{i < step ? "✓" : i + 1}</span>{s}</button></li>
+        ))}
+      </ol>
+    <form className="min-w-0 space-y-6" onSubmit={async (e) => {
       e.preventDefault();
+      if (step < STEPS_W.length - 1) { next(); return; }
       const qErr = checkQuestions(questions); if (qErr) { say(qErr); return; }
       setBusy(true);
       try {
@@ -259,30 +306,68 @@ function Builder({ catalog, initialFormat, say, done }: { catalog: Catalog; init
       } catch (x) { say((x as Error).message); }
       setBusy(false);
     }}>
-      <h1>New tournament</h1>
-      <section className="card grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="block text-sm sm:col-span-2"><span className="font-semibold">Name</span><input required className="inp mt-1" value={t.name} onChange={(e) => setT({ ...t, name: e.target.value })} /></label>
-        <label className="block text-sm"><span className="font-semibold">Start</span><input type="date" className="inp mt-1" value={t.start} onChange={(e) => setT({ ...t, start: e.target.value })} /></label>
-        <label className="block text-sm"><span className="font-semibold">End</span><input type="date" className="inp mt-1" value={t.end} onChange={(e) => setT({ ...t, end: e.target.value })} /></label>
-        <label className="block text-sm sm:col-span-2"><span className="font-semibold">Venue</span><input className="inp mt-1" value={t.venue} onChange={(e) => setT({ ...t, venue: e.target.value })} /></label>
-        <label className="block text-sm"><span className="font-semibold">Courts</span><input type="number" min={1} max={64} className="inp mt-1" value={t.courts} onChange={(e) => setT({ ...t, courts: +e.target.value })} /></label>
-        <label className="block text-sm"><span className="font-semibold">Entry fee (₹)</span><input type="number" min={0} className="inp mt-1" value={t.fee} onChange={(e) => setT({ ...t, fee: +e.target.value })} /></label>
-        <label className="block text-sm"><span className="font-semibold">Publish as</span><select className="inp mt-1" value={t.status} onChange={(e) => setT({ ...t, status: e.target.value })}><option value="draft">Draft (hidden)</option><option value="upcoming">Upcoming (entries open)</option><option value="live">Live</option></select></label>
-        <label className="block text-sm"><span className="font-semibold">Entry approval</span><select className="inp mt-1" value={t.approval} onChange={(e) => setT({ ...t, approval: e.target.value })}><option value="auto">Automatic</option><option value="manual">Manual review</option></select></label>
-        <label className="block text-sm"><span className="font-semibold">When full</span><select className="inp mt-1" value={t.when_full} onChange={(e) => setT({ ...t, when_full: e.target.value })}><option value="waitlist">Waitlist</option><option value="close">Close entries</option></select></label>
-        <label className="block text-sm"><span className="font-semibold">Entries close (optional)</span><input type="date" className="inp mt-1" value={t.reg_close} onChange={(e) => setT({ ...t, reg_close: e.target.value })} /></label>
-        <label className="block text-sm sm:col-span-2 lg:col-span-4"><span className="font-semibold">Rules / notes (optional)</span><textarea rows={2} className="inp mt-1" value={t.rules} onChange={(e) => setT({ ...t, rules: e.target.value })} /></label>
-      </section>
-      {cats.map((c, i) => (
-        <section key={i} className="card space-y-2">
-          <div className="flex justify-between"><b>Category {i + 1}</b>{cats.length > 1 && <button type="button" className="text-sm underline" onClick={() => setCats(cats.filter((_, k) => k !== i))}>Remove</button>}</div>
-          <FormatPicker catalog={catalog} value={c} onChange={(v) => setCats(cats.map((x, k) => (k === i ? v : x)))} />
+      <div>
+        <Back href="#tournaments" label="Tournaments" />
+        <h1 className="cn-big mt-2">{STEPS_W[step]}</h1>
+        <div className="mt-3 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${STEPS_W.length}, 1fr)` }}>
+          {STEPS_W.map((s, i) => <div key={s}><div className={`h-[3px] ${i <= step ? "bg-court" : "bg-[#D6D8D1] dark:bg-[#2C3031]"}`} /><span className={`mt-1.5 hidden text-xs font-semibold sm:block ${i === step ? "" : "muted"}`}>{s}</span></div>)}
+        </div>
+        <p className="muted mt-3 text-sm">Step {step + 1} of {STEPS_W.length}, new tournament</p>
+      </div>
+
+      {step === 0 && (
+        <section className="grid gap-4 sm:grid-cols-2">
+          <label className="cn-label sm:col-span-2">Tournament name<input required className="inp mt-1" value={t.name} onChange={(e) => setT({ ...t, name: e.target.value })} /></label>
+          <label className="cn-label">Starts<input type="date" className="inp mt-1" value={t.start} onChange={(e) => setT({ ...t, start: e.target.value })} /></label>
+          <label className="cn-label">Ends<input type="date" className="inp mt-1" value={t.end} onChange={(e) => setT({ ...t, end: e.target.value })} /></label>
+          <label className="cn-label sm:col-span-2">Venue<input className="inp mt-1" value={t.venue} onChange={(e) => setT({ ...t, venue: e.target.value })} /></label>
+          <label className="cn-label sm:col-span-2">Courts<select className="inp mt-1" value={t.courts} onChange={(e) => setT({ ...t, courts: +e.target.value })}>{Array.from({ length: 16 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1} court{i ? "s" : ""}</option>)}</select></label>
+          <label className="cn-label sm:col-span-2">Rules and notes (optional)<textarea rows={3} className="inp mt-1" value={t.rules} onChange={(e) => setT({ ...t, rules: e.target.value })} /></label>
         </section>
-      ))}
-      <div className="flex gap-2"><button type="button" className="btn-sec" onClick={() => setCats([...cats, { ...blank(), name: `Category ${cats.length + 1}` }])}>+ Add category</button></div>
-      <section className="card space-y-3"><h2>Registration form</h2><QuestionsEditor value={questions} onChange={setQuestions} /></section>
-      <div className="flex justify-end"><button className="btn" disabled={busy || !t.name}>Create tournament</button></div>
+      )}
+      {step === 1 && (
+        <section className="grid gap-4 sm:grid-cols-2">
+          <label className="cn-label">Entry fee (₹)<input type="number" min={0} className="inp mt-1" value={t.fee} onChange={(e) => setT({ ...t, fee: +e.target.value })} /></label>
+          <label className="cn-label">Entries close (optional)<input type="date" className="inp mt-1" value={t.reg_close} onChange={(e) => setT({ ...t, reg_close: e.target.value })} /></label>
+          <fieldset className="sm:col-span-2"><legend className="cn-label mb-1">Entry approval</legend>
+            {([["auto", "Automatic", "Paid entries are confirmed at once."], ["manual", "Manual review", "Each entry waits on the Entries tab for Approve or Reject."]] as const).map(([v, l, h]) => (
+              <label key={v} className={`mb-2 flex cursor-pointer items-center gap-4 border-[1.5px] p-4 ${t.approval === v ? "border-ink dark:border-ball" : "border-line dark:border-line-dark"}`}><input type="radio" name="approval" checked={t.approval === v} onChange={() => setT({ ...t, approval: v })} className="h-5 w-5" /><span><b className="block font-display text-2xl">{l}</b><span className="muted text-sm">{h}</span></span></label>))}
+          </fieldset>
+          <label className="cn-label">When a category is full<select className="inp mt-1" value={t.when_full} onChange={(e) => setT({ ...t, when_full: e.target.value })}><option value="waitlist">Waitlist</option><option value="close">Close entries</option></select></label>
+          <label className="cn-label">Publish as<select className="inp mt-1" value={t.status} onChange={(e) => setT({ ...t, status: e.target.value })}><option value="draft">Draft (hidden)</option><option value="upcoming">Upcoming (entries open)</option><option value="live">Live</option></select></label>
+        </section>
+      )}
+      {step === 2 && (
+        <section className="space-y-4">
+          {cats.map((c, i) => (
+            <div key={i} className="card space-y-2">
+              <div className="flex justify-between"><b className="font-display text-2xl">Category {i + 1}</b>{cats.length > 1 && <button type="button" className="text-sm underline" onClick={() => setCats(cats.filter((_, k) => k !== i))}>Remove</button>}</div>
+              <FormatPicker catalog={catalog} value={c} onChange={(v) => setCats(cats.map((x, k) => (k === i ? v : x)))} />
+            </div>
+          ))}
+          <button type="button" className="btn-sec" onClick={() => setCats([...cats, { ...blank(), name: `Category ${cats.length + 1}` }])}>+ Add category</button>
+        </section>
+      )}
+      {step === 3 && <section className="space-y-3"><p className="muted text-sm">Profile details (name, mobile, rating) are filled in automatically. Add only what this tournament needs.</p><QuestionsEditor value={questions} onChange={setQuestions} /></section>}
+      {step === 4 && (
+        <section className="border-b-[1.5px] border-line dark:border-line-dark">
+          {[["Name", t.name], ["Dates", dateRange(t.start, t.end)], ["Venue", `${t.venue}, ${t.courts} courts`], ["Entry", `${t.fee ? `₹${t.fee}` : "Free"}, ${t.approval === "auto" ? "automatic" : "manual review"}, ${t.when_full === "waitlist" ? "waitlist when full" : "closes when full"}${t.reg_close ? `, closes ${dateRange(t.reg_close)}` : ""}`],
+            ["Categories", cats.map((c) => `${c.name} (${fmtName(c.format)})`).join(", ")], ["Registration form", questions.length ? `${questions.length} question${questions.length > 1 ? "s" : ""}` : "Profile details only"], ["Publish as", t.status]].map(([k, v]) => (
+            <div key={k} className="cn-row grid grid-cols-[160px_1fr] gap-3"><span className="muted text-sm">{k}</span><b className="font-semibold">{v}</b></div>))}
+        </section>
+      )}
+
+      <div className="grid grid-cols-2 gap-3 border-t-[1.5px] border-line pt-4 dark:border-line-dark">
+        {step > 0 ? <button type="button" className="btn-sec" onClick={() => setStep(step - 1)}>Back</button> : <span />}
+        <button className="btn" disabled={busy}>{step < STEPS_W.length - 1 ? "Continue" : "Create tournament"}</button>
+      </div>
     </form>
+      <aside className="hidden pt-16 xl:block">
+        <b className="mb-2 block text-sm">Live preview</b>
+        <TournamentTile t={{ name: t.name, status: t.status === "draft" ? "upcoming" : t.status, start_date: t.start, end_date: t.end, venue: t.venue, line: `${cats.length} categor${cats.length === 1 ? "y" : "ies"}. ${t.fee ? `Entry ₹${t.fee}` : "Free entry"}` }} />
+        <p className="muted mt-2 text-sm">How the tile looks on FLEXON PLAY.</p>
+      </aside>
+    </div>
   );
 }
 
@@ -290,7 +375,7 @@ function Builder({ catalog, initialFormat, say, done }: { catalog: Catalog; init
 function Manage({ code, say, catalog, go }: { code: string; say: (m: string) => void; catalog: Catalog | null; go: (t: Tab, c?: string) => void }) {
   const { data: d, setData } = useLive<Detail & { entries: any[]; teams: any[]; players: Player[] }>(`/api/console/tournaments/${code}`, 6000);
   const [cat, setCat] = useState<string | null>(null);
-  const [view, setView] = useState<"draw" | "entries" | "teams" | "settings" | "tournament">("draw");
+  const [view, setView] = useState<"overview" | "registration" | "players" | "draw" | "schedule" | "settings">("overview");
   const [pick, setPick] = useState<M | null>(null);
   const [createMatchFor, setCreateMatchFor] = useState<StageT | null>(null);
   const [groupEditFor, setGroupEditFor] = useState<StageT | null>(null);
@@ -304,37 +389,56 @@ function Manage({ code, say, catalog, go }: { code: string; say: (m: string) => 
   const c = d.categories.find((x) => x.id === cat) ?? d.categories[0];
   const stages = d.stages.filter((s) => s.category_id === c?.id).sort((a, b) => a.seq - b.seq);
 
+  const t = d.tournament as Detail["tournament"] & { progress_step?: number; capacity?: number | null };
+  const start = new Date(t.start_date + "T00:00:00");
+  const taken = d.entries.filter((e: any) => e.status === "confirmed").length;
+  const cap = d.categories.reduce((s, x) => s + (x.capacity ?? 0), 0) || t.capacity || 0;
+  const VIEWS = [["overview", "Overview"], ["registration", "Registration"], ["players", "Players"], ["draw", "Draw"], ["schedule", "Schedule"], ["settings", "Settings"]] as const;
+  const catChips = (
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="cn-seg flex-1 !flex-nowrap overflow-x-auto" role="group" aria-label="Category">
+        {d.categories.map((x) => <button key={x.id} onClick={() => setCat(x.id)} aria-pressed={x.id === c?.id} className="shrink-0">{x.name}<span className="muted ml-1.5 text-xs font-normal">{x.format?.name}</span></button>)}
+      </div>
+      {catalog && <button className="btn-sec" onClick={() => setAddCatOpen((v) => !v)}>+ Add category</button>}
+    </div>
+  );
+
   return (
-    <div className="space-y-4">
-      <a href="#tournaments" className="text-sm underline">← All tournaments</a>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1>{d.tournament.name}</h1><p className="muted text-sm">{d.tournament.venue} · {d.tournament.start_date} · {d.tournament.courts} courts · status <b>{d.tournament.status}</b></p></div>
-        <div className="flex flex-wrap items-center gap-2"><a className="btn-sec" href={`/t/${code}`} target="_blank">Public page ↗</a>
-          <label className="flex min-h-11 items-center gap-2 px-2 text-sm" title="Test or demo events are hidden from team-captain and registration pickers"><input type="checkbox" checked={!!d.tournament.is_test} onChange={(e) => run(() => api(`console/tournaments/${code}`, { is_test: e.target.checked }, "PATCH"), e.target.checked ? "Marked as test / demo" : "Marked as a real tournament")} />Test / demo</label>
-          {(["draft", "upcoming", "live", "done"] as const).filter((s) => s !== d.tournament.status).slice(0, 2).map((s) => <button key={s} className="btn-sec" onClick={() => run(() => api(`console/tournaments/${code}`, { status: s }, "PATCH"), `Status: ${s}`)}>Mark {s}</button>)}</div>
+    <div className="space-y-5">
+      <div className="relative -mx-4 h-[200px] lg:-mx-16 lg:h-[260px]">
+        <CourtArt wide />
+        <span className="absolute left-4 top-3 lg:left-8"><StatusPill status={t.status} /></span>
+        <span className="absolute bottom-3 right-4 text-right font-display font-bold leading-none text-white lg:right-8"><span className="text-5xl">{start.getDate()}</span><small className="block text-base">{start.toLocaleString("en-IN", { month: "short" }).toUpperCase()}</small></span>
       </div>
+      <Back href="#tournaments" label="Tournaments" />
+      <div><h1 className="cn-big !text-[56px]">{t.name}</h1><p className="muted mt-1">{dateRange(t.start_date, t.end_date)}{t.venue ? `, ${t.venue}` : ""} · {t.courts} courts{t.is_test ? " · test / demo" : ""}</p></div>
 
-      <SchedulePanel code={code} start={d.tournament.start_date} run={run} />
-      <RegistrationFormPanel code={code} fields={(d.tournament.form_fields ?? []) as FormField[]} run={run} />
+      <nav className="flex overflow-x-auto border-b-[1.5px] border-line dark:border-line-dark" aria-label="Tournament sections">
+        {VIEWS.map(([k, l]) => <button key={k} onClick={() => setView(k)} aria-current={view === k ? "page" : undefined}
+          className={`min-w-[110px] flex-1 shrink-0 border-b-[3px] py-3 text-[15px] font-semibold ${view === k ? "border-ink text-ink dark:border-ball dark:text-white" : "muted border-transparent"}`}>{l}</button>)}
+      </nav>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <nav className="flex flex-1 gap-2 overflow-x-auto">
-          {d.categories.map((x) => <button key={x.id} onClick={() => setCat(x.id)} aria-pressed={x.id === c?.id} className={`shrink-0 border px-3 py-2 text-left text-sm ${x.id === c?.id ? "border-ink bg-ink text-white dark:border-ball dark:bg-ball dark:text-ink" : "border-line dark:border-line-dark"}`}><b className="block">{x.name}</b><span className="text-xs opacity-75">{x.format?.name}</span></button>)}
-        </nav>
-        {catalog && <button className="btn-sec text-xs" onClick={() => setAddCatOpen((v) => !v)}>+ Add category</button>}
-      </div>
-
-      {addCatOpen && catalog && <AddCategoryPanel code={code} catalog={catalog} run={run} close={() => setAddCatOpen(false)} />}
-
-      <div className="flex gap-4 overflow-x-auto border-b border-line text-sm font-semibold dark:border-line-dark">
-        {(["draw", "entries", "teams", "settings", "tournament"] as const)
-          .filter((v) => v !== "teams" || c?.participant === "team")
-          .map((v) => (
-            <button key={v} onClick={() => setView(v)} className={`shrink-0 border-b-2 py-2 ${view === v ? "border-court text-court" : "border-transparent muted"}`}>
-              {v === "draw" ? "Draw & matches" : v === "settings" ? "Category format" : v === "tournament" ? "Tournament & courts" : v === "entries" ? "Entries" : "Teams"}
-            </button>
-          ))}
-      </div>
+      {view === "overview" && (
+        <div className="grid gap-10 lg:grid-cols-[1fr_340px]">
+          <div className="space-y-2">
+            <Progress code={code} step={t.progress_step ?? 0} api={api} run={run} />
+            <p className="muted text-sm">{taken} confirmed entr{taken === 1 ? "y" : "ies"}{cap ? ` of ${cap} places` : ""} across {d.categories.length} categor{d.categories.length === 1 ? "y" : "ies"}. {d.matches.length} matches in the draw.</p>
+          </div>
+          <aside className="space-y-2">
+            <h2 className="cn-h2 border-b-[1.5px] border-line pb-2 dark:border-line-dark">More</h2>
+            <a className="btn-sec w-full" href={`/t/${code}`} target="_blank" rel="noreferrer">Public page ↗</a>
+            <button className="btn-sec w-full" onClick={() => setView("draw")}>Edit categories and draw</button>
+            <button className="btn-sec w-full" onClick={() => entriesCsv(t.name, d.entries, d.categories)}>Export entries (CSV)</button>
+            <a className="btn-sec w-full" href="#matchday">Run on Today</a>
+            <label className="btn-sec w-full cursor-pointer" title="Test or demo events are hidden from team-captain and registration pickers"><input type="checkbox" className="mr-2" checked={!!t.is_test} onChange={(e) => run(() => api(`console/tournaments/${code}`, { is_test: e.target.checked }, "PATCH"), e.target.checked ? "Marked as test / demo" : "Marked as a real tournament")} />Test / demo event</label>
+            <div className="flex gap-2 pt-1">{(["draft", "upcoming", "live", "done"] as const).filter((s) => s !== t.status).slice(0, 2).map((s) => <button key={s} className="btn-sec flex-1" onClick={() => run(() => api(`console/tournaments/${code}`, { status: s }, "PATCH"), `Status: ${s}`)}>Mark {s}</button>)}</div>
+          </aside>
+        </div>
+      )}
+      {view === "registration" && <RegistrationFormPanel code={code} fields={(t.form_fields ?? []) as FormField[]} run={run} />}
+      {view === "schedule" && <SchedulePanel code={code} start={t.start_date} run={run} />}
+      {(view === "players" || view === "draw" || view === "settings") && catChips}
+      {addCatOpen && catalog && (view === "players" || view === "draw" || view === "settings") && <AddCategoryPanel code={code} catalog={catalog} run={run} close={() => setAddCatOpen(false)} />}
 
       {c && view === "draw" && (
         <div className="space-y-4">
@@ -352,10 +456,10 @@ function Manage({ code, say, catalog, go }: { code: string; say: (m: string) => 
           <AddStageBar categoryId={c.id} run={run} />
         </div>
       )}
-      {c && view === "entries" && <Entries d={d} cat={c} run={run} />}
-      {c && view === "teams" && <Teams d={d} code={code} run={run} />}
+      {c && view === "players" && <Entries d={d} cat={c} run={run} />}
+      {c && view === "players" && c.participant === "team" && <Teams d={d} code={code} run={run} />}
       {c && view === "settings" && catalog && <FormatSettings c={c} catalog={catalog} run={run} />}
-      {view === "tournament" && <TournamentOverridePanel d={d} code={code} run={run} onDeleted={() => go("tournaments")} />}
+      {view === "settings" && <TournamentOverridePanel d={d} code={code} run={run} onDeleted={() => go("tournaments")} />}
 
       {pick && <MatchOverrideSheet m={pick} d={d} api={api} close={() => setPick(null)} run={run} />}
       {createMatchFor && <CreateMatchModal stage={createMatchFor} d={d} api={api} close={() => setCreateMatchFor(null)} run={run} />}
