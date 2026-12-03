@@ -35,11 +35,11 @@ export function MatchdayPanel({ api, say }: { api: ApiFn; say: (m: string) => vo
       <div className="flex flex-wrap items-end gap-4">
         <div className="flex-1"><h1 className="cn-big">Today</h1>{t && <p className="muted mt-1">{t.name}, {dayOf(t.start_date, t.end_date ?? t.start_date)}</p>}</div>
         {running.length > 1 && (
-          <div className="cn-seg" role="group" aria-label="Tournament">
+          <div className="cn-seg max-md:!hidden" role="group" aria-label="Tournament">
             {running.slice(0, 4).map((x) => <button key={x.code} aria-pressed={x.code === code} onClick={() => setCode(x.code)}>{x.name}</button>)}
           </div>
         )}
-        {running.length > 4 && <select aria-label="More tournaments" className="inp w-auto" value={code} onChange={(e) => setCode(e.target.value)}>{running.map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}</select>}
+        {running.length > 1 && <select aria-label="Tournament" className={`inp w-full md:w-auto ${running.length > 4 ? "" : "md:hidden"}`} value={code} onChange={(e) => setCode(e.target.value)}>{running.map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}</select>}
       </div>
       {!running.length && <div className="card"><b>No live or upcoming tournaments</b><p className="muted">Set a tournament to Upcoming or Live to run it here.</p></div>}
       {code && <Board key={code} code={code} api={api} say={say} />}
@@ -77,7 +77,7 @@ function Board({ code, api, say }: { code: string; api: ApiFn; say: (m: string) 
         <div className="cn-stat"><span className="muted text-sm">Played</span><b>{done.length} <small className="font-sans text-sm font-normal">of {ms.length}</small></b></div>
         <div className="cn-stat"><span className="muted text-sm">On court</span><b>{live.length} <small className="font-sans text-sm font-normal">of {courts}</small></b></div>
         <div className="cn-stat"><span className="muted text-sm">Next start</span><b>{nt} <small className="font-sans text-sm font-normal">{nap}</small></b></div>
-        <div className="cn-stat"><span className="muted text-sm">Schedule</span><b className={late ? "text-live" : "text-[#1E7B34] dark:text-[#5BD07A]"}>{late ? `${late} running late` : "On time"}</b></div>
+        <div className="cn-stat"><span className="muted text-sm">Schedule</span><b className={late ? "text-live" : "text-[#1E7B34] dark:text-[#5BD07A]"}>{late ? <>{late} <small className="font-sans text-sm font-normal">running late</small></> : "On time"}</b></div>
       </div>
 
       <div className="grid gap-8 xl:grid-cols-[1fr_380px]">
