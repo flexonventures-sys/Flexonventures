@@ -69,6 +69,7 @@ function Board({ code, api, say }: { code: string; api: ApiFn; say: (m: string) 
   const late = waiting.filter((m) => m.scheduled_at && Date.parse(m.scheduled_at) < Date.now() - 10 * 60_000).length;
   const start = (m: M) => run(() => api(`matches/${m.code}/action`, { action: "start" }), `${m.code} started on Court ${m.court_no}`);
   const free = (n: number) => !live.some((m) => m.court_no === n);
+  const entry = new Map(((d.entries ?? []) as { id: string; display_name: string; checked_in_at?: string | null }[]).map((e) => [e.id, e]));
   const open = (id: string) => { setSel(id); setTimeout(() => document.getElementById("match-control")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); };
 
   return (
@@ -145,7 +146,16 @@ function Board({ code, api, say }: { code: string; api: ApiFn; say: (m: string) 
                 <div key={m.id} className="cn-row">
                   <div className="flex gap-3">
                     <div className="flex-1"><span className="text-sm"><b>{m.court_no ? `Court ${m.court_no}` : "No court"}</b> <span className="muted">{[m.event, m.stage].filter(Boolean).join(", ")}</span></span>
-                      <p className="mt-1">{m.nameA}<br />{m.nameB}</p></div>
+                      <p className="mt-1">{m.nameA}<br />{m.nameB}</p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {[m.entry_a, m.entry_b].map((id, s) => {
+                          const e = id ? entry.get(id) : null;
+                          if (!e) return null;
+                          const here = !!e.checked_in_at;
+                          return <button key={s} title={here ? "Undo check-in" : "Check in at the desk"} onClick={() => run(() => api("console/entries", { id: e.id, checkedIn: !here }, "PATCH"), `${e.display_name}: ${here ? "check-in undone" : "checked in"}`)}
+                            className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-semibold ${here ? "bg-[#1E7B34] text-white" : "border-[1.5px] border-line dark:border-line-dark"}`}>{here ? "✓ Here" : "Not here yet"} · {e.display_name}</button>;
+                        })}
+                      </div></div>
                     <span className="cn-time">{t}<small className="font-sans text-xs"> {ap}</small></span>
                   </div>
                   <div className="mt-2 flex gap-2">
@@ -272,6 +282,8 @@ function CourtRow({ no, c, save }: { no: number; c?: Staff["courts"][number]; sa
 
 // ------------------------------------------------------------------ entries (review queue)
 type Queue = {
+  money: { collected_paise: number; refunded_paise: number };
+  places: { id: string; name: string; tournament: string; capacity: number | null; taken: number }[];
   entries: { id: string; no: number; name: string; status: string; amount_paise: number | null; at: string; category: string | null; tournament: { code: string; name: string; is_test?: boolean } | null }[];
   refunds: { id: string; amount_paise: number; reason: string | null; status: string; at: string; name: string; tournament: { code: string; name: string } | null }[];
 };
@@ -289,15 +301,31 @@ export function ReviewPanel({ api, say }: { api: ApiFn; say: (m: string) => void
     run(() => api(`entries/${id}`, { action, ...(reason && { reason }) }, "PATCH"), `${name}: ${action === "approve" ? "approved" : action === "reject" ? "rejected" : "waitlisted"}`);
   };
   const owed = q.refunds.filter((r) => r.status === "requested").reduce((s, r) => s + r.amount_paise, 0);
-  const held = q.entries.reduce((s, e) => s + (e.amount_paise ?? 0), 0);
+  const lakh = (p: number) => (p >= 1e7 ? `₹${(p / 1e7).toFixed(2)}L` : rupees(p));
+  const places = q.places.filter((p) => p.capacity || p.taken);
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div><h1 className="cn-big">Entries</h1><p className="muted mt-1">Every payment comes in through Razorpay.</p></div>
       <div className="cn-stats md:!grid-cols-3">
-        <div className="cn-stat"><span className="muted text-sm">To review</span><b>{q.entries.length}</b></div>
-        <div className="cn-stat"><span className="muted text-sm">Paid, awaiting decision</span><b>{rupees(held)}</b></div>
+        <div className="cn-stat"><span className="muted text-sm">Collected</span><b>{lakh(q.money.collected_paise)}</b></div>
+        <div className="cn-stat"><span className="muted text-sm">Refunded</span><b>{lakh(q.money.refunded_paise)}</b></div>
         <div className="cn-stat"><span className="muted text-sm">Refunds to send</span><b>{rupees(owed)}</b></div>
       </div>
+      {!!places.length && (
+        <section>
+          <h2 className="cn-h2 border-b-[1.5px] border-line pb-2 dark:border-line-dark">Places taken</h2>
+          {places.map((p) => {
+            const cap = p.capacity || Math.max(p.taken, 1);
+            return (
+              <div key={p.id} className="grid grid-cols-[minmax(0,180px)_1fr_auto] items-center gap-4 py-2">
+                <span className="truncate text-sm" title={p.tournament}>{p.name}<span className="muted block text-xs">{p.tournament}</span></span>
+                <div className="h-3.5 bg-surface dark:bg-surface-dark"><div className="h-full bg-court" style={{ width: `${Math.min(100, (p.taken / cap) * 100)}%` }} /></div>
+                <b className="font-display text-2xl">{p.taken}{p.capacity ? `/${p.capacity}` : ""}</b>
+              </div>
+            );
+          })}
+        </section>
+      )}
       <div className="cn-seg flex w-full [&>button]:flex-1" role="group" aria-label="View">
         <button aria-pressed={view === "review"} onClick={() => setView("review")}>To review ({q.entries.length})</button>
         <button aria-pressed={view === "refunds"} onClick={() => setView("refunds")}>Refunds ({q.refunds.length})</button>

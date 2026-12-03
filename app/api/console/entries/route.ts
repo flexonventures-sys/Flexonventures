@@ -1,6 +1,6 @@
 // Console: add entries to a category directly (players, pairs or teams), edit seed/status, remove.
 // POST { category, players?: [playerId, playerId?], team?: teamId, seed?, status? }
-// PATCH { id, seed?, status?, players? }   DELETE { id }
+// PATCH { id, seed?, status?, players?, checkedIn? }   DELETE { id }
 import { z } from "zod";
 import { body, HttpError, ok, route } from "@/lib/http";
 import { db } from "@/lib/supabase";
@@ -50,8 +50,9 @@ export const POST = route(async (req: Request) => {
 
 export const PATCH = route(async (req: Request) => {
   const staff = await requireStaff();
-  const i = await body(req, z.object({ id: z.string().uuid(), seed: z.number().int().positive().nullable().optional(), status: z.enum(["confirmed", "review", "waitlist", "rejected", "withdrawn"]).optional(), players: z.array(z.string().uuid()).min(1).max(2).optional() }));
+  const i = await body(req, z.object({ id: z.string().uuid(), seed: z.number().int().positive().nullable().optional(), status: z.enum(["confirmed", "review", "waitlist", "rejected", "withdrawn"]).optional(), players: z.array(z.string().uuid()).min(1).max(2).optional(), checkedIn: z.boolean().optional() }));
   const patch: Record<string, unknown> = {};
+  if (i.checkedIn !== undefined) patch.checked_in_at = i.checkedIn ? new Date().toISOString() : null;
   if (i.seed !== undefined) patch.seed = i.seed;
   if (i.status) patch.status = i.status;
   if (i.players) Object.assign(patch, { player1_id: i.players[0], player2_id: i.players[1] ?? null, player_ids: i.players, display_name: await displayName(i.players) });

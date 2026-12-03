@@ -11,7 +11,7 @@ import type { FormField } from "@/components/tournament";
 import { CreateMatchModal, GroupEditorModal, MatchOverrideSheet, StageOverrideModal, TieModal, WhatsAppPanel } from "@/components/console-overrides";
 import { EcosystemPanel } from "@/components/console-ecosystem";
 import { MatchdayPanel, ReviewPanel } from "@/components/console-matchday";
-import { Back, CourtArt, Ico, MenuRow, Progress, StatusPill, TournamentTile, dateRange, entriesCsv } from "@/components/console-organiser";
+import { Announce, Back, CourtArt, CoverEditor, History, Ico, MenuRow, Progress, StatusPill, TournamentTile, dateRange, entriesCsv } from "@/components/console-organiser";
 
 type Param = { key: string; label: string; type: "number" | "select" | "boolean"; default: any; min?: number; max?: number; options?: [string, string][]; help?: string };
 type Fmt = { id: string; name: string; family: string; participant: "player" | "pair" | "team"; allows?: string[]; scale: string; players: string; summary: string; how: string[]; params: Param[]; stagePreview: string[]; needsOwners?: boolean };
@@ -268,6 +268,16 @@ function Builder({ catalog, initialFormat, say, done }: { catalog: Catalog; init
   const [busy, setBusy] = useState(false);
   const [questions, setQuestions] = useState<FormField[]>([]);
   const [step, setStep] = useState(0);
+  useEffect(() => {
+    // "Duplicate as a new tournament" leaves the source's settings here.
+    let dup: { t: Partial<typeof t>; cats: Partial<CatDraft>[]; questions: FormField[] } | null = null;
+    try { dup = JSON.parse(sessionStorage.getItem("flx_dup") ?? "null"); sessionStorage.removeItem("flx_dup"); } catch { /* none */ }
+    if (!dup) return;
+    setT((x) => ({ ...x, ...dup!.t }));
+    if (dup.cats.length) setCats(dup.cats.map((c) => ({ ...blank(c.format), ...c })));
+    setQuestions(dup.questions);
+    say("Copied from the tournament: set the new name and dates");
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (initialFormat) setCats((prev) => [{ ...prev[0], format: initialFormat, config: {} }, ...prev.slice(1)]);
@@ -382,6 +392,7 @@ function Manage({ code, say, catalog, go }: { code: string; say: (m: string) => 
   const [stageEditFor, setStageEditFor] = useState<StageT | null>(null);
   const [tieModalFor, setTieModalFor] = useState<{ stage: StageT; tie?: Detail["ties"][number] | null } | null>(null);
   const [addCatOpen, setAddCatOpen] = useState(false);
+  const [panel, setPanel] = useState<"announce" | "history" | null>(null);
 
   const reload = async () => setData(await api(`console/tournaments/${code}`));
   const run = async (f: () => Promise<unknown>, msg: string) => { try { await f(); say(msg); await reload(); } catch (e) { say((e as Error).message); } };
@@ -389,7 +400,18 @@ function Manage({ code, say, catalog, go }: { code: string; say: (m: string) => 
   const c = d.categories.find((x) => x.id === cat) ?? d.categories[0];
   const stages = d.stages.filter((s) => s.category_id === c?.id).sort((a, b) => a.seq - b.seq);
 
-  const t = d.tournament as Detail["tournament"] & { progress_step?: number; capacity?: number | null };
+  const t = d.tournament as Detail["tournament"] & { progress_step?: number; capacity?: number | null; cover_url?: string | null };
+  const duplicate = () => {
+    // Prefill the wizard; creating goes through the normal create path (codes, stages, formats).
+    try {
+      sessionStorage.setItem("flx_dup", JSON.stringify({
+        t: { name: `${t.name} (copy)`, venue: t.venue, courts: t.courts, fee: (t.fee_paise ?? 0) / 100, approval: t.approval ?? "auto", when_full: t.when_full ?? "waitlist", rules: t.rules ?? "", status: "draft" },
+        cats: d.categories.map((x) => ({ name: x.name, format: x.format_id, config: x.format_config ?? {}, capacity: x.capacity ?? null })),
+        questions: t.form_fields ?? [],
+      }));
+    } catch { /* storage blocked: the wizard opens empty */ }
+    go("new");
+  };
   const start = new Date(t.start_date + "T00:00:00");
   const taken = d.entries.filter((e: any) => e.status === "confirmed").length;
   const cap = d.categories.reduce((s, x) => s + (x.capacity ?? 0), 0) || t.capacity || 0;
@@ -406,7 +428,7 @@ function Manage({ code, say, catalog, go }: { code: string; say: (m: string) => 
   return (
     <div className="space-y-5">
       <div className="relative -mx-4 h-[200px] lg:-mx-16 lg:h-[260px]">
-        <CourtArt wide />
+        {t.cover_url ? <><img src={t.cover_url} alt="" className="h-full w-full object-cover" /><span className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" /></> : <CourtArt wide />}
         <span className="absolute left-4 top-3 lg:left-8"><StatusPill status={t.status} /></span>
         <span className="absolute bottom-3 right-4 text-right font-display font-bold leading-none text-white lg:right-8"><span className="text-5xl">{start.getDate()}</span><small className="block text-base">{start.toLocaleString("en-IN", { month: "short" }).toUpperCase()}</small></span>
       </div>
@@ -421,13 +443,19 @@ function Manage({ code, say, catalog, go }: { code: string; say: (m: string) => 
       {view === "overview" && (
         <div className="grid gap-10 lg:grid-cols-[1fr_340px]">
           <div className="space-y-2">
+            {panel === "announce" && <Announce code={code} api={api} run={run} close={() => setPanel(null)} />}
+            {panel === "history" && <History code={code} api={api} />}
             <Progress code={code} step={t.progress_step ?? 0} api={api} run={run} />
             <p className="muted text-sm">{taken} confirmed entr{taken === 1 ? "y" : "ies"}{cap ? ` of ${cap} places` : ""} across {d.categories.length} categor{d.categories.length === 1 ? "y" : "ies"}. {d.matches.length} matches in the draw.</p>
           </div>
           <aside className="space-y-2">
             <h2 className="cn-h2 border-b-[1.5px] border-line pb-2 dark:border-line-dark">More</h2>
             <a className="btn-sec w-full" href={`/t/${code}`} target="_blank" rel="noreferrer">Public page ↗</a>
+            <button className="btn-sec w-full" onClick={() => setPanel(panel === "announce" ? null : "announce")}>Send an announcement</button>
             <button className="btn-sec w-full" onClick={() => setView("draw")}>Edit categories and draw</button>
+            <button className="btn-sec w-full" onClick={() => setPanel(panel === "history" ? null : "history")}>History</button>
+            <button className="btn-sec w-full" onClick={duplicate}>Duplicate as a new tournament</button>
+            <CoverEditor code={code} url={t.cover_url} say={say} done={reload} />
             <button className="btn-sec w-full" onClick={() => entriesCsv(t.name, d.entries, d.categories)}>Export entries (CSV)</button>
             <a className="btn-sec w-full" href="#matchday">Run on Today</a>
             <label className="btn-sec w-full cursor-pointer" title="Test or demo events are hidden from team-captain and registration pickers"><input type="checkbox" className="mr-2" checked={!!t.is_test} onChange={(e) => run(() => api(`console/tournaments/${code}`, { is_test: e.target.checked }, "PATCH"), e.target.checked ? "Marked as test / demo" : "Marked as a real tournament")} />Test / demo event</label>
