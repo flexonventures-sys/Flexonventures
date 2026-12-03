@@ -1,0 +1,170 @@
+import { useRouter } from 'expo-router';
+import { Pressable, View } from 'react-native';
+
+import { useApiQuery } from '@/api/hooks';
+import { play } from '@/copy/play';
+import { formatDateRange } from '@/lib/format';
+import { Avatar, KV, SectionHead, Text, TextLink, cx } from '@/ui';
+
+import { fee, matchHref, playerHref } from '../shared/format';
+import type { TournamentView } from '../shared/types';
+
+function Facts({ t }: { t: TournamentView }) {
+  const league = t.type === 'league';
+  return (
+    <View testID="overview-facts" className="mb-8">
+      <KV
+        items={[
+          { label: play.tournament.facts.dates, value: formatDateRange(t.startsOn, t.endsOn) },
+          {
+            label: league ? play.tournament.facts.teams : play.tournament.facts.entries,
+            value: String(t.places.taken),
+            unit: `of ${t.places.max}`,
+          },
+        ]}
+      />
+      <View className="-mt-px">
+        <KV
+          items={[
+            { label: play.tournament.facts.courts, value: String(t.courtCount) },
+            { label: play.tournament.facts.format, value: play.tournament.formats[t.format.stage] },
+          ]}
+        />
+      </View>
+    </View>
+  );
+}
+
+function Categories({ t }: { t: TournamentView }) {
+  const open = t.entryPhase === 'open';
+  return (
+    <View testID="overview-categories" className="mb-8">
+      <SectionHead title={play.tournament.categories} />
+      {t.categories
+        .filter((c) => c.isOffered)
+        .map((c) => (
+          <View key={c.id} testID={`category-${c.id}`} className="min-h-[56px] flex-row items-center justify-between gap-3 border-b border-line py-2">
+            <View className="min-w-0 flex-shrink">
+              <Text variant="body-strong">{c.name}</Text>
+              {open ? (
+                <Text variant="meta" tone={c.places.isFull ? 'live' : 'muted'}>
+                  {c.places.isFull ? play.places.full : play.tournament.categoryPlaces(c.places.left, c.places.max)}
+                </Text>
+              ) : null}
+            </View>
+            <Text variant="body-sm" tone="muted">
+              {fee(c.feePaise, c.feeUnit)}
+            </Text>
+          </View>
+        ))}
+    </View>
+  );
+}
+
+/** Completed tournaments: who won each category (each name opens the profile) and how each final went. */
+function Results({ t }: { t: TournamentView }) {
+  const router = useRouter();
+  const people = useApiQuery('players', 'list', { limit: 100 });
+  const finals = useApiQuery('matches', 'list', { tournamentId: t.id, status: 'completed', limit: 100 });
+  const names = new Map((people.data?.items ?? []).map((p) => [p.id as string, p.name]));
+  const finalOf = (categoryId: string) => finals.data?.items.find((m) => m.categoryId === categoryId && m.round.kind === 'final');
+
+  return (
+    <View testID="overview-results" className="mb-8">
+      <SectionHead title={play.tournament.champions} />
+      {t.champions.length === 0 ? (
+        <Text variant="body" tone="muted">
+          {play.tournament.noChampions}
+        </Text>
+      ) : (
+        <View className="lg:flex-row lg:flex-wrap lg:gap-x-6">
+          {t.champions.map((c) => {
+            const category = t.categories.find((k) => k.id === c.categoryId);
+            const final = finalOf(c.categoryId);
+            const won = final?.result?.winner ?? 0;
+            const loser = final ? final.sideNames[won === 0 ? 1 : 0] : null;
+            return (
+              <View key={c.categoryId} testID={`champion-${c.categoryId}`} className="border-b border-line py-3 lg:w-[47%]">
+                <Text variant="overline" tone="muted" className="mb-2">
+                  {category?.name ?? ''}
+                </Text>
+                <View className="flex-row flex-wrap gap-2">
+                  {c.playerIds.map((id) => (
+                    <Pressable
+                      key={id}
+                      role="link"
+                      testID={`champion-player-${id}`}
+                      accessibilityLabel={names.get(id) ?? id}
+                      onPress={() => router.push(playerHref(id))}
+                      className="min-h-touch flex-row items-center gap-2 rounded-pill border border-line pl-1 pr-4"
+                    >
+                      <Avatar name={names.get(id) ?? id} size="sm" />
+                      <Text variant="label-strong">{names.get(id) ?? ''}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                {final && loser ? (
+                  <View className="mt-2 flex-row flex-wrap items-center gap-x-2">
+                    <Text variant="meta" tone="muted">
+                      {`${play.tournament.finals}: ${play.tournament.finalLine(final.sideNames[won] ?? '', loser)}, ${(final.result?.games ?? []).map(([a, b]) => `${a}–${b}`).join(', ')}`}
+                    </Text>
+                    <TextLink label={play.tournament.openMatch} onPress={() => router.push(matchHref(final.id))} />
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** NEW-009: players who asked for a partner, by category; only when the organiser allows partner requests. */
+function PartnersWanted({ t }: { t: TournamentView }) {
+  const open = t.entryPhase === 'open' && t.type !== 'league';
+  const form = useApiQuery('tournaments', 'getForm', { tournamentId: t.id }, { enabled: open });
+  const allowed = form.data?.controls.allowsPartnerRequests === true;
+  const list = useApiQuery('entries', 'listPartnerRequests', { tournamentId: t.id, limit: 100 }, { enabled: open && allowed });
+  const items = list.data?.items ?? [];
+  if (!open || !allowed || items.length === 0) return null;
+  const byCategory = new Map<string, typeof items>();
+  for (const r of items) byCategory.set(r.categoryName, [...(byCategory.get(r.categoryName) ?? []), r]);
+  return (
+    <View testID="partners-wanted" className="mb-8">
+      <SectionHead title={play.tournament.partnersWanted} />
+      <Text variant="body-sm" tone="muted" className="mb-3 max-w-[60ch]">
+        {play.tournament.partnersWantedNote}
+      </Text>
+      {[...byCategory.entries()].map(([category, rows]) => (
+        <View key={category} className="mb-3">
+          <Text variant="overline" tone="muted" className="mb-1">
+            {category}
+          </Text>
+          {rows.map((r, i) => (
+            <View key={r.entryId} testID={`partner-request-${r.entryId}`} className={cx('min-h-[56px] flex-row items-center gap-3 py-2', i > 0 && 'border-t border-line-soft')}>
+              <Avatar name={r.player.name} size="sm" />
+              <View className="min-w-0 flex-1">
+                <Text variant="body-strong">{r.player.name}</Text>
+                <Text variant="meta" tone="muted">
+                  {`${r.area}, ${play.tournament.rating(r.rating.toFixed(2))}`}
+                </Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function Overview({ t }: { t: TournamentView }) {
+  return (
+    <View testID="tab-overview">
+      {t.status === 'completed' ? <Results t={t} /> : null}
+      <Facts t={t} />
+      <PartnersWanted t={t} />
+      <Categories t={t} />
+    </View>
+  );
+}

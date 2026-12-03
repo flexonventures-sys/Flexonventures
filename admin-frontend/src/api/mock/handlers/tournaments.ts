@@ -1,0 +1,300 @@
+/** Tournaments and their six steps (state machine 1). */
+import { type Category, CategorySchema, type Champion, type Tournament, TournamentSchema, channels } from '../../../contract';
+import { defaultRules } from '../../../lib/scoring';
+import { tieResult } from '../../../lib/standings';
+import { type Ctx, alertUsers, audit, emit, fail, formOf, need, notStarted, ownerOf, page, tournamentFollowers, tournamentOf, usersOfEntry } from '../ctx';
+import { isOver, withdrawEntry } from '../domain/entries';
+import { isTournamentPhoto, setTournamentPhotos } from '../domain/media';
+import { bracketOf, drawOf, groupTables, leagueTable, playoffTies } from '../domain/tables';
+import { disciplinesOf, phaseOf, resultsOfTie, tournamentView } from '../views';
+
+import type { Handlers } from './types';
+
+const SPORTS = [
+  { key: 'pickleball', name: 'Pickleball', isLive: true },
+  { key: 'padel', name: 'Padel', isLive: false },
+  { key: 'badminton', name: 'Badminton', isLive: false },
+  { key: 'tennis', name: 'Tennis', isLive: false },
+  { key: 'table_tennis', name: 'Table tennis', isLive: false },
+  { key: 'squash', name: 'Squash', isLive: false },
+] as const;
+
+const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'tournament';
+const updated = (ctx: Ctx, tournament: Tournament) => {
+  tournament.updatedAt = ctx.at;
+  emit(ctx, channels.tournament(tournament.id), { type: 'updated', tournamentId: tournament.id });
+};
+/** Organisers also see drafts and cancelled tournaments; everyone else what is published. */
+const isVisible = (ctx: Ctx, tournament: Tournament) => tournament.publishedAt !== null || ctx.session?.role === 'organiser';
+
+/** The champion of each category: the final's winner, or the top of the table when there is no knockout. */
+function championsOf(ctx: Ctx, tournament: Tournament): Champion[] {
+  const { db } = ctx;
+  return tournament.categories.flatMap((category): Champion[] => {
+    let entryId: string | null = null;
+    if (tournament.type === 'league') {
+      const final = playoffTies(db, tournament.id).find((t) => t.stage === 'final');
+      const winner = final ? tieResult(resultsOfTie(db, final)).winner : null;
+      const teamId = final && winner !== null ? (winner === 0 ? final.teamAId : final.teamBId) : (leagueTable(db, tournament)[0]?.id ?? null);
+      entryId = db.teams.find((t) => t.id === teamId)?.entryId ?? null;
+    } else {
+      const rounds = bracketOf(db, tournament, category).rounds;
+      const final = rounds[rounds.length - 1]?.[0];
+      const draw = drawOf(db, category.id);
+      if (final) entryId = final.winner === null ? null : final.slots[final.winner].entryId;
+      else if (draw) entryId = groupTables(db, tournament, draw)[0]?.rows[0]?.id ?? null;
+    }
+    const entry = db.entries.find((e) => e.id === entryId);
+    return entry ? [{ categoryId: category.id, entryId: entry.id, playerIds: entry.playerIds, teamId: entry.teamId }] : [];
+  });
+}
+
+/**
+ * Who hears from the organiser about a tournament or some of its categories: the people of every entry that is
+ * still in (owners of league teams in the owner view), and the followers of the tournament or of those categories.
+ */
+function audienceOf(ctx: Ctx, tournament: Tournament, categoryIds: 'all' | readonly string[]): { players: string[]; owners: string[] } {
+  const { db } = ctx;
+  const chosen = categoryIds === 'all' ? null : categoryIds.map((id) => need(tournament.categories.find((c) => c.id === id), `category ${id}`).id as string);
+  const inScope = (categoryId: string) => chosen === null || chosen.includes(categoryId);
+  const entries = db.entries.filter((e) => e.tournamentId === tournament.id && inScope(e.categoryId) && !isOver(e));
+  const owners = new Set(entries.flatMap((e) => ownerOf(db, e.teamId) ?? []));
+  const followers = db.follows
+    .filter((f) => f.tournaments.some((t) => t.tournamentId === tournament.id && (chosen === null || t.categories === 'all' || t.categories.some((id) => chosen.includes(id)))))
+    .map((f) => f.userId);
+  const players = new Set([...entries.filter((e) => !e.teamId).flatMap((e) => usersOfEntry(db, e)), ...followers]);
+  return { players: [...players], owners: [...owners] };
+}
+const recipients = (audience: { players: string[]; owners: string[] }) => new Set([...audience.players, ...audience.owners]).size;
+
+export const tournaments: Handlers<'tournaments'> = {
+  list: (input, ctx) => {
+    const found = ctx.db.tournaments
+      .filter((t) => isVisible(ctx, t))
+      .filter((t) => (input.status === undefined || t.status === input.status) && (input.type === undefined || disciplinesOf(t).includes(input.type)))
+      .filter((t) => input.isOpenForEntry === undefined || (phaseOf(ctx, t.id) === 'open') === input.isOpenForEntry)
+      .sort((a, b) => (a.startsOn < b.startsOn ? 1 : a.startsOn > b.startsOn ? -1 : 0));
+    const { items, ...rest } = page(found, input);
+    return { items: items.map((t) => tournamentView(ctx, t)), ...rest };
+  },
+
+  get: (input, ctx) => {
+    const tournament = tournamentOf(ctx.db, input.tournamentId);
+    return isVisible(ctx, tournament) ? tournamentView(ctx, tournament) : fail('not_found', 'There is no such tournament');
+  },
+
+  getForm: (input, ctx) => formOf(ctx.db, tournamentOf(ctx.db, input.tournamentId).id),
+
+  countByFormat: (_input, ctx) =>
+    (['singles', 'doubles', 'league'] as const).map((type) => ({
+      type,
+      tournamentCount: ctx.db.tournaments.filter((t) => t.publishedAt !== null && t.status !== 'cancelled' && disciplinesOf(t).includes(type)).length,
+    })),
+
+  listSports: () => [...SPORTS],
+
+  create: (input, ctx) => {
+    const { db } = ctx;
+    const key = `tournament:${input.clientId}`;
+    const made = db.tournaments.find((t) => t.id === db.runtime.clientIds[key]);
+    if (made) return tournamentView(ctx, made);
+    if (input.endsOn < input.startsOn) fail('validation', 'The end date is before the start date', 'endsOn');
+    if (Date.parse(input.form.controls.closesAt) <= Date.parse(input.form.controls.opensAt)) fail('validation', 'Entries must close after they open', 'form.controls.closesAt');
+    if (input.type === 'league' && !input.league) fail('validation', 'A league needs its team and squad settings', 'league');
+    if (input.league && input.league.squadMin > input.league.squadMax) fail('validation', 'The squad minimum is above the maximum', 'league.squadMin');
+    let id = slug(input.name);
+    for (let n = 2; db.tournaments.some((t) => t.id === id); n += 1) id = `${slug(input.name)}-${n}`;
+    const tournament = TournamentSchema.parse({
+      id,
+      name: input.name,
+      sport: 'pickleball',
+      type: input.type,
+      status: 'upcoming',
+      venue: { name: input.venueName, timeZone: db.anchor.timeZone },
+      courtCount: input.courtCount,
+      startsOn: input.startsOn,
+      endsOn: input.endsOn,
+      format: input.format,
+      league: input.type === 'league' ? input.league : null,
+      // C-18: singles starts as one game to 15 with rally scoring; everything else as best of 3 to 11, side-out.
+      categories: input.categories.map((c, i) => ({ ...c, id: `${id}-c${i + 1}`, tournamentId: id, isOffered: c.isOffered ?? true, rules: c.rules ?? defaultRules(c.discipline === 'singles' ? 'singles' : 'doubles') })),
+      extraRules: [],
+      champions: [],
+      coverPhotoId: null,
+      galleryIds: [],
+      publishedAt: ctx.at,
+      schedulePublishedAt: null,
+      resultsPublishedAt: null,
+      createdAt: ctx.at,
+      updatedAt: ctx.at,
+    });
+    // D-25: the photos uploaded for the draft become the tournament's.
+    for (const photo of db.media) if (photo.ownerId === input.clientId && isTournamentPhoto(photo.purpose)) photo.ownerId = tournament.id;
+    setTournamentPhotos(ctx, tournament, input, '');
+    db.tournaments.push(tournament);
+    db.forms.push({ tournamentId: tournament.id, form: input.form });
+    db.runtime.clientIds[key] = tournament.id;
+    audit(ctx, 'tournament_publish', { tournamentId: tournament.id });
+    updated(ctx, tournament);
+    return tournamentView(ctx, tournament);
+  },
+
+  update: (input, ctx) => {
+    const { db } = ctx;
+    const tournament = tournamentOf(db, input.tournamentId);
+    const { patch } = input;
+    const before = { name: tournament.name, venueName: tournament.venue.name, startsOn: tournament.startsOn, endsOn: tournament.endsOn, courtCount: tournament.courtCount, format: tournament.format };
+    // What is still free (state machine 1): the draw's numbers until a draw is confirmed; courts and dates until the schedule is published.
+    const hasDraw = db.draws.some((d) => d.tournamentId === tournament.id && d.status === 'confirmed') || db.ties.some((t) => t.tournamentId === tournament.id);
+    const format = patch.format;
+    if (format && hasDraw && (format.stage !== tournament.format.stage || format.groupCount !== tournament.format.groupCount || format.qualifiersPerGroup !== tournament.format.qualifiersPerGroup)) {
+      fail('invalid_state', 'The draw is confirmed: groups and qualifiers can no longer change', 'patch.format');
+    }
+    const isScheduleOut = tournament.schedulePublishedAt !== null;
+    const changesDay = format !== undefined && (format.matchMinutes !== tournament.format.matchMinutes || format.firstMatchTime !== tournament.format.firstMatchTime);
+    if (isScheduleOut && (patch.courtCount !== undefined || patch.startsOn !== undefined || patch.endsOn !== undefined || changesDay)) {
+      fail('invalid_state', 'The schedule is published: courts, dates and match times can no longer change', 'patch');
+    }
+    if (patch.league !== undefined && hasDraw) fail('invalid_state', 'The ties are made: the league settings can no longer change', 'patch.league');
+    const next = { ...tournament, ...patch };
+    if ((patch.endsOn ?? tournament.endsOn) < (patch.startsOn ?? tournament.startsOn)) fail('validation', 'The end date is before the start date', 'patch.endsOn');
+    Object.assign(tournament, {
+      name: next.name,
+      startsOn: next.startsOn,
+      endsOn: next.endsOn,
+      courtCount: next.courtCount,
+      format: next.format,
+      league: tournament.type === 'league' ? (patch.league ?? tournament.league) : null,
+      extraRules: next.extraRules,
+      venue: { ...tournament.venue, name: patch.venueName ?? tournament.venue.name },
+    } satisfies Partial<Tournament>);
+    setTournamentPhotos(ctx, tournament, patch, 'patch.');
+    audit(ctx, 'tournament_edit', { tournamentId: tournament.id, before, after: { name: tournament.name, venueName: tournament.venue.name, startsOn: tournament.startsOn, endsOn: tournament.endsOn, courtCount: tournament.courtCount, format: tournament.format } });
+    // ORG-076: new dates (a postponement) reach everyone entered and every follower.
+    if (before.startsOn !== tournament.startsOn || before.endsOn !== tournament.endsOn) {
+      const people = audienceOf(ctx, tournament, 'all');
+      const body = { kind: 'tournament_dates' as const, from: { startsOn: before.startsOn, endsOn: before.endsOn }, to: { startsOn: tournament.startsOn, endsOn: tournament.endsOn } };
+      const link = { type: 'tournament' as const, tournamentId: tournament.id };
+      alertUsers(ctx, people.players, { audience: 'player', tournamentId: tournament.id, body, link });
+      alertUsers(ctx, people.owners, { audience: 'owner', tournamentId: tournament.id, body, link });
+    }
+    updated(ctx, tournament);
+    return tournamentView(ctx, tournament);
+  },
+
+  saveCategories: (input, ctx) => {
+    const { db } = ctx;
+    const tournament = tournamentOf(db, input.tournamentId);
+    const kept = new Set(input.categories.flatMap((c) => c.id ?? []));
+    for (const category of tournament.categories) {
+      if (!kept.has(category.id) && db.entries.some((e) => e.categoryId === category.id && !isOver(e))) fail('conflict', `${category.name} has entries and cannot be removed`, 'categories');
+    }
+    let made = tournament.categories.length;
+    tournament.categories = input.categories.map((draft): Category => {
+      const current = tournament.categories.find((c) => c.id === draft.id);
+      if (draft.id && !current) fail('not_found', `There is no category ${draft.id}`);
+      const rules = draft.rules ?? current?.rules ?? defaultRules(draft.discipline === 'singles' ? 'singles' : 'doubles');
+      // A category's scoring is free until it has a result.
+      if (current && JSON.stringify(rules) !== JSON.stringify(current.rules) && db.matches.some((m) => m.categoryId === current.id && !notStarted(m))) {
+        fail('conflict', `${current.name} has results: its scoring can no longer change`, 'categories');
+      }
+      return CategorySchema.parse({ ...draft, id: current?.id ?? `${tournament.id}-c${(made += 1)}`, tournamentId: tournament.id, isOffered: draft.isOffered ?? current?.isOffered ?? true, rules });
+    });
+    audit(ctx, 'tournament_edit', { tournamentId: tournament.id, after: { categories: tournament.categories.map((c) => c.name) } });
+    updated(ctx, tournament);
+    return tournamentView(ctx, tournament);
+  },
+
+  updateForm: (input, ctx) => {
+    const tournament = tournamentOf(ctx.db, input.tournamentId);
+    if (Date.parse(input.form.controls.closesAt) <= Date.parse(input.form.controls.opensAt)) fail('validation', 'Entries must close after they open', 'form.controls.closesAt');
+    const stored = ctx.db.forms.find((f) => f.tournamentId === tournament.id);
+    if (stored) stored.form = input.form;
+    else ctx.db.forms.push({ tournamentId: tournament.id, form: input.form });
+    audit(ctx, 'tournament_edit', { tournamentId: tournament.id, after: { form: true } });
+    updated(ctx, tournament);
+    return input.form;
+  },
+
+  setEntriesClosed: (input, ctx) => {
+    const { db } = ctx;
+    const tournament = tournamentOf(db, input.tournamentId);
+    const { controls } = formOf(db, tournament.id);
+    const isClosed = phaseOf(ctx, tournament.id) === 'closed';
+    if (input.isClosed) {
+      if (controls.closedByOrganiserAt === null && !isClosed) {
+        controls.closedByOrganiserAt = ctx.at;
+        for (const entry of db.entries.filter((e) => e.tournamentId === tournament.id && e.status === 'pending_payment' && !e.teamId)) withdrawEntry(ctx, entry, 'withdrawn', 'Entries closed before the fee was paid', 'none');
+        audit(ctx, 'entries_close', { tournamentId: tournament.id });
+        updated(ctx, tournament);
+      }
+      return tournamentView(ctx, tournament);
+    }
+    if (!isClosed) return tournamentView(ctx, tournament);
+    if (db.draws.some((d) => d.tournamentId === tournament.id && d.status === 'confirmed') || db.ties.some((t) => t.tournamentId === tournament.id)) {
+      fail('invalid_state', 'A draw is confirmed: entries cannot be reopened');
+    }
+    const closesAt = input.closesAt ?? controls.closesAt;
+    if (Date.parse(closesAt) <= ctx.now) fail('validation', 'Give a closing date in the future', 'closesAt');
+    controls.closesAt = closesAt;
+    controls.closedByOrganiserAt = null;
+    db.draws = db.draws.filter((d) => d.tournamentId !== tournament.id);
+    audit(ctx, 'entries_reopen', { tournamentId: tournament.id, after: { closesAt } });
+    updated(ctx, tournament);
+    return tournamentView(ctx, tournament);
+  },
+
+  publishResults: (input, ctx) => {
+    const { db } = ctx;
+    const tournament = tournamentOf(db, input.tournamentId);
+    if (tournament.status === 'completed') return tournamentView(ctx, tournament);
+    if (tournament.status === 'cancelled' || tournament.schedulePublishedAt === null) fail('invalid_state', 'The schedule is not published yet');
+    const unfinished = db.matches.filter((m) => m.tournamentId === tournament.id && m.status !== 'completed').length;
+    if (unfinished > 0) fail('invalid_state', `${unfinished} matches are not completed yet`, undefined, { unfinished });
+    tournament.status = 'completed';
+    tournament.resultsPublishedAt = ctx.at;
+    tournament.champions = championsOf(ctx, tournament);
+    for (const playerId of tournament.champions.flatMap((c) => c.playerIds)) {
+      const player = db.players.find((p) => p.id === playerId);
+      if (player) player.stats.titles += 1;
+    }
+    audit(ctx, 'results_publish', { tournamentId: tournament.id, after: { champions: tournament.champions.map((c) => c.entryId) } });
+    updated(ctx, tournament);
+    alertUsers(ctx, tournamentFollowers(db, tournament.id), {
+      audience: 'player',
+      tournamentId: tournament.id,
+      body: { kind: 'results_published' },
+      link: { type: 'tournament', tournamentId: tournament.id },
+    });
+    return tournamentView(ctx, tournament);
+  },
+
+  // Open point 10: who is told beyond the entrants, and what a part-played tournament refunds, is not decided.
+  cancel: (input, ctx) => {
+    const { db } = ctx;
+    const tournament = tournamentOf(db, input.tournamentId);
+    if (tournament.status === 'cancelled') return tournamentView(ctx, tournament);
+    if (tournament.status === 'completed') fail('invalid_state', 'A completed tournament cannot be cancelled');
+    tournament.status = 'cancelled';
+    for (const entry of db.entries.filter((e) => e.tournamentId === tournament.id && !isOver(e))) withdrawEntry(ctx, entry, 'withdrawn', input.reason, 'full');
+    audit(ctx, 'tournament_cancel', { tournamentId: tournament.id, reason: input.reason });
+    updated(ctx, tournament);
+    return tournamentView(ctx, tournament);
+  },
+
+  previewAnnouncement: (input, ctx) => ({ recipientCount: recipients(audienceOf(ctx, tournamentOf(ctx.db, input.tournamentId), input.categoryIds)), isSent: false }),
+
+  announce: (input, ctx) => {
+    const tournament = tournamentOf(ctx.db, input.tournamentId);
+    const people = audienceOf(ctx, tournament, input.categoryIds);
+    const body = { kind: 'announcement' as const, message: input.message };
+    const link = { type: 'tournament' as const, tournamentId: tournament.id };
+    const categoryId = input.categoryIds !== 'all' && input.categoryIds.length === 1 ? input.categoryIds[0] : null;
+    // C-22: an alert in the web app and the browser only; nothing goes to the WhatsApp outbox.
+    alertUsers(ctx, people.players, { audience: 'player', tournamentId: tournament.id, categoryId, body, link });
+    alertUsers(ctx, people.owners, { audience: 'owner', tournamentId: tournament.id, categoryId, body, link });
+    const recipientCount = recipients(people);
+    audit(ctx, 'announcement', { tournamentId: tournament.id, after: { message: input.message, categoryIds: input.categoryIds, recipientCount } });
+    return { recipientCount, isSent: true };
+  },
+};

@@ -1,0 +1,13 @@
+/* Tailwind entry for NativeWind. Theme variables are generated from
+   src/theme/tokens.ts by tailwind.config.js: do not hand-write colours here. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Visible focus for every control (keyboard only). */
+@layer base {
+  :focus-visible {
+    outline: 2px solid rgb(var(--color-focus));
+    outline-offset: 2px;
+  }
+}

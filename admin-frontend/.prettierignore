@@ -1,0 +1,12 @@
+node_modules
+dist
+.expo
+test-results
+playwright-report
+package-lock.json
+reference
+scripts/reference
+docs
+assets
+expo-env.d.ts
+nativewind-env.d.ts

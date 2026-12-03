@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "FLEXON",
+    "slug": "flexon",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "flexon",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/pwa/icon-1024.png",
+    "web": {
+      "output": "static",
+      "bundler": "metro",
+      "favicon": "./assets/pwa/icon-192.png"
+    },
+    "plugins": [
+      [
+        "expo-router",
+        {
+          "sitemap": false
+        }
+      ],
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#111111",
+          "image": "./assets/pwa/icon-1024.png",
+          "imageWidth": 120
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "chunking": {
+        "mode": "granular"
+      }
+    }
+  }
+}
