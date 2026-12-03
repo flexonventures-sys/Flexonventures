@@ -1,6 +1,6 @@
 // POST /api/auth/password { email, password, role? }
 // Email + password login, handled entirely by Supabase Auth (signInWithPassword).
-// Organisers and admins must have an organiser/admin profile; team owners must own a team.
+// The console login (role "admin") needs an admin profile; team owners must own a team.
 import { z } from "zod";
 import { body, clearRateLimit, clientIp, HttpError, normPhone, ok, rateLimit, route } from "@/lib/http";
 import { db, userClient } from "@/lib/supabase";
@@ -12,7 +12,7 @@ const In = z.object({
   email: z.string().email("Enter a valid email").optional(),
   phone: z.string().optional(),
   password: z.string().min(1, "Enter your password").max(200),
-  role: z.enum(["player", "team_owner", "organiser"]).default("player"),
+  role: z.enum(["player", "team_owner", "admin"]).default("player"),
 });
 
 export const POST = route(async (req: Request) => {
@@ -37,8 +37,7 @@ export const POST = route(async (req: Request) => {
 
   const { data: p } = await db().from("profiles").select("role, full_name").eq("id", data.user.id).maybeSingle();
   const role = p?.role ?? "player";
-  const staff = role === "organiser" || role === "admin";
-  if ((i.role === "organiser" && !staff) || role === "referee") {
+  if ((i.role === "admin" && role !== "admin") || role === "referee") {
     await sb.auth.signOut();
     throw new HttpError(403, "This account cannot use this login");
   }

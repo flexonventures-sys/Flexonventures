@@ -1,4 +1,4 @@
-// POST /api/auth/otp  { phone? | email?, channel?: "whatsapp"|"sms", role?: "player"|"team_owner"|"organiser", purpose? }
+// POST /api/auth/otp  { phone? | email?, channel?: "whatsapp"|"sms", role?: "player"|"team_owner", purpose? }
 // Sends a 6-digit login/verification code:
 //   - Mobile (WhatsApp): uses Meta WhatsApp Cloud API directly (via whatsapp_otps) when configured,
 //     or falls back to Supabase Auth's Send SMS hook when SEND_SMS_HOOK_SECRET is configured.
@@ -14,7 +14,7 @@ const In = z.object({
   phone: z.string().optional(),
   email: z.string().email("Enter a valid email").optional().or(z.literal("")),
   channel: z.enum(["whatsapp", "sms"]).default("whatsapp"),
-  role: z.enum(["player", "team_owner", "organiser"]).default("player"),
+  role: z.enum(["player", "team_owner"]).default("player"),
   purpose: z.enum(["login", "register", "verify_phone", "team_owner", "reset_password"]).optional(),
 });
 
@@ -39,11 +39,6 @@ export const POST = route(async (req: Request) => {
     }
   }
 
-  if (i.role === "organiser") {
-    if (!email) throw new HttpError(400, "Organisers log in with their work email");
-    const { data } = await db().from("profiles").select("id").eq("email", email).in("role", ["organiser", "admin"]).maybeSingle();
-    if (!data) return ok({ sent: true });
-  }
   if (i.role === "team_owner") {
     if (!phone) throw new HttpError(400, "Team owners log in with their registered mobile");
     const { data } = await db().from("teams").select("owner_access, owner_until").eq("owner_phone", phone);
@@ -69,7 +64,7 @@ export const POST = route(async (req: Request) => {
   }
 
   const sb = await userClient();
-  const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: i.role !== "organiser" } });
+  const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
   if (error) throw new HttpError(error.status === 429 ? 429 : 400, error.message);
   return ok({ sent: true, channel: "email" });
 });

@@ -16,7 +16,7 @@ const In = z.object({
   dob: z.string().date().optional().or(z.literal("")),
   locality: z.string().max(80).optional(),
   rating: z.number().min(1).max(8).optional(),
-  role: z.enum(["player", "team_owner", "organiser"]).default("player"),
+  role: z.enum(["player", "team_owner"]).default("player"),
 });
 
 export const POST = route(async (req: Request) => {
@@ -71,10 +71,6 @@ export const POST = route(async (req: Request) => {
     if (Object.keys(patch).length) await db().from("profiles").update(patch).eq("id", uid);
   }
 
-  if (i.role === "organiser" && role !== "organiser" && role !== "admin") {
-    await (await userClient()).auth.signOut();
-    throw new HttpError(403, "This email is not registered as an organiser");
-  }
 
   const { data: pl } = await db().from("players").select("id, code, full_name").eq("profile_id", uid).maybeSingle();
   let player = pl;

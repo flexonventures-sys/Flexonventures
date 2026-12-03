@@ -83,10 +83,10 @@ function Login({ onIn }: { onIn: () => void }) {
   return (
     <main className="mx-auto max-w-sm p-6">
       <h1 className="mt-10 text-3xl font-bold">Flexon Console</h1>
-      <p className="muted mb-6">Organisers and admins. Supabase login.</p>
+      <p className="muted mb-6">Admin login.</p>
       <form className="space-y-3" onSubmit={async (e) => {
         e.preventDefault(); setBusy(true); setErr("");
-        try { await api("auth/password", { email, password: pw, role: "organiser" }); onIn(); } catch (x) { setErr((x as Error).message); }
+        try { await api("auth/password", { email, password: pw, role: "admin" }); onIn(); } catch (x) { setErr((x as Error).message); }
         setBusy(false);
       }}>
         <label className="block text-sm font-semibold" htmlFor="e">Email</label><input id="e" className="inp" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -588,7 +588,7 @@ function TournamentOverridePanel({ d, code, run, onDeleted }: { d: Detail & { pl
 }
 
 // ------------------------------------------------------------------ users & logins
-const ROLES = ["player", "team_owner", "referee", "organiser", "admin"];
+const ROLES = ["player", "team_owner", "referee", "admin"];
 function Users({ say }: { say: (m: string) => void }) {
   const [list, setList] = useState<User[] | null>(null);
   const [q, setQ] = useState(""), [role, setRole] = useState("");

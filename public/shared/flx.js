@@ -221,48 +221,6 @@
     if ("Notification" in window && F.vapidKey) setTimeout(subscribePush, 4000);
   }
 
-  /* ------------------------------------------------------------- organiser + referee */
-  if (isAdmin) {
-    let email = "";
-    const tournamentOf = (m) => (m && m.t) || (X.T.find((t) => t.status === "live") || X.T[0]).id;
-    wrap("gsend", async () => { email = ($("#g-e") || $("input[type=email]") || {}).value; await api("auth/otp", { email, role: "organiser" }); });
-    wrap("gin", async () => { await api("auth/verify", { email, code: otp(), role: "organiser" }); });
-    wrap("gpw", async () => { const r = await api("auth/password", { email: ($("#g-e") || {}).value, password: ($("#g-pw") || {}).value, role: "organiser" }); window.__FLX_ME_NAME = r && r.name; });
-    // Already signed in as organiser/admin (e.g. from the console)? Skip the login gate.
-    (async () => {
-      if (!live || !X.App.signIn) return;
-      let me; try { me = await api("auth/me"); } catch { return; }
-      if (me.loggedIn && (me.role === "organiser" || me.role === "admin")) X.App.signIn(me.name);
-    })();
-    wrap("rin", async () => {
-      const court = +(($$("[data-act=rcourt]").find((b) => b.getAttribute("aria-pressed") === "true") || {}).dataset || {}).v || 1;
-      await api("referee/login", { tournament: tournamentOf(), court, pin: otp() });
-    });
-    wrap("logout", () => api("auth/logout", {}));
-
-    const QK = "flx-rally-queue";
-    const load = () => { try { return JSON.parse(localStorage.getItem(QK) || "[]"); } catch { return []; } };
-    const save = (q) => { try { localStorage.setItem(QK, JSON.stringify(q)); } catch {} };
-    async function flush() {
-      let q = load();
-      while (q.length && navigator.onLine) {
-        try { await api(`matches/${q[0].match}/events`, q[0]); q.shift(); save(q); } catch (e) { break; }
-      }
-    }
-    window.addEventListener("online", flush); setInterval(flush, 5000);
-    const push = (ev) => { const q = load(); q.push({ ...ev, clientId: crypto.randomUUID() }); save(q); flush(); };
-    wrap("rally", (a) => { push({ match: parse().arg, kind: "rally", winner: +a.dataset.w }); });
-    wrap("undo", () => { push({ match: parse().arg, kind: "undo" }); });
-    wrap("timeout", (a) => { push({ match: parse().arg, kind: "timeout", side: +(a.dataset.w || 0) }); });
-    wrap("lock", async (a) => { await flush(); const m = X.mById(a.dataset.id); await api(`matches/${a.dataset.id}/action`, { action: "lock", games: X.st(m).games }); });
-    wrap("start", (a) => api(`matches/${a.dataset.id}/action`, { action: "start" }));
-    wrap("moved", () => api(`matches/${parse().arg}/action`, { action: "move", time: $("#mv-t").value, court: +$("#mv-c").value.replace(/\D/g, "") }));
-    wrap("wo", (a) => api(`matches/${a.dataset.id}/action`, { action: "walkover", winner: +a.dataset.w }));
-    wrap("approve", (a) => api(`entries/${a.dataset.id}`, { action: "approve" }, "PATCH"));
-    wrap("reject", (a) => api(`entries/${a.dataset.id}`, { action: "reject" }, "PATCH"));
-    wrap("refund", (a) => api(`refunds/${a.dataset.id}`, { action: "process" }));
-  }
-
   /* ------------------------------------------------------------- realtime scores */
   if (live && F.supabaseUrl && F.supabaseAnonKey) {
     loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js").then(() => {

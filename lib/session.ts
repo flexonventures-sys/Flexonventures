@@ -19,7 +19,8 @@ export async function requireUser(): Promise<Caller> {
   return c;
 }
 
-export const isStaff = (c: Caller | null) => !!c && (c.role === "organiser" || c.role === "admin");
+/** Only admins run the console and matchday; the separate organiser login has been retired. */
+export const isStaff = (c: Caller | null) => !!c && c.role === "admin";
 
 export async function requireStaff(): Promise<Caller> {
   const c = await requireUser();
@@ -38,12 +39,12 @@ export async function refereeSession(): Promise<RefSession | null> {
 }
 
 /**
- * Who may score this match: organisers always; a referee only the live match on their court
+ * Who may score this match: admins always; a referee only the live match on their court
  * (proposal section 12). Returns a label for the audit trail.
  */
 export async function requireScorer(match: { tournament_id: string; court_no: number | null; status: string }): Promise<{ label: string; actor: string | null }> {
   const c = await caller();
-  if (isStaff(c)) return { label: c!.name || "Organiser", actor: c!.profileId };
+  if (isStaff(c)) return { label: c!.name || "Admin", actor: c!.profileId };
   const r = await refereeSession();
   if (!r || r.tournamentId !== match.tournament_id || r.court !== match.court_no)
     throw new HttpError(403, "This court PIN does not cover this match");

@@ -8,7 +8,7 @@ type Ctx = { params: Promise<{ id: string }> };
 const In = z.object({
   name: z.string().min(2).max(120).optional(), email: z.string().email().optional(), phone: z.string().nullable().optional(),
   password: z.string().min(10, "Password must be at least 10 characters").max(72).optional(),
-  role: z.enum(["player", "team_owner", "referee", "organiser", "admin"]).optional(), disabled: z.boolean().optional(),
+  role: z.enum(["player", "team_owner", "referee", "admin"]).optional(), disabled: z.boolean().optional(),
   playerId: z.string().uuid().nullable().optional(),
 });
 
@@ -35,7 +35,7 @@ export const PATCH = route(async (req: Request, ctx: Ctx) => {
   if (error) throw new HttpError(400, error.message);
   await db().from("profiles").update({
     ...(i.name && { full_name: i.name }), ...(i.email && { email: i.email.toLowerCase() }), ...(phone !== undefined && { phone: phone || null }),
-    ...(i.role && { role: i.role, org_id: i.role === "organiser" || i.role === "admin" ? "00000000-0000-0000-0000-000000000001" : null }),
+    ...(i.role && { role: i.role, org_id: i.role === "admin" ? "00000000-0000-0000-0000-000000000001" : null }),
   }).eq("id", id);
   if (i.playerId !== undefined) {
     await db().from("players").update({ profile_id: null }).eq("profile_id", id);
