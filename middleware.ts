@@ -1,7 +1,7 @@
 // Hidden admin entrance.
 // When ADMIN_SECRET_PATH is set, the organiser surfaces are not reachable at their normal URLs:
 //   /<secret>            -> Flexon Console   (sets the access cookie)
-//   /<secret>/matchday   -> matchday app: organiser login, courts, scoring, referee login
+//   /<secret>/matchday   -> Console, Matchday tab (courts, match control, referees). Referees score at /ref.
 // /console, /admin and /organiser/* return 404 unless the cookie is present, so the public site never
 // reveals them. This only hides the doors; every action is still protected by Supabase Auth and roles.
 // With ADMIN_SECRET_PATH unset the routes stay open (local development).
@@ -30,7 +30,7 @@ export async function middleware(req: NextRequest) {
   };
 
   if (pathname === `/${secret}`) return grant(NextResponse.rewrite(new URL("/console", req.url)));
-  if (pathname === `/${secret}/matchday`) return grant(NextResponse.rewrite(new URL("/organiser/index.html", req.url)));
+  if (pathname === `/${secret}/matchday`) return grant(NextResponse.redirect(new URL(`/${secret}#matchday`, req.url)));
   if (pathname.startsWith(`/${secret}/`)) return notFound();
 
   if (GATED.some((g) => pathname === g || pathname.startsWith(g + "/"))) {

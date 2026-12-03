@@ -10,6 +10,7 @@ import { QuestionsEditor, checkQuestions } from "@/components/console-form";
 import type { FormField } from "@/components/tournament";
 import { CreateMatchModal, GroupEditorModal, MatchOverrideSheet, StageOverrideModal, TieModal, WhatsAppPanel } from "@/components/console-overrides";
 import { EcosystemPanel } from "@/components/console-ecosystem";
+import { MatchdayPanel, ReviewPanel } from "@/components/console-matchday";
 
 type Param = { key: string; label: string; type: "number" | "select" | "boolean"; default: any; min?: number; max?: number; options?: [string, string][]; help?: string };
 type Fmt = { id: string; name: string; family: string; participant: "player" | "pair" | "team"; allows?: string[]; scale: string; players: string; summary: string; how: string[]; params: Param[]; stagePreview: string[]; needsOwners?: boolean };
@@ -24,7 +25,7 @@ async function api<T = any>(path: string, body?: unknown, method?: string): Prom
   return j as T;
 }
 
-const TABS = [["tournaments", "Tournaments"], ["new", "New tournament"], ["captains", "Team captains"], ["formats", "Format library"], ["ecosystem", "Ecosystem & Enquiries"], ["whatsapp", "WhatsApp & OTP"], ["users", "Users & logins"], ["players", "Players"]] as const;
+const TABS = [["matchday", "Matchday"], ["review", "Review"], ["tournaments", "Tournaments"],["new", "New tournament"], ["captains", "Team captains"], ["formats", "Format library"], ["ecosystem", "Ecosystem & Enquiries"], ["whatsapp", "WhatsApp & OTP"], ["users", "Users & logins"], ["players", "Players"]] as const;
 type Tab = (typeof TABS)[number][0];
 
 export default function Console() {
@@ -61,6 +62,8 @@ export default function Console() {
         </div></nav>
       </header>
       <main className="mx-auto max-w-7xl p-4">
+        {tab === "matchday" && <MatchdayPanel api={api} say={say} />}
+        {tab === "review" && <ReviewPanel api={api} say={say} />}
         {tab === "tournaments" && (open ? <Manage code={open} say={say} catalog={catalog} go={go} /> : <TournamentList go={go} />)}
         {tab === "new" && catalog && <Builder catalog={catalog} initialFormat={preFormat} say={say} done={(c) => { setPreFormat(null); go("tournaments", c); }} />}
         {tab === "formats" && catalog && <Library catalog={catalog} onUse={(fmtId) => { setPreFormat(fmtId); go("new"); }} />}
