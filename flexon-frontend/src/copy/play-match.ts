@@ -582,4 +582,7 @@ export const meCopy = {
   withdrawn: 'Entry withdrawn.',
   notPlayer: 'Me is for players. Switch to your player account to see your entries.',
   switchToPlayer: 'Act as player',
+  signedInAs: (name: string, role: string) => `You are logged in as ${name}, ${role}.`,
+  roleName: { organiser: 'organiser', referee: 'referee', owner: 'team owner', player: 'player' } as Record<string, string>,
+  openMyView: { organiser: 'Open the organiser view', referee: 'Open the referee view', owner: 'Open the team owner view' } as Record<string, string>,
 };

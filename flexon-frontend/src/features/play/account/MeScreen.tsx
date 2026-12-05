@@ -56,20 +56,32 @@ export function MeScreen() {
 }
 
 function NotPlayer({ session }: { session: Session }) {
-  const { switchRole } = useSession();
+  const { switchRole, logout } = useSession();
+  const router = useRouter();
+  const view = session.role === 'organiser' ? '/organiser/today' : session.role === 'referee' ? '/ref' : '/owner/tie';
   return (
     <Screen className="pt-8">
       <Text variant="title" heading={1}>
         {meCopy.title}
       </Text>
       <Text variant="body" className="mt-3">
-        {meCopy.notPlayer}
+        {meCopy.signedInAs(session.displayName, meCopy.roleName[session.role] ?? session.role)} {meCopy.notPlayer}
       </Text>
       {session.availableRoles.includes('player') ? (
         <View className="mt-4 self-start">
           <Button label={meCopy.switchToPlayer} variant="primary" loading={switchRole.isPending} onPress={() => void switchRole.mutateAsync({ role: 'player' })} />
         </View>
       ) : null}
+      <View className="mt-4 flex-row flex-wrap gap-3">
+        <Button label={meCopy.openMyView[session.role] ?? meCopy.openMyView.organiser!} variant="primary" onPress={() => router.navigate(view)} testID="me-open-view" />
+        <Button
+          label={meCopy.logOut}
+          variant="outline"
+          loading={logout.isPending}
+          onPress={() => void logout.mutateAsync().catch(() => undefined).then(() => router.replace('/play'))}
+          testID="me-logout"
+        />
+      </View>
     </Screen>
   );
 }
