@@ -306,6 +306,9 @@ export const entryCopy = {
   codeSent: (to: string) => `We sent a 6-digit code to ${to}.`,
   sendCode: 'Send the code',
   sendingTo: (to: string) => `The code goes to ${to} on WhatsApp.`,
+  /** While no mobile code channel is on (WhatsApp waits for Meta verification). */
+  verifyOff: (to: string) => `Mobile codes are not on yet. We keep ${to} on your entry and confirm it later.`,
+  partnerByCodeOff: 'Confirming by mobile code is not on yet. Ask the organiser to pair you at the desk.',
   verifiedAs: (mobile: string) => `Verified as ${mobile}`,
   verify: 'Verify',
   // step 4

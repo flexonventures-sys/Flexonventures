@@ -8,7 +8,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
-import { useSession, type ApiFailure } from '@/api/hooks';
+import { useApiQuery, useSession, type ApiFailure } from '@/api/hooks';
 import { owner } from '@/copy/owner';
 import type { CodeRequest } from '@/contract';
 import { CodeStep } from '@/features/play/account/CodeStep';
@@ -34,7 +34,11 @@ export function OwnerLoginScreen() {
   const router = useRouter();
   const { session, requestCode, switchRole } = useSession();
   const [mobile, setMobile] = useState('');
-  const [by, setBy] = useState<'whatsapp' | 'email'>('whatsapp');
+  const channels = useApiQuery('auth', 'getLoginChannels');
+  // WhatsApp waits for Meta verification: while it is off, captains use email.
+  const hasWhatsApp = channels.data?.channels.includes('whatsapp') ?? false;
+  const [picked, setBy] = useState<'whatsapp' | 'email' | null>(null);
+  const by = picked ?? (hasWhatsApp ? 'whatsapp' : 'email');
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [request, setRequest] = useState<{ request: CodeRequest; at: number } | null>(null);
@@ -171,6 +175,7 @@ export function OwnerLoginScreen() {
                 <Text variant="meta" tone="on-slab-muted">
                   {by === 'email' ? owner.login.emailNote : owner.login.channelNote}
                 </Text>
+                {hasWhatsApp ? (
                 <View className="self-start">
                   <TextLink
                     label={by === 'email' ? owner.login.useMobile : owner.login.useEmail}
@@ -182,6 +187,7 @@ export function OwnerLoginScreen() {
                     testID="owner-login-by"
                   />
                 </View>
+                ) : null}
               </View>
             )}
 

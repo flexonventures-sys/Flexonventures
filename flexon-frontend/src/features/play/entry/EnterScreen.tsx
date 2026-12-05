@@ -448,6 +448,18 @@ function VerifyStep({ draft, verifiedMobile, onVerified }: { draft: Draft; verif
     send();
   }, [needsCode, channel, send]);
 
+  if (channels.data && !channel && needsCode) {
+    return (
+      <View className="gap-4" testID="verify-off">
+        <Text variant="body" tone="muted">
+          {entryCopy.verifyOff(formatPhone(mobile))}
+        </Text>
+        <View className="self-start">
+          <Button label={entryCopy.continue} variant="primary" size="lg" onPress={onVerified} testID="enter-continue" />
+        </View>
+      </View>
+    );
+  }
   if (verifiedMobile === mobile) {
     return (
       <View className="gap-4" testID="verify-done">

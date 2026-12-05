@@ -18,6 +18,7 @@ import { MOBILE } from './fields';
 export function PartnerConfirm({ token }: { tournamentId: string; token: string }) {
   const invite = useApiQuery('entries', 'getPartnerInvite', { token });
   const { session, requestCode } = useSession();
+  const channels = useApiQuery('auth', 'getLoginChannels');
   const confirm = useApiMutation('entries', 'confirmPartner');
   const [mobile, setMobile] = useState('');
   const [request, setRequest] = useState<{ request: CodeRequest; at: number } | null>(null);
@@ -102,6 +103,10 @@ export function PartnerConfirm({ token }: { tournamentId: string; token: string 
           <View className="mt-6 self-start">
             <Button label={entryCopy.confirmPairing} variant="primary" size="lg" loading={confirm.isPending} onPress={() => void doConfirm()} testID="partner-confirm-button" />
           </View>
+        ) : channels.data && !channels.data.channels.includes('whatsapp') ? (
+          <Text variant="body" className="mt-6" testID="partner-code-off">
+            {entryCopy.partnerByCodeOff}
+          </Text>
         ) : request ? (
           <View className="mt-6">
             <CodeStep
