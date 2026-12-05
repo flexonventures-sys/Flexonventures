@@ -1,0 +1,60 @@
+/* The FLEXON document look of the handover PDF (FLEXON-handover-prototype-1.pdf): A4, a court-blue cover with
+   the ball, Big Shoulders Display headings, Instrument Sans text, blue tables, a quiet footer. */
+@font-face { font-family: "Big Shoulders Display"; src: url(fonts/BigShouldersDisplay_700Bold.woff2) format("woff2"); font-weight: 700; }
+@font-face { font-family: "Big Shoulders Display"; src: url(fonts/BigShouldersDisplay_900Black.woff2) format("woff2"); font-weight: 900; }
+@font-face { font-family: "Instrument Sans"; src: url(fonts/InstrumentSans_400Regular.woff2) format("woff2"); font-weight: 400; }
+@font-face { font-family: "Instrument Sans"; src: url(fonts/InstrumentSans_600SemiBold.woff2) format("woff2"); font-weight: 600; }
+@font-face { font-family: "Instrument Sans"; src: url(fonts/InstrumentSans_700Bold.woff2) format("woff2"); font-weight: 700; }
+
+@page { size: A4; margin: 18mm 16mm 20mm; }
+@page cover { margin: 0; }
+:root { --court: #1F4FD1; --court-deep: #1A3FAA; --ball: #DDF33B; --ink: #111111; --muted: #5A5C57; --line: #D6D8D1; --surface: #F3F4F0; --live: #D30005; --ok: #1E7B34; }
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font: 400 10pt/1.5 "Instrument Sans", Arial, sans-serif; color: var(--ink); }
+
+/* Cover */
+.cover { page: cover; position: relative; width: 210mm; height: 297mm; background: var(--court); color: #fff; overflow: hidden; padding: 30mm 20mm 0; page-break-after: always; }
+.cover .ball { position: absolute; top: -34mm; right: -30mm; width: 110mm; height: 110mm; border-radius: 50%; background: var(--ball); }
+.cover .ball i { position: absolute; width: 7mm; height: 7mm; border-radius: 50%; background: var(--court-deep); opacity: .55; }
+.cover .logo { position: absolute; top: 14mm; left: 20mm; width: 30mm; height: 30mm; border-radius: 4mm; }
+.cover h1 { font: 900 50pt/0.95 "Big Shoulders Display", sans-serif; text-transform: uppercase; margin: 22mm 0 7mm; letter-spacing: .5pt; max-width: 150mm; }
+.cover .sub { font: 700 15pt/1.3 "Instrument Sans", sans-serif; margin: 0 0 4mm; }
+.cover p { font-size: 10.5pt; max-width: 160mm; margin: 0 0 3mm; }
+.cover .brand { position: absolute; left: 20mm; bottom: 22mm; font: 700 13pt "Big Shoulders Display", sans-serif; letter-spacing: 1.5pt; color: var(--ball); text-transform: uppercase; }
+.cover code { background: rgba(255,255,255,.18); color: #fff; }
+
+/* Headings */
+h1.part { font: 900 32pt/1 "Big Shoulders Display", sans-serif; color: var(--court); text-transform: uppercase; margin: 0 0 4mm; padding-bottom: 3mm; border-bottom: 1.2mm solid var(--ball); page-break-before: always; }
+h2 { font: 700 20pt/1.05 "Big Shoulders Display", sans-serif; color: var(--court); text-transform: uppercase; margin: 7mm 0 3mm; page-break-after: avoid; }
+h3 { font: 700 12pt/1.3 "Instrument Sans", sans-serif; color: var(--court); margin: 5mm 0 2mm; page-break-after: avoid; }
+p { margin: 0 0 2.5mm; }
+ul, ol { margin: 0 0 3mm; padding-left: 6mm; }
+li { margin: 0 0 1.2mm; }
+code { font: 8.5pt "DejaVu Sans Mono", Consolas, monospace; background: var(--surface); padding: .3mm 1.2mm; border-radius: 1mm; }
+strong { font-weight: 700; }
+a { color: var(--court); text-decoration: none; }
+
+/* Tables */
+table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 9pt; page-break-inside: auto; }
+th { background: var(--court); color: #fff; text-align: left; font-weight: 600; padding: 2mm 2.5mm; }
+td { padding: 1.8mm 2.5mm; border-bottom: .3mm solid var(--line); vertical-align: top; }
+tr { page-break-inside: avoid; }
+tr.total td { font-weight: 700; }
+
+/* Steps, figures and notes (the guide) */
+.step { display: grid; grid-template-columns: 9mm 1fr; gap: 3mm; margin: 0 0 3mm; page-break-inside: avoid; }
+.step .n { width: 8mm; height: 8mm; border-radius: 50%; background: var(--ball); color: var(--ink); font: 900 13pt/8mm "Big Shoulders Display", sans-serif; text-align: center; }
+.step .t { padding-top: .6mm; }
+figure { margin: 2mm 0 5mm; page-break-inside: avoid; }
+figure img { width: 100%; border: .3mm solid var(--line); display: block; }
+figure.phone img { width: 62mm; }
+figure.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+figure.pair img { width: 100%; }
+figcaption { font-size: 8.5pt; color: var(--muted); margin-top: 1.5mm; }
+.note { background: var(--surface); border-left: 1.2mm solid var(--ball); padding: 3mm 4mm; margin: 2mm 0 4mm; page-break-inside: avoid; }
+.warn { border-left-color: var(--live); }
+.ok { color: var(--ok); font-weight: 700; }
+.pending { color: var(--live); font-weight: 700; }
+.toc li { margin-bottom: .8mm; }
+.box { display: inline-block; border: .5mm solid var(--court); color: var(--court); border-radius: 99px; padding: 0 2.5mm; font-weight: 700; font-size: 8.5pt; }
