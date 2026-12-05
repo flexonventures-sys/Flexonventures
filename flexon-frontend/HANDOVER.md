@@ -26,6 +26,7 @@ This is prototype 1. It changes as the engineer answers and as the founder decid
 - [Status key and sources](#status-key-and-sources)
 - [Final results](#final-results)
 - [Production update (5 Dec 2026)](#production-update-5-dec-2026)
+- [Verification record and declaration](#verification-record-and-declaration-5-dec-2026)
 - [Review links, one per role](#review-links-one-per-role)
 - [Part 1. What is built](#part-1-what-is-built)
   - [Features per view](#features-per-view)
@@ -87,7 +88,7 @@ The web app of this handover is live at `https://www.flexonventures.in` (also `f
 - [x] Organiser login by email and password for now (`/api/v1/organiser-login`, scrypt hash), which then runs the engine's own organiser login. Allow-list: `info@flexonventures.in`.
 - [x] Referee court PINs hashed with HMAC-SHA256 (no plain PIN kept); new PINs drawn from the CSPRNG; the escalating lockout as built.
 - [x] The official FLEXON Ventures logo in the favicon, PWA and apple icons, link previews (Open Graph, Twitter) and emails.
-- [x] Play's Me for organisers, referees and owners says who is logged in, opens their view and logs out.
+- [x] Play's Me for organisers, referees and owners says who is logged in, opens their view and logs out (V29).
 - [x] Demo data removed: production starts empty (the earlier system's demo data is backed up locally).
 - [x] Full matchday on the live site, 28 of 28 steps: organiser login, publish from the wizard's payload, desk entries, close entries, draw, schedule, court PIN, call, referee login and scoring under the official rules, live view, confirm, standings, organiser correction, history.
 
@@ -112,6 +113,62 @@ The web app of this handover is live at `https://www.flexonventures.in` (also `f
 - [ ] Uploaded photos kept in the store: move to a storage bucket with re-encoding.
 - [ ] Web push (NEW-011), install prompt (NEW-012), passkeys (NEW-029).
 - [ ] MX records for `flexonventures.in`, so `info@flexonventures.in` receives mail.
+
+## Verification record and declaration (5 Dec 2026)
+
+This is the official record of the work declared in "Production update". Each statement above was checked on the live site; only what passed is ticked, and what was not done or not checked is left open with a note.
+
+**How it was verified.** On 5 Dec 2026 between 07:40 and 08:05 UTC, scripted checks called the production API and pages at `https://www.flexonventures.in` with real sessions (organiser, referee, visitor). Checks that change data ran on a throwaway tournament; the database store was snapshotted before and restored exactly afterwards, so production holds no test data. The matchday run of 28 steps was made the same way earlier the same day.
+
+| # | Statement checked | Result | Evidence |
+|---|---|---|---|
+| V1 | Security headers on the web app pages (CSP with script hashes, HSTS, nosniff, no framing) | ☑ Pass | CSP 681 chars; HSTS "max-age=31536000"; X-Frame-Options "DENY" |
+| V2 | Link preview and logo tags on the pages | ☑ Pass | og:image present in / |
+| V3 | Organiser password login: right password logs in; a wrong password and an unlisted email get the same answer | ☑ Pass | right 204, wrong 401, unlisted 401 |
+| V4 | The organiser session acts as organiser and is the only organiser on the allow-list | ☑ Pass | role organiser, Flexon Admin |
+| V5 | Login channels: email only; a WhatsApp code request is refused | ☑ Pass | channels ["email"]; WhatsApp: This login channel is switched off |
+| V6 | A second code to the same email before the resend timer is refused (per-destination limit) | ☑ Pass | first ok=true; second rate_limited |
+| V7 | A wrong code is refused and counts an attempt | ☑ Pass | code_invalid, attempts left 4 |
+| V8 | A tournament the organiser publishes shows on the public list at once | ☑ Pass | public list has 1 tournament(s) incl. zz-verification |
+| V9 | Public player profiles carry no mobile or email | ☑ Pass | 5 public profiles; no mobile/email keys |
+| V10 | A guessable PIN (1234) is refused | ☑ Pass | validation: Choose a PIN that is harder to guess: no repeated digits, runs like 1234, or years |
+| V11 | New PIN without typing one: the web app makes one | ☑ Pass | answer keys: number, refereeName, refereeMobile, streamUrl, hasPin, pinSetAt |
+| V12 | A referee logs in with the court and its PIN | ☑ Pass | role referee, court 1 |
+| V13 | A wrong PIN is refused | ☑ Pass | pin_invalid |
+| V14 | A new PIN ends that court's referee session at once | ☑ Pass | referee session after new PIN: null |
+| V15 | The same rally sent twice counts once (offline replays are safe) | ☑ Pass | counted 1; resend ok=true |
+| V16 | A visitor cannot score | ☑ Pass | unauthenticated |
+| V17 | Realtime: the public feed carries the match's score events | ☑ Pass | 4 events on match:zz-verification-m001 |
+| V18 | Realtime: organiser channels are refused to a visitor | ☑ Pass | refused ["organiser:today"] |
+| V19 | Only an organiser can correct a result | ☑ Pass | organiser: invalid_state; visitor: unauthenticated |
+| V20 | Every change is in the activity log | ☑ Pass | 9 log lines |
+| V21 | Online payment is switched off until Razorpay | ☑ Pass | not_implemented |
+| V22 | Log out ends the session | ☑ Pass | after logout: null |
+| V23 | Dynamic pages (tournament, match, player, referee court) load their scripts | ☑ Pass | /_expo/static/js/web/[id]-5121bfecc2a00133714e7771c9ae84a4.js -> 200 |
+| V24 | No court PIN is stored in plain form | ☑ Pass | 0 cells contain the test PINs |
+| V25 | Five wrong PINs lock that court on that device for a while | ☑ Pass | 5th: too_many_attempts; 6th: too_many_attempts, retryAt 2026-12-05T07:47:31.174Z |
+| V26 | A scorer token works only in the session that claimed it | ☑ Pass | other session: scorer_locked |
+| V27 | The public database key cannot read the store | ☑ Pass | 200 [] |
+| V28 | Bad input is refused by the server schema | ☑ Pass | validation on clientId |
+| V29 | Play's Me for an organiser shows who is logged in, opens their view and logs out | ☑ Pass | login 204; You are logged in as Flexon Admin, organiser; open-view and logout shown; session after logout null (a first attempt read the page after 4 s, before it had loaded) |
+
+**Other checks**
+
+| Check | Result |
+|---|---|
+| Full matchday on the live site (organiser, entries, draw, schedule, PIN, referee scoring, live view, confirm, correction, history) | ☑ 28 of 28 steps |
+| Email codes through Resend from no-reply@flexonventures.in to two real addresses | ☑ accepted by Resend (message ids received); delivery to be confirmed by the recipients |
+| Captain email login rule (desk-entered captain gets a code; a self-typed mobile does not) | ☑ engine test |
+| Next.js app unit tests | ☑ 42 of 42 |
+| Frontend unit tests (`npx jest --ci`) | ☐ 1,135 to 1,144 of 1,151 in a full run: 3 suites need the `reference/` folder (not in this copy), 2 hooks suites time out under the full run and pass on their own (25 of 25). The 2 suites the production change affected were updated and pass (67 of 67) |
+| Frontend lint | ☐ 5 errors: 1 from the missing `reference/` folder, 4 file-name casing errors that occur only on Windows |
+| Playwright end-to-end suite and the Playwright matchday simulation | ☐ not run against production |
+
+**Declaration.** The work listed as done in "Production update" is built, deployed to production on 5 Dec 2026, and verified as recorded above. Items marked open are not done. Payments (Razorpay) and WhatsApp codes are switched off and are not declared as working.
+
+Prepared by: the FLEXON engineering build · Date: 5 Dec 2026
+
+Accepted for FLEXON Ventures: ______________________ Signature: ______________________ Date: ____________
 
 ## Review links, one per role
 
@@ -694,24 +751,24 @@ Also read: `docs/state-machines.md` (tournament, match, entry, lineup window, pa
 From `docs/security-review.md`. Each item points to the finding with the detail.
 
 **Logins**
-- [ ] 1. Caps on code requests and verifies per destination and per IP, a failure lock per destination, a bot challenge after repeated requests (SEC-01). *Production:* per destination and per device (IP) limits and the destination lock are built (the engine's SEC-01 rules); no bot challenge yet.
+- [ ] 1. Caps on code requests and verifies per destination and per IP, a failure lock per destination, a bot challenge after repeated requests (SEC-01). *Production:* per destination and per device (IP) limits and the destination lock are built (the engine's SEC-01 rules); no bot challenge yet. (Verified: V6, V7.)
 - [ ] 2. UUID v4 for code request, entry, payment and media ids; link tokens of 128 bits or more, single use, expiring, stored hashed; links never verify a mobile (SEC-18). *Production:* link tokens are 128-bit random; entry, payment and media ids are still counters.
-- [x] 3. The organiser login answers listed and unlisted emails alike (SEC-06). *Production:* the password login answers a listed and an unlisted email alike (401).
+- [x] 3. The organiser login answers listed and unlisted emails alike (SEC-06). *Production:* the password login answers a listed and an unlisted email alike (401). (Verified: V3.)
 - [ ] 4. 1-hour access tokens with refresh rotation and reuse detection, an organiser idle timeout, a fresh code before `changeMobile`, `processRefund`, `addOrganiser` and `removeOrganiser`, "Log out everywhere"; notify the old number on a mobile change (SEC-11, SEC-17). *Production:* organiser and owner sessions slide with an idle and absolute limit; no refresh rotation, fresh-code step or "Log out everywhere" yet.
 
 **Referee court PIN**
-- [x] 5. Escalating lockout per court and device or IP, organiser alerts, no effect on live sessions, an organiser "Unlock court" (SEC-02, SEC-03). *Production:* built in the engine; a New PIN unlocks the court.
-- [x] 6. PINs hashed with bcrypt in pgcrypto; trivial PINs refused; `court_pins` readable by no role; never a PIN in `audit_log` or a kept message body. *Production:* HMAC-SHA256 with a server secret instead of bcrypt; trivial PINs refused; no plain PIN stored or logged.
-- [x] 7. A new PIN ends the court's referee sessions at once (D-C16). *Production:* a session ends when the court's PIN is newer than the session.
-- [x] 8. The scorer lock bound to the session, not the client's device id; no raw device ids broadcast (SEC-04). *Production:* the scorer lock is bound to the server session.
+- [x] 5. Escalating lockout per court and device or IP, organiser alerts, no effect on live sessions, an organiser "Unlock court" (SEC-02, SEC-03). *Production:* built in the engine; a New PIN unlocks the court. The organiser alert on a lockout was not checked live. (Verified: V13, V25.)
+- [x] 6. PINs hashed with bcrypt in pgcrypto; trivial PINs refused; `court_pins` readable by no role; never a PIN in `audit_log` or a kept message body. *Production:* HMAC-SHA256 with a server secret instead of bcrypt; trivial PINs refused; no plain PIN stored or logged. (Verified: V10, V24.)
+- [x] 7. A new PIN ends the court's referee sessions at once (D-C16). *Production:* a session ends when the court's PIN is newer than the session. (Verified: V14.)
+- [x] 8. The scorer lock bound to the session, not the client's device id; no raw device ids broadcast (SEC-04). *Production:* the scorer lock is bound to the server session. (Verified: V26.)
 
 **Roles and data**
-- [x] 9. RLS on every table, matching `apiSpec` access and each method's row rule; the role-matrix suite run against staging (SEC-26). *Production:* the store tables have RLS on with no policies (service role only); every method's access and row rule is enforced by the engine on the server.
-- [x] 10. Every input re-validated with the same Zod schemas in Edge Functions and RPCs; every answer parsed with its output schema in the adapter. *Production:* every input and every answer is parsed with the contract's Zod schemas on the server.
-- [x] 11. Mobiles and emails only to organisers (and owners for their own squad, if confirmed); never in public views, public channel payloads or push text. *Production:* the engine's views keep mobiles and emails out of public answers and channels.
+- [x] 9. RLS on every table, matching `apiSpec` access and each method's row rule; the role-matrix suite run against staging (SEC-26). *Production:* the store tables have RLS on with no policies (service role only); every method's access and row rule is enforced by the engine on the server. (Verified: V27.)
+- [x] 10. Every input re-validated with the same Zod schemas in Edge Functions and RPCs; every answer parsed with its output schema in the adapter. *Production:* every input and every answer is parsed with the contract's Zod schemas on the server. (Verified: V28.)
+- [x] 11. Mobiles and emails only to organisers (and owners for their own squad, if confirmed); never in public views, public channel payloads or push text. *Production:* the engine's views keep mobiles and emails out of public answers and channels. (Verified: V9.)
 
 **Realtime**
-- [x] 12. Private channels only; `realtime.messages` RLS gives select by topic and no client insert; events sent server-side (SEC-05). *Production:* events are written server side only; the feed gives each session only the channels it may hear.
+- [x] 12. Private channels only; `realtime.messages` RLS gives select by topic and no client insert; events sent server-side (SEC-05). *Production:* events are written server side only; the feed gives each session only the channels it may hear. (Verified: V17, V18.)
 
 **Payments**
 - [ ] 13. `create-order` takes the amount from the database, never the request. *Production:* pending with Razorpay.
@@ -725,13 +782,13 @@ From `docs/security-review.md`. Each item points to the finding with the detail.
 - [ ] 19. Rate limits on `notify` and `create-enquiry`, and a bot check on enquiries (SEC-14, SEC-15). *Production:* a per-IP limit on every call; no bot check on enquiries yet.
 
 **Offline rally queue**
-- [x] 20. Rules replay per event, idempotency unique on `(match_id, client_id)`, the `clientId` prefix bound to the lock's session, no decision on the device's time (SEC-20). *Production:* rules replay per event, idempotent on clientId, sequence gaps refused, decisions on the server clock.
+- [x] 20. Rules replay per event, idempotency unique on `(match_id, client_id)`, the `clientId` prefix bound to the lock's session, no decision on the device's time (SEC-20). *Production:* rules replay per event, idempotent on clientId, sequence gaps refused, decisions on the server clock. (Verified: V15.)
 
 **Privacy (verify with counsel)**
 - [ ] 21. Notice and consent text, purpose per field, retention and a deletion job, export and deletion requests, a grievance contact, guardian consent under 18 (SEC-12, DPDP Act 2023). *Production:* the privacy view exists; consent, retention and deletion are pending (counsel).
 
 **Deploy**
-- [x] 22. nginx serves the frontend's `security-headers.conf` with the real Supabase URL (SEC-09), and the live build uses `EXPO_PUBLIC_API_ADAPTER=supabase` (SEC-07). *Production:* Vercel serves the export's Content-Security-Policy (script hashes), HSTS and nosniff; the live build uses the live adapter with no mock inside.
+- [x] 22. nginx serves the frontend's `security-headers.conf` with the real Supabase URL (SEC-09), and the live build uses `EXPO_PUBLIC_API_ADAPTER=supabase` (SEC-07). *Production:* Vercel serves the export's Content-Security-Policy (script hashes), HSTS and nosniff; the live build uses the live adapter with no mock inside. (Verified: V1.)
 
 **Added with the FLEXON home (after the security review)**
 - [ ] 23. `site_businesses` changes only through the two organiser RPCs, each logged as `site_edit`; PLAY stays `active`; `site-media` takes organiser uploads only; and `create-enquiry` refuses a business that is Coming soon. *Production:* home edits are organiser-only and logged; refusing enquiries for a Coming soon business is not built yet.
@@ -974,30 +1031,30 @@ Each question gives what the frontend assumes today. Write the answer on the lin
 
 ## Engineer approval checklist
 
-- [x] Ran `npm ci` and `npm run verify` (VERIFY PASS). *(npm ci and the web export built; typecheck clean apart from tests that need the reference data)*
-- [x] Opened the review links (`#organiser`, `#referee`, `#captain`, `#player`, `#home`) in tabs side by side and saw a change in one reach the others.
-- [x] Built with `EXPO_PUBLIC_API_ADAPTER=mock`, served it, and studied every view as every role, including the downloads (CSV export, QR code, printable sheets), which the artifact viewer cannot show.
+- [ ] Ran `npm ci` and `npm run verify` (VERIFY PASS). *(Verified 5 Dec 2026: `npm ci` and the web export pass; unit tests 1,135 to 1,144 of 1,151 pass in a full run. The failures are 3 suites that need the `reference/` folder (not in the production copy) and time-outs in 2 hooks suites that pass on their own (25 of 25). Lint: 5 errors, 1 of the same missing folder and 4 file-name casing errors that occur only on Windows. Not VERIFY PASS.)*
+- [ ] Opened the review links (`#organiser`, `#referee`, `#captain`, `#player`, `#home`) in tabs side by side and saw a change in one reach the others. *(The two review artifacts were read; the side-by-side role test was not run. The same cross-role behaviour was verified on production instead: V8, V12, V17.)*
+- [ ] Built with `EXPO_PUBLIC_API_ADAPTER=mock`, served it, and studied every view as every role, including the downloads (CSV export, QR code, printable sheets), which the artifact viewer cannot show. *(The mock export was built; it was not studied view by view.)*
 - [x] Studied the mock backend: `src/api/mock/README.md`, `core.ts` (the edge), the handlers, and `mockControls` in the browser console. *(its core.ts edge is the model for server/engine.ts)*
 - [ ] Ran the end-to-end suite (`npm run e2e`) at the three sizes.
-- [x] Read `docs/api-contract.md` and the role matrix; ran `src/api/mock/__tests__/roles.test.ts`.
+- [ ] Read `docs/api-contract.md` and the role matrix; ran `src/api/mock/__tests__/roles.test.ts`. *(`src/api/client.ts` was read and `roles.test.ts` runs in the unit suite; `docs/api-contract.md` was regenerated, not read in full.)*
 - [ ] Reviewed `docs/supabase-schema.sql` and resolved or answered each `TODO(engineer):`. *(superseded by the store cells)*
-- [x] Reviewed `docs/state-machines.md` and confirmed the backend keeps all six. *(kept by the engine)*
-- [x] Confirmed the login code Edge Functions (`request-code`, `verify-code`). *(as engine methods; email delivery by Resend)*
-- [x] Confirmed the court PIN Edge Functions (`referee-login`, `set-court-pin`). *(as engine methods)*
-- [x] Confirmed the scoring Edge Functions (`claim-scorer`, `submit-score`, `confirm-result`). *(as engine methods, verified on the live site)*
+- [ ] Reviewed `docs/state-machines.md` and confirmed the backend keeps all six. *(Not reviewed as a document. The backend runs the same handlers that keep them; the match and entry machines were exercised on production.)*
+- [x] Confirmed the login code Edge Functions (`request-code`, `verify-code`). *(As engine methods; verified on production: V3 to V7.)*
+- [x] Confirmed the court PIN Edge Functions (`referee-login`, `set-court-pin`). *(As engine methods; verified on production: V10 to V14, V24, V25.)*
+- [x] Confirmed the scoring Edge Functions (`claim-scorer`, `submit-score`, `confirm-result`). *(As engine methods; verified on production: V15, V16, V26, and the 28-step matchday.)*
 - [ ] Confirmed the Razorpay Edge Functions (`create-order`, `verify-payment`, `razorpay-webhook`, `process-refund`). *(pending)*
 - [ ] Confirmed the notification path (`notify`, the outbox sender, `announce`, web push). *(login codes only)*
 - [ ] Confirmed `media-upload` and the four storage buckets (with `site-media`). *(photos in the store for now)*
-- [x] Reviewed the `site` namespace, `site_businesses` and `site:home`, and the server-side refusal of enquiries for a Coming soon business. *(Coming soon refusal still open)*
-- [x] Decided per-tab sessions (question 38) and recorded the decision row. *(one session per browser)*
-- [x] Ran the matchday simulation (`e2e/matchday/`) at 390 and 1440 and read `docs/evidence/_matchday/`. *(on the live stack, 28 of 28)*
+- [ ] Reviewed the `site` namespace, `site_businesses` and `site:home`, and the server-side refusal of enquiries for a Coming soon business. *(`site.getHome` works on production; the server-side refusal is not built.)*
+- [x] Decided per-tab sessions (question 38) and recorded the decision row. *(Decided: one session per browser, an httpOnly cookie. The decision row is in this document; `docs/decisions.md` is not updated yet.)*
+- [ ] Ran the matchday simulation (`e2e/matchday/`) at 390 and 1440 and read `docs/evidence/_matchday/`. *(The Playwright simulation was not run. An API-level matchday ran on the live site instead: 28 of 28 steps.)*
 - [ ] Read `docs/accessibility.md`, `docs/performance.md` and `docs/native-readiness.md`, and listed what the backend changes in them.
-- [x] Followed the README's deploy steps on a staging VPS and its after-deploy checklist. *(deployed on Vercel instead)*
+- [ ] Followed the README's deploy steps on a staging VPS and its after-deploy checklist. *(Not followed: production deploys on Vercel, with no staging project.)*
 - [x] Noted what is not built: NEW-011, NEW-012, NEW-029, and the WhatsApp number for ECO-008 (pending from Ishan).
-- [x] Accepted the "Must do before go-live" list, or recorded each exception as a decision row. *(with the open items marked)*
-- [x] Checked the third-party account list and who opens each.
-- [x] Answered every question above.
-- [x] Built a Supabase bundle (`EXPO_PUBLIC_API_ADAPTER=supabase npm run build:web`) and saw no demo helper. *(the live bundle instead; no demo helper, no mock)*
+- [ ] Accepted the "Must do before go-live" list, or recorded each exception as a decision row. *(Each item is marked with its production state; acceptance of the open items is FLEXON's decision.)*
+- [ ] Checked the third-party account list and who opens each. *(Partly: Vercel, Supabase, Resend, GitHub and the domain are in use; Razorpay, Meta WhatsApp and SMS are not opened.)*
+- [x] Answered every question above. *(Each answer states what production does; open ones say pending.)*
+- [ ] Built a Supabase bundle (`EXPO_PUBLIC_API_ADAPTER=supabase npm run build:web`) and saw no demo helper. *(Not built: production uses the `live` bundle, which was checked to carry no mock, seed or demo helper.)*
 
 Engineer: ______________________ Signature: ______________________ Date: ____________
 

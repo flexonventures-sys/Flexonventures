@@ -2,7 +2,7 @@
 //   docs/FLEXON-Organiser-Guide.pdf     step-by-step organiser tutorial, with marked screenshots (img/NN-*.png)
 //   docs/FLEXON-Progress-Report.pdf     what is built and live, how it was verified, and what is left
 // Run: node docs/pdf/build.mjs   (needs playwright-core and Chrome; screenshots come from the tutorial run)
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
@@ -11,6 +11,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || "playwright-core");
 const DATE = "5 Dec 2026";
+// The production checks of 5 Dec 2026 (id, statement, pass, evidence), recorded by the verification run.
+const CHECKS = JSON.parse(readFileSync(join(here, "verification.json"), "utf8"));
 const SITE = "https://www.flexonventures.in";
 
 const cover = (title, sub, paras) => `<section class="cover"><div class="ball"><i style="top:56mm;left:16mm"></i><i style="top:74mm;left:40mm"></i><i style="top:40mm;left:44mm"></i><i style="top:88mm;left:70mm"></i></div>
@@ -190,7 +192,7 @@ const report = page("FLEXON progress report", [
 <tr><td>Email codes</td><td class="ok">Sending</td><td>Resend from no-reply@flexonventures.in, domain verified; branded template with the logo</td></tr>
 <tr><td>Organiser login</td><td class="ok">Live</td><td>info@flexonventures.in with password (scrypt hash)</td></tr>
 <tr><td>Data</td><td class="ok">Clean</td><td>Demo data removed (backed up); production starts empty</td></tr>
-<tr><td>Unit tests (Next app)</td><td class="ok">42 of 42</td><td>npm test</td></tr></table>`,
+<tr><td>Unit tests (Next app)</td><td class="ok">42 of 42</td><td>npm test</td></tr><tr><td>Production checks</td><td class="ok">29 of 29</td><td>Part 3, run 5 Dec 2026 07:40–08:05 UTC</td></tr></table>`,
 
   `<h1 class="part">Part 1. What is built and live</h1>
 <p>FLEXON is one web app on one domain. The front end is the IV-AI <code>flexon-frontend</code> (the two review artifacts: the user view and the organiser console), built for production and served by Next.js on Vercel. Its backend runs the prototype's own handlers over the live database.</p>
@@ -229,7 +231,15 @@ const report = page("FLEXON progress report", [
   "Organiser logs in with email + password", "Organiser session", "Publish a tournament with the wizard's own payload", "Desk entry 1", "Desk entry 2", "Desk entry 3", "Close entries", "Draw generated", "Draw confirmed", "Schedule built", "Schedule published", "Court 1 PIN set", "Matches listed", "Match called to court", "Referee logs in with court + PIN", "Referee starts the match", "Referee claims the scorer", "Referee scores rallies", "Organiser court board shows the live court", "Visitor sees the live match", "Rules engine ends the match", "Referee confirms the result", "Visitor sees standings", "Organiser corrects the result", "Visitor sees the corrected score", "Public tournament page", "History logged", "Test tournament cancelled",
 ].map((s, i) => `<tr><td>${i + 1}</td><td>${s}</td><td class="ok">Pass</td></tr>`).join("")}</table>
 <p>The test ran on the live site and database with a throwaway tournament; the store was restored to its exact earlier state afterwards.</p>
-<h2>Other checks</h2><ul><li>Engine rule for captain email login: a desk-entered captain gets a code; a self-typed mobile does not.</li><li>Organiser password: wrong password 401, right password 204 with an organiser session.</li><li>Email: test codes to two addresses through Resend and through the platform's own player login.</li><li>Browser: home, Play, organiser, referee and owner screens on production with no console errors; the screenshots of the organiser guide.</li></ul>`,
+<h2>Production checks (29 of 29)</h2><p>Run on 5 Dec 2026, 07:40 to 08:05 UTC, against www.flexonventures.in with real sessions; data-changing checks used a throwaway tournament and the store was restored exactly afterwards.</p>
+<table><tr><th>#</th><th>Statement checked</th><th>Result</th><th>Evidence</th></tr>${CHECKS.map(([id, c, p, e]) => `<tr><td>${id}</td><td>${c}</td><td class="${p ? "ok" : "pending"}">${p ? "Pass" : "Fail"}</td><td style="font-size:8pt">${String(e).replace(/</g, "&lt;")}</td></tr>`).join("")}</table>
+<h2>Test suites</h2><table><tr><th>Suite</th><th>Result</th></tr>
+<tr><td>Next.js app unit tests</td><td class="ok">42 of 42</td></tr>
+<tr><td>Frontend unit tests (full run)</td><td class="pending">1,135 to 1,144 of 1,151: 3 suites need the reference/ folder (not in this copy); 2 hooks suites time out under the full run and pass alone (25 of 25); the 2 suites the production change touched were updated and pass (67 of 67)</td></tr>
+<tr><td>Frontend lint</td><td class="pending">5 errors: 1 missing reference folder, 4 Windows-only file-name casing</td></tr>
+<tr><td>Playwright end-to-end suite</td><td class="pending">Not run against production</td></tr></table>
+<h2>Declaration</h2><p>The work listed as live in this report is built, deployed to production on 5 Dec 2026 and verified as recorded above. Items listed as pending are not done; online payment and WhatsApp codes are switched off and are not declared as working.</p>
+<p style="margin-top:8mm">Prepared by: the FLEXON engineering build · 5 Dec 2026</p><p style="margin-top:8mm">Accepted for FLEXON Ventures: ______________________ &nbsp; Signature: ______________________ &nbsp; Date: ____________</p>`,
 
   `<h1 class="part">Part 4. Pending and open items</h1>
 <table><tr><th>Item</th><th>Why</th><th>Needs</th></tr>

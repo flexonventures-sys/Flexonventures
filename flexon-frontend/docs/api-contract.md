@@ -3090,7 +3090,7 @@ string
 #### `RequestCodeInput`
 
 ```ts
-{ channel: 'whatsapp'; role?: 'player' | 'owner'; mobile: Phone } | { channel: 'sms'; role?: 'player'; mobile: Phone } | { channel: 'email'; role?: 'player' | 'organiser'; email: Email }
+{ channel: 'whatsapp'; role?: 'player' | 'owner'; mobile: Phone } | { channel: 'sms'; role?: 'player'; mobile: Phone } | { channel: 'email'; role?: 'player' | 'owner' | 'organiser'; email: Email }
 ```
 
 #### `RequestMobileChangeInput`

@@ -78,11 +78,11 @@ describe('contract: the building blocks', () => {
 });
 
 describe('contract: rules the shapes carry', () => {
-  it('logs in owners by WhatsApp and organisers by email only (L-11)', () => {
+  it('logs in owners by WhatsApp or email (production, 5 Dec 2026) and organisers by email only (L-11)', () => {
     const ask = (input: unknown) => RequestCodeInputSchema.safeParse(input).success;
     expect(ask({ channel: 'whatsapp', role: 'owner', mobile: '+919830012345' })).toBe(true);
     expect(ask({ channel: 'sms', role: 'owner', mobile: '+919830012345' })).toBe(false);
-    expect(ask({ channel: 'email', role: 'owner', email: 'a@example.com' })).toBe(false);
+    expect(ask({ channel: 'email', role: 'owner', email: 'a@example.com' })).toBe(true);
     expect(ask({ channel: 'email', role: 'organiser', email: 'ops@flexonventures.in' })).toBe(true);
     expect(ask({ channel: 'whatsapp', role: 'organiser', mobile: '+919830012345' })).toBe(false);
     // The one log-in entry: no role, the backend goes by what the mobile or email is registered as.
