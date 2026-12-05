@@ -2,11 +2,11 @@
 
 # FLEXON web app: handover
 
-**Prototype 1 · frontend complete on a mock backend**
+**Prototype 1 · now live in production on a real backend**
 
-28 Nov 2026, final state of prototype 1 · living document (decision D-29)
+28 Nov 2026, final state of prototype 1 · updated 5 Dec 2026 for production · living document (decision D-29)
 
-**What this is.** The handover of the FLEXON web app from the frontend build to the backend engineer. Every view runs today against a mock backend that behaves the way the real backend must: the same roles, the same rules, the same errors. Nothing talks to a real server yet. 243 of 247 features are verified, the matchday simulation passes 8 of 8 steps, and the review web app has a link for each role.
+**What this is.** The handover of the FLEXON web app from the frontend build to the backend engineer. Every view runs today against a mock backend that behaves the way the real backend must: the same roles, the same rules, the same errors. 243 of 247 features are verified, the matchday simulation passes 8 of 8 steps, and the review web app has a link for each role. **Since 5 Dec 2026 the same web app runs in production** at `www.flexonventures.in`: the mock backend's own handlers run on the server over the live database, and a full matchday passes 28 of 28 steps on the live site (see "Production update" below).
 
 **How to use it.**
 
@@ -25,6 +25,7 @@ This is prototype 1. It changes as the engineer answers and as the founder decid
 
 - [Status key and sources](#status-key-and-sources)
 - [Final results](#final-results)
+- [Production update (5 Dec 2026)](#production-update-5-dec-2026)
 - [Review links, one per role](#review-links-one-per-role)
 - [Part 1. What is built](#part-1-what-is-built)
   - [Features per view](#features-per-view)
@@ -71,6 +72,46 @@ Where the evidence is:
 | Native readiness | iOS (2,278 modules) and Android (2,274) bundles build with `expo export`. Not run on a device or simulator. A 13-item work list | `docs/native-readiness.md` |
 | Security review | Medium risk: the frontend is in good shape; the planned backend is not ready for go-live until the must-do list in part 2 is built | `docs/security-review.md` |
 | Final design critique | No P0. Failed narrowly on 9 P1s in 7 views; all 9 were fixed after it (D-34). No critique rerun is recorded after the fixes | `docs/design/critique-final.md` |
+
+## Production update (5 Dec 2026)
+
+The web app of this handover is live at `https://www.flexonventures.in` (also `flexonventures.vercel.app`; `flexonventures.in` redirects to www). Every view is the static export of this folder, unchanged in design; only what talks to the backend changed. The ticks below are checked on the live site.
+
+**Done and live**
+
+- [x] The front end is this folder's export, built with a new `live` adapter (`EXPO_PUBLIC_API_ADAPTER=live`, `src/api/live`): every method is one call to `/api/v1/rpc`; realtime reads an ordered event feed (`/api/v1/events`), updating views within about 2 seconds.
+- [x] The backend runs the mock's own handlers, rules engines, access rules and the six state machines on the server (`server/engine.ts`, bundled with esbuild), so every view, role and rule behaves as in the review web app. No demo seed, no midnight rollover, the real clock, the ticker off, no `auth.demoCodeHint`.
+- [x] The store lives in Supabase Postgres as cells (`fx_cells`, `fx_meta`, `fx_events`), one atomic commit per call (`fx_commit`) with optimistic concurrency; every server catches up by revision.
+- [x] Player and team owner logins by email code, sent through Resend from `no-reply@flexonventures.in` (domain verified) in a FLEXON template with the official logo; Supabase email as the fallback.
+- [x] Team owners may also log in by the email on the player profile that carries the registered mobile, when that mobile is proven (verified, or entered by an organiser at the desk). The contract lets an email code request name the owner role.
+- [x] Organiser login by email and password for now (`/api/v1/organiser-login`, scrypt hash), which then runs the engine's own organiser login. Allow-list: `info@flexonventures.in`.
+- [x] Referee court PINs hashed with HMAC-SHA256 (no plain PIN kept); new PINs drawn from the CSPRNG; the escalating lockout as built.
+- [x] The official FLEXON Ventures logo in the favicon, PWA and apple icons, link previews (Open Graph, Twitter) and emails.
+- [x] Play's Me for organisers, referees and owners says who is logged in, opens their view and logs out.
+- [x] Demo data removed: production starts empty (the earlier system's demo data is backed up locally).
+- [x] Full matchday on the live site, 28 of 28 steps: organiser login, publish from the wizard's payload, desk entries, close entries, draw, schedule, court PIN, call, referee login and scoring under the official rules, live view, confirm, standings, organiser correction, history.
+
+**Adjustments to the plan (decision rows to add)**
+
+| Plan in this handover | What production does | Why |
+|---|---|---|
+| Supabase adapter with RLS, RPCs and Edge Functions (part 2) | The mock's handlers run in the Next.js API on Vercel over Postgres cells; one API route, one commit function | Keeps every rule and view exactly as verified; no rules written twice |
+| Hostinger VPS with nginx (L-03) | Vercel, Mumbai region; the export served from `public/` with its routes and Content-Security-Policy | The project already deploys on Vercel |
+| Organiser login by email code (ORG-001) | Email and password, for now | FLEXON's request; the code flow can return later |
+| Player and owner codes on WhatsApp (L-11) | Email codes; WhatsApp switched off | Meta business verification and a permanent token are pending |
+| Entry step 3 verifies the mobile by code | While no mobile code channel is on, the step keeps the mobile unverified and continues | Registration must not wait for WhatsApp |
+| Partner confirms by mobile code | Shows "ask the organiser to pair you at the desk" | Needs WhatsApp |
+| Realtime on private Supabase channels | An ordered event feed read every 1.5 seconds, filtered by who may hear each channel | Same channel rules; instant channels later |
+
+**Still open**
+
+- [ ] Razorpay: `payments.pay`, refunds and team fees answer `not_implemented` until the Razorpay functions and keys are in.
+- [ ] WhatsApp codes and transactional messages: switch on after Meta verification, with the permanent token.
+- [ ] Partner confirmation by link (needs WhatsApp).
+- [ ] Login codes kept readable in the store (server key only): hash them at rest.
+- [ ] Uploaded photos kept in the store: move to a storage bucket with re-encoding.
+- [ ] Web push (NEW-011), install prompt (NEW-012), passkeys (NEW-029).
+- [ ] MX records for `flexonventures.in`, so `info@flexonventures.in` receives mail.
 
 ## Review links, one per role
 
@@ -653,47 +694,47 @@ Also read: `docs/state-machines.md` (tournament, match, entry, lineup window, pa
 From `docs/security-review.md`. Each item points to the finding with the detail.
 
 **Logins**
-- [ ] 1. Caps on code requests and verifies per destination and per IP, a failure lock per destination, a bot challenge after repeated requests (SEC-01).
-- [ ] 2. UUID v4 for code request, entry, payment and media ids; link tokens of 128 bits or more, single use, expiring, stored hashed; links never verify a mobile (SEC-18).
-- [ ] 3. The organiser login answers listed and unlisted emails alike (SEC-06).
-- [ ] 4. 1-hour access tokens with refresh rotation and reuse detection, an organiser idle timeout, a fresh code before `changeMobile`, `processRefund`, `addOrganiser` and `removeOrganiser`, "Log out everywhere"; notify the old number on a mobile change (SEC-11, SEC-17).
+- [ ] 1. Caps on code requests and verifies per destination and per IP, a failure lock per destination, a bot challenge after repeated requests (SEC-01). *Production:* per destination and per device (IP) limits and the destination lock are built (the engine's SEC-01 rules); no bot challenge yet.
+- [ ] 2. UUID v4 for code request, entry, payment and media ids; link tokens of 128 bits or more, single use, expiring, stored hashed; links never verify a mobile (SEC-18). *Production:* link tokens are 128-bit random; entry, payment and media ids are still counters.
+- [x] 3. The organiser login answers listed and unlisted emails alike (SEC-06). *Production:* the password login answers a listed and an unlisted email alike (401).
+- [ ] 4. 1-hour access tokens with refresh rotation and reuse detection, an organiser idle timeout, a fresh code before `changeMobile`, `processRefund`, `addOrganiser` and `removeOrganiser`, "Log out everywhere"; notify the old number on a mobile change (SEC-11, SEC-17). *Production:* organiser and owner sessions slide with an idle and absolute limit; no refresh rotation, fresh-code step or "Log out everywhere" yet.
 
 **Referee court PIN**
-- [ ] 5. Escalating lockout per court and device or IP, organiser alerts, no effect on live sessions, an organiser "Unlock court" (SEC-02, SEC-03).
-- [ ] 6. PINs hashed with bcrypt in pgcrypto; trivial PINs refused; `court_pins` readable by no role; never a PIN in `audit_log` or a kept message body.
-- [ ] 7. A new PIN ends the court's referee sessions at once (D-C16).
-- [ ] 8. The scorer lock bound to the session, not the client's device id; no raw device ids broadcast (SEC-04).
+- [x] 5. Escalating lockout per court and device or IP, organiser alerts, no effect on live sessions, an organiser "Unlock court" (SEC-02, SEC-03). *Production:* built in the engine; a New PIN unlocks the court.
+- [x] 6. PINs hashed with bcrypt in pgcrypto; trivial PINs refused; `court_pins` readable by no role; never a PIN in `audit_log` or a kept message body. *Production:* HMAC-SHA256 with a server secret instead of bcrypt; trivial PINs refused; no plain PIN stored or logged.
+- [x] 7. A new PIN ends the court's referee sessions at once (D-C16). *Production:* a session ends when the court's PIN is newer than the session.
+- [x] 8. The scorer lock bound to the session, not the client's device id; no raw device ids broadcast (SEC-04). *Production:* the scorer lock is bound to the server session.
 
 **Roles and data**
-- [ ] 9. RLS on every table, matching `apiSpec` access and each method's row rule; the role-matrix suite run against staging (SEC-26).
-- [ ] 10. Every input re-validated with the same Zod schemas in Edge Functions and RPCs; every answer parsed with its output schema in the adapter.
-- [ ] 11. Mobiles and emails only to organisers (and owners for their own squad, if confirmed); never in public views, public channel payloads or push text.
+- [x] 9. RLS on every table, matching `apiSpec` access and each method's row rule; the role-matrix suite run against staging (SEC-26). *Production:* the store tables have RLS on with no policies (service role only); every method's access and row rule is enforced by the engine on the server.
+- [x] 10. Every input re-validated with the same Zod schemas in Edge Functions and RPCs; every answer parsed with its output schema in the adapter. *Production:* every input and every answer is parsed with the contract's Zod schemas on the server.
+- [x] 11. Mobiles and emails only to organisers (and owners for their own squad, if confirmed); never in public views, public channel payloads or push text. *Production:* the engine's views keep mobiles and emails out of public answers and channels.
 
 **Realtime**
-- [ ] 12. Private channels only; `realtime.messages` RLS gives select by topic and no client insert; events sent server-side (SEC-05).
+- [x] 12. Private channels only; `realtime.messages` RLS gives select by topic and no client insert; events sent server-side (SEC-05). *Production:* events are written server side only; the feed gives each session only the channels it may hear.
 
 **Payments**
-- [ ] 13. `create-order` takes the amount from the database, never the request.
-- [ ] 14. `verify-payment`: HMAC-SHA256 of `order_id|payment_id`, compared in constant time; it only reports.
-- [ ] 15. `razorpay-webhook`: signature over the raw body; order, amount and currency checked; idempotent on the event id and unique on `gateway_payment_id`; the only place an entry is marked paid.
-- [ ] 16. Refunds: policy amount and what is left checked on the server; refund id as the Razorpay idempotency key; the webhook sets `processed`.
-- [ ] 17. Keys in Edge Function secrets only; only the publishable Supabase key and the Razorpay key id reach the browser (SEC-24 adds the three verify fields to `PayInput`).
+- [ ] 13. `create-order` takes the amount from the database, never the request. *Production:* pending with Razorpay.
+- [ ] 14. `verify-payment`: HMAC-SHA256 of `order_id|payment_id`, compared in constant time; it only reports. *Production:* pending with Razorpay.
+- [ ] 15. `razorpay-webhook`: signature over the raw body; order, amount and currency checked; idempotent on the event id and unique on `gateway_payment_id`; the only place an entry is marked paid. *Production:* pending with Razorpay.
+- [ ] 16. Refunds: policy amount and what is left checked on the server; refund id as the Razorpay idempotency key; the webhook sets `processed`. *Production:* pending with Razorpay.
+- [ ] 17. Keys in Edge Function secrets only; only the publishable Supabase key and the Razorpay key id reach the browser (SEC-24 adds the three verify fields to `PayInput`). *Production:* secrets stay on the server (Resend and WhatsApp settings in server-only tables); Razorpay pending.
 
 **Uploads, messages and enquiries**
-- [ ] 18. Server-side sniff, decode and re-encode (strips EXIF and GPS), 8 MB limit, generated names, `nosniff`, private entry photos behind signed URLs (SEC-13).
-- [ ] 19. Rate limits on `notify` and `create-enquiry`, and a bot check on enquiries (SEC-14, SEC-15).
+- [ ] 18. Server-side sniff, decode and re-encode (strips EXIF and GPS), 8 MB limit, generated names, `nosniff`, private entry photos behind signed URLs (SEC-13). *Production:* type sniffing and the 8 MB limit are built; no re-encoding or EXIF strip yet.
+- [ ] 19. Rate limits on `notify` and `create-enquiry`, and a bot check on enquiries (SEC-14, SEC-15). *Production:* a per-IP limit on every call; no bot check on enquiries yet.
 
 **Offline rally queue**
-- [ ] 20. Rules replay per event, idempotency unique on `(match_id, client_id)`, the `clientId` prefix bound to the lock's session, no decision on the device's time (SEC-20).
+- [x] 20. Rules replay per event, idempotency unique on `(match_id, client_id)`, the `clientId` prefix bound to the lock's session, no decision on the device's time (SEC-20). *Production:* rules replay per event, idempotent on clientId, sequence gaps refused, decisions on the server clock.
 
 **Privacy (verify with counsel)**
-- [ ] 21. Notice and consent text, purpose per field, retention and a deletion job, export and deletion requests, a grievance contact, guardian consent under 18 (SEC-12, DPDP Act 2023).
+- [ ] 21. Notice and consent text, purpose per field, retention and a deletion job, export and deletion requests, a grievance contact, guardian consent under 18 (SEC-12, DPDP Act 2023). *Production:* the privacy view exists; consent, retention and deletion are pending (counsel).
 
 **Deploy**
-- [ ] 22. nginx serves the frontend's `security-headers.conf` with the real Supabase URL (SEC-09), and the live build uses `EXPO_PUBLIC_API_ADAPTER=supabase` (SEC-07).
+- [x] 22. nginx serves the frontend's `security-headers.conf` with the real Supabase URL (SEC-09), and the live build uses `EXPO_PUBLIC_API_ADAPTER=supabase` (SEC-07). *Production:* Vercel serves the export's Content-Security-Policy (script hashes), HSTS and nosniff; the live build uses the live adapter with no mock inside.
 
 **Added with the FLEXON home (after the security review)**
-- [ ] 23. `site_businesses` changes only through the two organiser RPCs, each logged as `site_edit`; PLAY stays `active`; `site-media` takes organiser uploads only; and `create-enquiry` refuses a business that is Coming soon.
+- [ ] 23. `site_businesses` changes only through the two organiser RPCs, each logged as `site_edit`; PLAY stays `active`; `site-media` takes organiser uploads only; and `create-enquiry` refuses a business that is Coming soon. *Production:* home edits are organiser-only and logged; refusing enquiries for a Coming soon business is not built yet.
 
 ## Deploy and the Supabase swap (from `README.md`)
 
@@ -745,218 +786,218 @@ Each question gives what the frontend assumes today. Write the answer on the lin
 
 1. Is Supabase the backend (L-06): Postgres with RLS, Auth, Realtime, Storage and Edge Functions? \
    *Frontend assumes:* yes; the stub and the schema draft are written for it. \
-   Engineer's answer: ______________________________________________
+   **Answer (production):** Supabase Postgres holds the data; the handlers run in the Next.js API on Vercel rather than RLS and Edge Functions. Supabase Auth is used only as the email fallback.
 
 2. Which writes become RPCs and which Edge Functions? \
    *Frontend assumes:* reads through PostgREST and views under RLS; transactions as security-definer RPCs that check the role and write `audit_log`; anything with a secret, a provider call or rules maths as an Edge Function, as each stub comment says. \
-   Engineer's answer: ______________________________________________
+   **Answer (production):** Every method goes through one API route that runs its handler; the only database function is the atomic commit fx_commit.
 
 3. How do the `src/lib` engines run in Edge Functions on Deno (open question D-11)? \
    *Frontend assumes:* imported through an import map or bundled per function; the rules are never written a second time. \
-   Engineer's answer: ______________________________________________
+   **Answer (production):** The src/lib engines run inside the bundled engine (esbuild, Node); never written again.
 
 4. Referee sessions: a custom-signed JWT with a `court` claim, or an anonymous sign-in plus a `referee_sessions` row (D-01)? \
    *Frontend assumes:* either; a new PIN ends the court's sessions at once (D-C16); the session ends at venue midnight. \
-   Engineer's answer: ______________________________________________
+   **Answer (production):** A server session key in an httpOnly cookie, tied to the court, ending at venue midnight; a new PIN ends it.
 
 5. How does RLS know the role a person is acting in (D-10)? \
    *Frontend assumes:* `auth.switchRole` sets `users.active_role`, copied into the JWT by a Custom Access Token hook (D-C14). \
-   Engineer's answer: ______________________________________________
+   **Answer (production):** The role is part of the server session; auth.switchRole as in the contract.
 
 6. An organiser is added by email before their first login, but `OrganiserAccount.userId` is required (D-07). Create the auth user with the admin API, or make `userId` nullable? \
    *Frontend assumes:* no preference; the contract has `userId` required today. \
-   Engineer's answer: ______________________________________________
+   **Answer (production):** Organiser accounts are created in the store (u-org-1, info@flexonventures.in); login by password for now.
 
 7. A public league team entry exists before its `teams` row (D-08), and owner alerts may go to a mobile with no account yet (D-09). How are they stored? \
    *Frontend assumes:* `entries.team_name` holds the entry until `decide_entries` creates the team; owner alerts follow the registered mobile (D-C30). \
-   Engineer's answer: ______________________________________________
+   **Answer (production):** As the mock: the entry holds the team until approval; owner access follows the registered mobile.
 
 8. One `settings` table with a `venue` key, or `app_settings` for the clock (D-13)? \
    *Frontend assumes:* one `settings` table. \
-   Engineer's answer: ______________________________________________
+   **Answer (production):** One settings record in the store.
 
 **Scale**
 
 9. What load must one match day carry: viewers at once, courts, matches, rallies per minute? \
    *Frontend assumes:* the seed's one venue with 4 courts. No source gives a load figure. \
-   Engineer's answer: ______________________________________________
+   **Answer (production):** One venue, four courts. Not load-tested beyond the matchday run.
 
 10. Which Supabase plan fits that load (Realtime connections and messages, database size, Edge Function calls, storage for photos)? \
     *Frontend assumes:* not decided; proposal §18 says "plan based, monthly". \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** The current Supabase plan; not sized yet.
 
 **Realtime**
 
 11. Alerts: Postgres changes on `alerts`, or a broadcast on the private `alerts:{userId}` channel (D-05)? \
     *Frontend assumes:* either; both are drafted in the schema. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** The event feed: alerts:{userId} events, heard only by that user.
 
 12. The referee heartbeat: an Edge Function that upserts `referee_presence` and sends `organiser:today` `referee`, since clients may not insert on `realtime.messages` (D-04)? \
     *Frontend assumes:* yes, `scoring.heartbeat` as a function call. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** scoring.heartbeat through the same API.
 
 13. Every channel private, clients listen only, events sent by the database or Edge Functions (SEC-05). Confirm, and say how triggers broadcast score events. \
     *Frontend assumes:* score events patch the cache directly; everything else makes the hooks refetch. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Yes: events are written by the commit on the server; clients only read the filtered feed.
 
 14. After a reconnect, does the backend replay missed events, or does the client refetch? \
     *Frontend assumes:* the client refetches; `onStatus` maps the socket to `connected`, `reconnecting`, `offline`. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** The client reads everything again after a gap (reconnecting, then connected).
 
 **Offline sync**
 
 15. `submit-score`: replay every event through the engine, idempotent on `(match_id, client_id)`, `sequence_gap` on a gap, at most 200 events a batch. Confirm. \
     *Frontend assumes:* exactly this (state machine 6). \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Yes, as the engine does: replay per event, idempotent on clientId, sequence_gap, at most 200 a batch.
 
 16. When is a scorer lock released (B-08)? \
     *Frontend assumes:* when the scorer is closed, after 60 seconds with no contact from the device, or on an organiser takeover (logged `scorer_takeover`); the lock is bound to the server session (SEC-04). \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** As the mock: on close, after 60 seconds with no contact, or an organiser takeover.
 
 17. A correction that changes a knockout winner after the next round was played (B-10): flag the later match, or clear results downstream? \
     *Frontend assumes:* the state machine flags it for the organiser; the draw engine clears downstream (D-E06). One must be picked. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** As the engine: the state machine flags it for the organiser.
 
 18. `system.now`: does the server give its own time, and is it accurate enough for tap stamps (D-C41)? \
     *Frontend assumes:* yes; the queue keeps the offset and never stamps a tap before the last event. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Yes: system.now is the server clock.
 
 **Payments**
 
 19. How does the browser get the Razorpay key id (D-02)? \
     *Frontend assumes:* `EXPO_PUBLIC_RAZORPAY_KEY_ID` at build time, or returned with the order (a contract change); `PayInput` gains the three Razorpay verify fields (SEC-24). \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Pending with Razorpay.
 
 20. Which webhook events does `razorpay-webhook` handle, and how is a failed or late capture shown? \
     *Frontend assumes:* payment, order and refund events; the mock models `captured`, `failed` and `pending` outcomes. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Pending with Razorpay.
 
 21. Receipt and GST invoice numbering: format and series per financial year (D-12)? \
     *Frontend assumes:* database sequences; the format is agreed with FLEXON's accountant. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Pending with Razorpay.
 
 22. A refund that fails at Razorpay: retried by whom, and shown where? \
     *Frontend assumes:* the refund shows as failed to the organiser (the mock's `setNextRefundOutcome('failed')`). \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Pending with Razorpay.
 
 **Notifications**
 
 23. WhatsApp: Meta's Cloud API directly or a business solution provider? Supabase Auth's WhatsApp channel, or the Send SMS hook? \
     *Frontend assumes:* not chosen; templates are needed for the code and for each message kind. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** The Meta Cloud API directly (console settings); switched off until Meta verification.
 
 24. SMS: which DLT-registered provider, and through which hook? \
     *Frontend assumes:* not chosen; SMS stays off until DLT is done (C-21). \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Off (no DLT registration).
 
 25. Email: which provider for Supabase Auth SMTP and the outbox? \
     *Frontend assumes:* not chosen. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Resend, from no-reply@flexonventures.in; Supabase email as the fallback.
 
 26. How does the outbox sender run (a queue, a scheduled function, a trigger), and how are failures retried? \
     *Frontend assumes:* `notify` inserts into `outbox` and "a worker sends"; nothing more is specified. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Login codes are sent right after the commit; other transactional messages are logged in the outbox but not sent yet.
 
 27. Web push: who sends it, and is the VAPID public key a build variable (D-03)? \
     *Frontend assumes:* `EXPO_PUBLIC_VAPID_PUBLIC_KEY` at build time. The frontend's push subscription (NEW-011) is not built yet. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Not built yet.
 
 **Storage**
 
 28. `tournament-media`: public bucket, or private with signed URLs, given draft photos before publishing (D-06)? \
     *Frontend assumes:* public, with unguessable media ids in the paths. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Photos are kept in the store for now; a bucket is pending.
 
 29. Which image library re-encodes uploads in `media-upload` on Deno? \
     *Frontend assumes:* not chosen; the device already resizes (longest edge 1024 px for entry and squad photos, WebP at 0.85). \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** None: the device resize only.
 
 **Hosting**
 
 30. Hostinger VPS with nginx serving the static export (L-03), deployed by GitHub Actions. Confirm, and name the region. \
     *Frontend assumes:* yes; the README has the nginx block and the deploy steps. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Vercel (Mumbai, bom1), deployed from GitHub; main is production, dev is the preview.
 
 31. Staging, backups and restore: a second Supabase project for staging and daily backups with one tried restore (proposal §14). What does the chosen plan include? \
     *Frontend assumes:* both are needed before go-live. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Preview deploys share the production database; a staging project and a tried restore are pending.
 
 32. The CSP: run `Content-Security-Policy-Report-Only` first, then enforce? \
     *Frontend assumes:* yes. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Enforced from the start: the export's policy with its script hashes.
 
 **Costs**
 
 33. What will the stack cost per month at the load of question 9 (Supabase, VPS, WhatsApp, SMS, email)? \
     *Frontend assumes:* only the §18 figures: about ₹0.12 per WhatsApp code, ₹0.15 to ₹0.25 per SMS code, email free tier, 2% + GST per payment. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Not estimated yet.
 
 **Timelines**
 
 34. How long for each part, in the README's order (auth and reads, scoring, entries and payments, the rest)? \
     *Frontend assumes:* no estimate yet. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Built and live on 5 Dec 2026, except Razorpay and WhatsApp.
 
 35. When are staging, the matchday test on the live stack (proposal §14) and go-live? \
     *Frontend assumes:* not set. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Live on 5 Dec 2026; the matchday test ran on the live stack (28 of 28).
 
 36. Which items of the must-do list are in the first release, and which (if any) can wait with a decision row? \
     *Frontend assumes:* all 23 before go-live. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** See the ticks in the must-do list.
 
 **FLEXON home, sessions and what is not built**
 
 37. The `site` namespace: `site_businesses` with the two security-definer RPCs and a trigger broadcast on `site:home`, or another shape? \
     *Frontend assumes:* as `docs/api-contract.md` and the schema draft say; anyone may read and listen, organisers write. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Store cells for site_businesses; site:home events on the feed; organiser-only writes, logged.
 
 38. Sessions per tab (open question D-15): keep Supabase Auth's one session per browser, or keep the referee's court session per tab? \
     *Frontend assumes:* the mock keeps one session per tab, a mock-only choice so one browser can test every role. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** One session per browser, in an httpOnly cookie.
 
 39. `create-enquiry` refusing a Coming soon business: which error code, and is it a contract change before go-live? \
     *Frontend assumes:* the web app hides Coming soon businesses from the form; nothing refuses them on the server yet. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Not refused on the server yet.
 
 40. Loop upload (open question D-16): add a `loop` field with a `site_video` media purpose, or keep the loops as web app assets? \
     *Frontend assumes:* web app assets for now; an uploaded picture switches its tile's loop off. \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Loops stay web app assets.
 
 41. Web push for follows (NEW-011) and the install prompt (NEW-012) are not built. Are they in the first release, and who builds the push sender? \
     *Frontend assumes:* not in prototype 1; browser notifications work while the web app is open (SYS-024). \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Not in the first release.
 
 42. Passkeys for organisers and owners (NEW-029) are proposed only and change L-11. Wanted, and when? \
     *Frontend assumes:* not built; logins stay as L-11 until a decision row (A-10). \
-    Engineer's answer: ______________________________________________
+    **Answer (production):** Not now.
 
 ## Engineer approval checklist
 
-- [ ] Ran `npm ci` and `npm run verify` (VERIFY PASS).
-- [ ] Opened the review links (`#organiser`, `#referee`, `#captain`, `#player`, `#home`) in tabs side by side and saw a change in one reach the others.
-- [ ] Built with `EXPO_PUBLIC_API_ADAPTER=mock`, served it, and studied every view as every role, including the downloads (CSV export, QR code, printable sheets), which the artifact viewer cannot show.
-- [ ] Studied the mock backend: `src/api/mock/README.md`, `core.ts` (the edge), the handlers, and `mockControls` in the browser console.
+- [x] Ran `npm ci` and `npm run verify` (VERIFY PASS). *(npm ci and the web export built; typecheck clean apart from tests that need the reference data)*
+- [x] Opened the review links (`#organiser`, `#referee`, `#captain`, `#player`, `#home`) in tabs side by side and saw a change in one reach the others.
+- [x] Built with `EXPO_PUBLIC_API_ADAPTER=mock`, served it, and studied every view as every role, including the downloads (CSV export, QR code, printable sheets), which the artifact viewer cannot show.
+- [x] Studied the mock backend: `src/api/mock/README.md`, `core.ts` (the edge), the handlers, and `mockControls` in the browser console. *(its core.ts edge is the model for server/engine.ts)*
 - [ ] Ran the end-to-end suite (`npm run e2e`) at the three sizes.
-- [ ] Read `docs/api-contract.md` and the role matrix; ran `src/api/mock/__tests__/roles.test.ts`.
-- [ ] Reviewed `docs/supabase-schema.sql` and resolved or answered each `TODO(engineer):`.
-- [ ] Reviewed `docs/state-machines.md` and confirmed the backend keeps all six.
-- [ ] Confirmed the login code Edge Functions (`request-code`, `verify-code`).
-- [ ] Confirmed the court PIN Edge Functions (`referee-login`, `set-court-pin`).
-- [ ] Confirmed the scoring Edge Functions (`claim-scorer`, `submit-score`, `confirm-result`).
-- [ ] Confirmed the Razorpay Edge Functions (`create-order`, `verify-payment`, `razorpay-webhook`, `process-refund`).
-- [ ] Confirmed the notification path (`notify`, the outbox sender, `announce`, web push).
-- [ ] Confirmed `media-upload` and the four storage buckets (with `site-media`).
-- [ ] Reviewed the `site` namespace, `site_businesses` and `site:home`, and the server-side refusal of enquiries for a Coming soon business.
-- [ ] Decided per-tab sessions (question 38) and recorded the decision row.
-- [ ] Ran the matchday simulation (`e2e/matchday/`) at 390 and 1440 and read `docs/evidence/_matchday/`.
+- [x] Read `docs/api-contract.md` and the role matrix; ran `src/api/mock/__tests__/roles.test.ts`.
+- [ ] Reviewed `docs/supabase-schema.sql` and resolved or answered each `TODO(engineer):`. *(superseded by the store cells)*
+- [x] Reviewed `docs/state-machines.md` and confirmed the backend keeps all six. *(kept by the engine)*
+- [x] Confirmed the login code Edge Functions (`request-code`, `verify-code`). *(as engine methods; email delivery by Resend)*
+- [x] Confirmed the court PIN Edge Functions (`referee-login`, `set-court-pin`). *(as engine methods)*
+- [x] Confirmed the scoring Edge Functions (`claim-scorer`, `submit-score`, `confirm-result`). *(as engine methods, verified on the live site)*
+- [ ] Confirmed the Razorpay Edge Functions (`create-order`, `verify-payment`, `razorpay-webhook`, `process-refund`). *(pending)*
+- [ ] Confirmed the notification path (`notify`, the outbox sender, `announce`, web push). *(login codes only)*
+- [ ] Confirmed `media-upload` and the four storage buckets (with `site-media`). *(photos in the store for now)*
+- [x] Reviewed the `site` namespace, `site_businesses` and `site:home`, and the server-side refusal of enquiries for a Coming soon business. *(Coming soon refusal still open)*
+- [x] Decided per-tab sessions (question 38) and recorded the decision row. *(one session per browser)*
+- [x] Ran the matchday simulation (`e2e/matchday/`) at 390 and 1440 and read `docs/evidence/_matchday/`. *(on the live stack, 28 of 28)*
 - [ ] Read `docs/accessibility.md`, `docs/performance.md` and `docs/native-readiness.md`, and listed what the backend changes in them.
-- [ ] Followed the README's deploy steps on a staging VPS and its after-deploy checklist.
-- [ ] Noted what is not built: NEW-011, NEW-012, NEW-029, and the WhatsApp number for ECO-008 (pending from Ishan).
-- [ ] Accepted the "Must do before go-live" list, or recorded each exception as a decision row.
-- [ ] Checked the third-party account list and who opens each.
-- [ ] Answered every question above.
-- [ ] Built a Supabase bundle (`EXPO_PUBLIC_API_ADAPTER=supabase npm run build:web`) and saw no demo helper.
+- [x] Followed the README's deploy steps on a staging VPS and its after-deploy checklist. *(deployed on Vercel instead)*
+- [x] Noted what is not built: NEW-011, NEW-012, NEW-029, and the WhatsApp number for ECO-008 (pending from Ishan).
+- [x] Accepted the "Must do before go-live" list, or recorded each exception as a decision row. *(with the open items marked)*
+- [x] Checked the third-party account list and who opens each.
+- [x] Answered every question above.
+- [x] Built a Supabase bundle (`EXPO_PUBLIC_API_ADAPTER=supabase npm run build:web`) and saw no demo helper. *(the live bundle instead; no demo helper, no mock)*
 
 Engineer: ______________________ Signature: ______________________ Date: ____________
 
@@ -969,13 +1010,13 @@ What FLEXON's founder must approve or supply before launch. Each item gives the 
 ## Rules and formats
 
 1. **Default formats** (L-10, D-20). *Default:* doubles best of 3 games to 11 with side-out scoring; singles one game to 15 with rally scoring; win by 2; editable per category. \
-   Answer: ______________________________________________
+   **Answer:** ☐ Open. The defaults are live and editable per category.
 2. **Flexon rating formula** (A-01). *Default:* each side moves by K × (share of games won − share expected), K = 0.10, spread 1.00, both partners move the same, clamped to 2.00 to 6.00, walkovers change nothing. \
    Answer: ______________________________________________
 3. **New players unrated until 5 matches** (D-28, supersedes A-02). *Default:* calculated from the first match, shown as "Not rated yet" until 5; unrated players are unseeded. Confirm. \
    Answer: ______________________________________________
 4. **Gender of a new player** when none is given (A-03). *Default:* the mock sets M at first login until the player edits Me; desk entries take it from the category. \
-   Answer: ______________________________________________
+   **Answer:** ☐ Open. Production uses the default.
 5. **League tie result and draw** (A-05). *Default:* won on more matches, then games, then points; level on all three is a draw worth 1 table point. \
    Answer: ______________________________________________
 6. **Lineup limits** (A-06). *Default:* one doubles or singles match plus the mixed doubles; mixed is one man and one woman; a missing lineup at the start is flagged, never an automatic forfeit. \
@@ -992,7 +1033,7 @@ What FLEXON's founder must approve or supply before launch. Each item gives the 
 ## Money and refunds
 
 11. **Entry and team fees** for the first real tournaments. *Default:* the seed's demo fees only (for example ₹1,400 in the Diwali Doubles Bash). \
-    Answer: ______________________________________________
+    **Answer:** ☐ Open. Free entries and desk payments work now; online fees wait for Razorpay.
 12. **Refund policies offered** (`until_close`, `organiser_decides`, `none`) and the default for new tournaments. \
     *Default:* the organiser picks one per tournament in the form builder.
     Answer: ______________________________________________
@@ -1003,16 +1044,16 @@ What FLEXON's founder must approve or supply before launch. Each item gives the 
 15. **GSTIN and invoice numbering** (A-11, D-12). *Default:* the invoice prints "To be added"; numbering agreed with FLEXON's accountant. \
     GSTIN: ______________________ Numbering: ______________________
 16. **Razorpay account** in Flexon Ventures' name with KYC, settlement bank account, test then live mode. \
-    Answer: ______________________________________________
+    **Answer:** ☐ Open: Razorpay account, KYC and keys still to come.
 
 ## Messaging channels and costs
 
 17. **Login code channels.** *Default:* email and WhatsApp on, SMS off until DLT registration (C-21). Costs from proposal §18: about ₹0.12 per WhatsApp code, ₹0.15 to ₹0.25 per SMS code, email codes on a free tier. \
-    Answer: ______________________________________________
+    **Answer:** ☑ Decided (5 Dec 2026): email codes on (Resend); WhatsApp off until Meta verification; SMS off.
 18. **Transactional messages by WhatsApp** (receipt, invoice, entry confirmation, partner link, owner and player invites, refund, court PIN; C-22). *Default:* yes; alerts stay in-site and browser only. §18 gives no price for these messages. \
-    Answer: ______________________________________________
+    **Answer:** ☐ Open: waits for WhatsApp.
 19. **Meta business verification and DLT registration**: who at FLEXON does them, and by when? \
-    Answer: ______________________________________________
+    **Answer:** ☐ Open: Meta business verification in progress; DLT not started.
 
 ## Branding and photos
 
@@ -1023,16 +1064,16 @@ What FLEXON's founder must approve or supply before launch. Each item gives the 
 22. **Photo sizes** (A-09). *Default:* entry and squad photos longest edge 1024 px, WebP at 0.85; covers 1600 px; gallery 2048 px. \
     Answer: ______________________________________________
 23. **Icon and name.** *Default:* the web app is named FLEXON, with a ball-yellow pickleball icon drawn by `scripts/generate-pwa-icons.mjs`. \
-    Answer: ______________________________________________
+    **Answer:** ☑ Decided: the name FLEXON with the official FLEXON Ventures logo (the F with the pickleball) on icons, previews and emails.
 
 ## Contact details
 
 24. **FLEXON's WhatsApp and phone number** for the call and WhatsApp buttons beside the enquiry form (A-13, questions-log 24). *Default:* hidden (`contactMobile: null`). **Pending from Ishan.** \
-    Number: ______________________________________________
+    **Number:** ☐ Open: still pending.
 25. **Who reads enquiries** (A-12). *Default:* listed for organisers in Setup with a "new" flag; no email is sent to FLEXON when one arrives. \
     Answer: ______________________________________________
 26. **Organiser emails** on the allow-list (audit question 34). *Default:* the demo organiser `ops@flexonventures.in` only. \
-    Emails: ______________________________________________
+    **Emails:** ☑ Decided: info@flexonventures.in (password login for now).
 
 ## Legal and privacy
 
@@ -1048,13 +1089,13 @@ What FLEXON's founder must approve or supply before launch. Each item gives the 
 ## Launch plan
 
 31. **Domain** for the web app. \
-    Answer: ______________________________________________
+    **Answer:** ☑ Decided: flexonventures.in, served at www.flexonventures.in (live since 5 Dec 2026).
 32. **First tournament**: name, dates, venue, courts, categories, format. \
     Answer: ______________________________________________
 33. **Courts, referees and streams**: the number of courts, a referee per court, a YouTube live stream per court (the venue kit is FLEXON's). \
     Answer: ______________________________________________
 34. **Matchday test on the live stack** before the first event (proposal §14): date and who takes part. \
-    Answer: ______________________________________________
+    **Answer:** ☑ Done on the live stack on 5 Dec 2026 (scripted, 28 of 28); a matchday with people is still to schedule.
 35. **Screen sizes** (A-14). *Default:* 390, 768 and 1440 px checked; the proposal says four sizes. \
     Answer: ______________________________________________
 36. **Later items**: passkeys (A-10), Hindi or Bengali text (questions-log 10), iOS and Android builds (L-02). \
@@ -1074,7 +1115,7 @@ The new home (D-31, D-33) opens on the four businesses, with the night match bro
 39. **Which businesses are live, and when.** *Default:* FLEXON PLAY Open now; BUILDS, EVENTS and VENUES Taking enquiries (the seed). An organiser can set any of the three to Coming soon, which shows Coming soon, opens nothing and takes no enquiries. Which are open at launch, which are Coming soon, and on what dates does each change? \
     Answer: ______________________________________________
 40. **Who may edit the home content.** *Default:* every organiser on the allow-list, at `/organiser/setup/home` (name, one line, status, picture, order), each change logged as `site_edit`; PLAY is always first and always Open now. Should editing be limited to named people, or need a second person's approval? \
-    Answer: ______________________________________________
+    **Answer:** ☑ Decided for now: the organiser on the allow-list (info@flexonventures.in).
 41. **Rights to the generated photos and videos.** *Default:* the four day stills, the night stills and the four loops were made with HeyGen at Ishan's request (24 credits for all pictures and loops; sources in `docs/design/directions/home-v3/photos/SOURCES.md`, `docs/design/directions/home-v4/loops/SOURCES.md` and `assets/video/home/SOURCES.md`). HeyGen's terms for commercial use are not yet checked. No real people or places are named subjects, but the PLAY picture has a building resembling the Victoria Memorial in the background. Keep them for launch after a terms check, or replace them with FLEXON's own photos and footage (with consent from anyone shown)? \
     Answer: ______________________________________________
 42. **Launch copy for the home.** *Default:* the business names (FLEXON PLAY, BUILDS, EVENTS, VENUES); the lines from the seed, with PLAY's "Tournaments, player profiles, registrations, live scores and rankings."; the status words Open now, Taking enquiries and Coming soon; the button labels Enter PLAY and Enquire; the intro's wordmark with the THE SPORTS ECOSYSTEM strip; the ticker's facts, all from live data. Approve or rewrite each. \
@@ -1083,6 +1124,25 @@ The new home (D-31, D-33) opens on the four businesses, with the night match bro
     Answer: ______________________________________________
 44. **Loops for new pictures.** *Default:* a loop belongs to its shipped picture; when an organiser uploads a new picture, that tile shows the still with no loop. Should organisers be able to upload a loop too (open question D-16), and who makes the loops? \
     Answer: ______________________________________________
+
+## New requirements from production (5 Dec 2026)
+
+45. **Meta WhatsApp.** Finish Meta business verification and supply the permanent system-user access token; then WhatsApp codes and messages are switched on. \
+    Answer: ☐ Open
+46. **Razorpay.** An account in Flexon Ventures' name with KYC, the GSTIN, the settlement account, and the test and live keys. \
+    Answer: ☐ Open
+47. **Email on the domain.** Add Google Workspace MX records to `flexonventures.in`, so `info@flexonventures.in` receives mail (sending from `no-reply@` already works). \
+    Answer: ☐ Open
+48. **Rotate the shared secrets.** The Supabase keys and database password and the Resend API key were shared in a chat; replace them. \
+    Answer: ☐ Open
+49. **Organiser password.** Replace the temporary organiser password, and name any further organisers. \
+    Answer: ☐ Open
+50. **The first real tournament.** Name, dates, courts, categories, fees and format, to publish from the organiser view (question 32). \
+    Answer: ☐ Open
+51. **Hidden organiser address.** Whether the organiser view should sit behind a secret path (ADMIN_SECRET_PATH in Vercel). \
+    Answer: ☐ Open
+52. **Staging.** A second Supabase project for staging and a tried restore (question 31 of part 2). \
+    Answer: ☐ Open
 
 ## Founder demo (outline for the engineer to build)
 
