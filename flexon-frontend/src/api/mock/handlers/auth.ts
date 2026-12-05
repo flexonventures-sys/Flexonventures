@@ -169,7 +169,14 @@ export const auth: Handlers<'auth'> & { demoCodeHint: Handler<(typeof mockOnlySp
   requestCode: (input, ctx) => {
     const { db } = ctx;
     const destination = input.channel === 'email' ? input.email.toLowerCase() : input.mobile;
-    const owned = input.channel === 'email' ? { teamIds: [], pausedTeamIds: [] } : ownerTeams(db, { id: '', mobile: input.mobile });
+    // A captain may also log in by email: the email on the player profile that carries the registered, proven mobile.
+    const owned =
+      input.channel === 'email'
+        ? db.contacts
+            .filter((c) => c.email?.toLowerCase() === destination)
+            .map((c) => ownerTeams(db, { id: '', mobile: null, playerId: c.playerId }))
+            .reduce((all, t) => ({ teamIds: [...all.teamIds, ...t.teamIds], pausedTeamIds: [...all.pausedTeamIds, ...t.pausedTeamIds] }), { teamIds: [] as string[], pausedTeamIds: [] as string[] })
+        : ownerTeams(db, { id: '', mobile: input.mobile });
     const isOwner = owned.teamIds.length + owned.pausedTeamIds.length > 0;
     const isOrganiserEmail = input.channel === 'email' && db.organisers.some((o) => o.email.toLowerCase() === destination);
     const isKnownPlayer = db.contacts.some((c) => c.mobile === destination);

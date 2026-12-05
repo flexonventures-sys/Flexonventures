@@ -1,6 +1,6 @@
 /**
- * ORG-001: the organiser login. Organiser or Referee; organisers get a six-digit code at a work email on the
- * allow-list; Referee goes to the court and PIN login at /ref. Links to the team owner view and the Sports
+ * ORG-001: the organiser login. Organiser or Referee; organisers log in with a work email on the allow-list and
+ * their password (for now, in place of the email code); Referee goes to the court and PIN login at /ref. Links to the team owner view and the Sports
  * Hub (C-08). An organiser who is logged in goes straight to Today.
  */
 import { useRouter } from 'expo-router';
@@ -8,11 +8,9 @@ import Head from 'expo-router/head';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
-import { useSession, type ApiFailure } from '@/api/hooks';
+import { useSession } from '@/api/hooks';
+import { organiserPasswordLogin } from '@/api/organiser-login';
 import { orgOps } from '@/copy/organiser-ops';
-import type { CodeRequest } from '@/contract';
-import { formatTime } from '@/lib/format';
-import { CodeStep } from '@/features/play/account/CodeStep';
 import { Ball, Button, CourtPerspective, Field, Screen, Seg, Text, TextLink } from '@/ui';
 
 type As = 'organiser' | 'referee';
@@ -20,11 +18,12 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function LoginScreen() {
   const router = useRouter();
-  const { session, requestCode } = useSession();
+  const { session } = useSession();
   const [as, setAs] = useState<As>('organiser');
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [request, setRequest] = useState<{ request: CodeRequest; at: number } | null>(null);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (session?.role === 'organiser') router.replace('/organiser/today');
@@ -39,21 +38,16 @@ export function LoginScreen() {
     setError(null);
     const value = email.trim();
     if (!EMAIL.test(value)) return setError(orgOps.login.emailInvalid);
-    try {
-      const sent = await requestCode.mutateAsync({ channel: 'email', role: 'organiser', email: value });
-      setRequest({ request: sent, at: Date.now() });
-    } catch (e) {
-      const failure = e as ApiFailure;
-      // SEC-06: Send code answers every email alike, so a refusal here is a limit or a typing slip, never "not listed".
-      const retryAt = typeof failure.params?.retryAt === 'string' ? formatTime(failure.params.retryAt) : null;
-      setError(
-        failure.code === 'too_many_attempts' || failure.code === 'rate_limited'
-          ? orgOps.login.tooMany(retryAt)
-          : failure.code === 'validation'
-            ? orgOps.login.emailInvalid
-            : orgOps.login.failed,
-      );
+    if (!password) return setError(orgOps.login.passwordMissing);
+    setBusy(true);
+    const result = await organiserPasswordLogin(value, password);
+    setBusy(false);
+    if (result.ok) {
+      // A full load reads the new session everywhere.
+      window.location.replace('/organiser/today');
+      return;
     }
+    setError(result.code === 'wrong_password' ? orgOps.login.wrongPassword : result.code === 'rate_limited' ? orgOps.login.tooMany(null) : orgOps.login.failed);
   };
 
   return (
@@ -107,25 +101,6 @@ export function LoginScreen() {
               <Text variant="body">{orgOps.login.refereeNote}</Text>
               <Button label={orgOps.login.refereeGo} onPress={() => router.navigate('/ref')} testID="login-referee" />
             </View>
-          ) : request ? (
-            <View className="gap-3">
-              <Text variant="body" tone="muted" role="status" testID="login-sent-any">
-                {orgOps.login.sentAny}
-              </Text>
-              <CodeStep
-                key={request.request.id}
-                request={request.request}
-                receivedAt={request.at}
-                channelName={orgOps.login.channel}
-                onRequest={(r) => setRequest({ request: r, at: Date.now() })}
-                onVerified={() => router.replace('/organiser/today')}
-                onRenew={() => void send()}
-                submitLabel={orgOps.login.verify}
-              />
-              <View className="self-start">
-                <Button label={orgOps.login.change} variant="ghost" size="sm" onPress={() => setRequest(null)} testID="login-change" />
-              </View>
-            </View>
           ) : (
             <View className="gap-4" testID="login-form">
               <Field
@@ -133,16 +108,26 @@ export function LoginScreen() {
                 value={email}
                 onChangeText={setEmail}
                 hint={orgOps.login.emailHint}
-                error={error ?? undefined}
                 inputMode="email"
                 keyboardType="email-address"
                 autoComplete="email"
                 autoCapitalize="none"
                 autoCorrect={false}
-                onSubmitEditing={() => void send()}
                 testID="login-email"
               />
-              <Button label={orgOps.login.send} onPress={() => void send()} loading={requestCode.isPending} testID="login-send" />
+              <Field
+                label={orgOps.login.password}
+                value={password}
+                onChangeText={setPassword}
+                error={error ?? undefined}
+                secureTextEntry
+                autoComplete="current-password"
+                autoCapitalize="none"
+                autoCorrect={false}
+                onSubmitEditing={() => void send()}
+                testID="login-password"
+              />
+              <Button label={orgOps.login.signIn} onPress={() => void send()} loading={busy} testID="login-send" />
             </View>
           )}
           <View className="mt-4 border-t border-line pt-3">

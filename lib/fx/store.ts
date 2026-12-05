@@ -9,7 +9,7 @@ import * as engine from "./engine.mjs";
 import type { CallOutcome, Db, Session } from "./engine.mjs";
 import { db } from "@/lib/supabase";
 
-const ORGANISERS = (process.env.FX_ORGANISERS || "admin@flexon-sports.test:Flexon Admin,ops@flexonventures.in:Flexon Ops")
+const ORGANISERS = (process.env.FX_ORGANISERS || "info@flexonventures.in:Flexon Admin")
   .split(",").map((s) => s.trim()).filter(Boolean)
   .map((s) => { const [email, name] = s.split(":"); return { email: email.trim(), name: (name || "Flexon").trim() }; });
 

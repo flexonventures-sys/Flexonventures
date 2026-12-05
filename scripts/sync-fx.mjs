@@ -9,6 +9,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { brand } from "./brand-fx.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(root, "flexon-frontend", process.env.DIST_DIR || "dist-live");
@@ -57,6 +58,10 @@ for (const name of readdirSync(homeSrc)) {
   cpSync(join(homeSrc, name), join(pub, out));
   copied.push(out);
 }
+
+// The official logo in the browser icons and the link previews (brand-fx.mjs).
+const branded = await brand(root, copied.filter((f) => f.endsWith(".html")));
+for (const f of branded) if (!copied.includes(f)) copied.push(f);
 
 // Static pages before dynamic shells, so /play/t/:id never shadows a page of the same depth.
 routes.sort((a, b) => Number(a.source.includes(":")) - Number(b.source.includes(":")) || b.source.length - a.source.length);

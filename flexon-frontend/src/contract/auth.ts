@@ -66,7 +66,7 @@ export const SESSION_POLICY = {
 export const RequestCodeInputSchema = z.discriminatedUnion('channel', [
   z.object({ channel: z.literal('whatsapp'), role: z.enum(['player', 'owner']).optional(), mobile: PhoneSchema }),
   z.object({ channel: z.literal('sms'), role: z.literal('player').optional(), mobile: PhoneSchema }),
-  z.object({ channel: z.literal('email'), role: z.enum(['player', 'organiser']).optional(), email: EmailSchema }),
+  z.object({ channel: z.literal('email'), role: z.enum(['player', 'owner', 'organiser']).optional(), email: EmailSchema }),
 ]);
 export type RequestCodeInput = z.infer<typeof RequestCodeInputSchema>;
 

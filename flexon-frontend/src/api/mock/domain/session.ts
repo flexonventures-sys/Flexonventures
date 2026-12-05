@@ -3,10 +3,25 @@ import { type Instant, type Role, SESSION_POLICY, type Session, type User } from
 
 import type { Db } from '../db';
 
-export function ownerTeams(db: Db, user: { id: string; mobile: string | null }) {
+/**
+ * The mobile on a player's profile, when it is proven: verified with a code, or typed by an organiser at the desk.
+ * A captain who logs in by email owns the teams of this mobile; a mobile a player only typed never does.
+ */
+export function provenMobileOf(db: Db, playerId: string | null | undefined): string | null {
+  if (!playerId) return null;
+  const contact = db.contacts.find((c) => c.playerId === playerId);
+  if (!contact?.mobile) return null;
+  if (contact.mobileVerifiedAt) return contact.mobile;
+  const organisers = new Set(db.organisers.map((o) => o.userId as string));
+  const deskEntered = db.entries.some((e) => e.playerIds.includes(playerId as never) && organisers.has(e.createdBy));
+  return deskEntered ? contact.mobile : null;
+}
+
+export function ownerTeams(db: Db, user: { id: string; mobile: string | null; playerId?: string | null }) {
   // C-37: the entrant of a league team is its owner once the entry is approved, not while it waits or after a rejection.
   const isIn = (entryId: string) => ['confirmed', 'withdrawn'].includes(db.entries.find((e) => e.id === entryId)?.status ?? '');
-  const mine = db.teams.filter((t) => t.owner !== null && isIn(t.entryId) && (t.owner.userId === user.id || (user.mobile !== null && t.owner.mobile === user.mobile)));
+  const mobiles = new Set([user.mobile, provenMobileOf(db, user.playerId)].filter((m): m is string => !!m));
+  const mine = db.teams.filter((t) => t.owner !== null && isIn(t.entryId) && (t.owner.userId === user.id || mobiles.has(t.owner.mobile)));
   return { teamIds: mine.filter((t) => t.isAccessOn).map((t) => t.id), pausedTeamIds: mine.filter((t) => !t.isAccessOn).map((t) => t.id) };
 }
 

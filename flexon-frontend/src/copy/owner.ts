@@ -27,10 +27,17 @@ export const owner = {
 
   login: {
     title: 'Team owner',
-    intro: 'Log in with the mobile number the organiser registered for your team.',
+    intro: 'Log in with the mobile number the organiser registered for your team, or the email on your player profile.',
     mobile: 'Mobile number',
     send: 'Send code on WhatsApp',
     channelNote: 'Team owners get their code on WhatsApp.',
+    email: 'Email',
+    emailInvalid: 'Enter an email address with an @.',
+    sendEmail: 'Send code by email',
+    emailNote: 'The email on your player profile, with the mobile the organiser registered.',
+    useEmail: 'Use email instead',
+    useMobile: 'Use mobile instead',
+    codeSentEmailIfRegistered: (to: string) => `If ${to} belongs to a team owner, a 6-digit code is on its way by email.`,
     mobileInvalid: 'Enter a 10-digit mobile number.',
     notRegistered:
       'No team is registered with this number. Check it, or ask the organiser which number they registered.',

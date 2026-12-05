@@ -1,6 +1,6 @@
 /**
  * Owner login (OWN-001, OWN-017): the mobile the organiser registered for the team, then a six-digit code on
- * WhatsApp (L-11, no other channel). D-C33: every number gets the same code step ("if it is registered"), so
+ * WhatsApp (L-11), or by email to the player profile that carries that mobile (production). D-C33: every number gets the same code step ("if it is registered"), so
  * nobody learns which mobiles own teams; a paused team says so after the code. Links to the organiser view and the Sports Hub (C-08). Someone logged in as a player who also owns a
  * team continues as team owner with no new code (NEW-002).
  */
@@ -13,9 +13,10 @@ import { owner } from '@/copy/owner';
 import type { CodeRequest } from '@/contract';
 import { CodeStep } from '@/features/play/account/CodeStep';
 import { formatTime } from '@/lib/format';
-import { Button, CourtPerspective, PhoneInput, Text, TextLink } from '@/ui';
+import { Button, CourtPerspective, Field, PhoneInput, Text, TextLink } from '@/ui';
 
 const MOBILE = /^[6-9]\d{9}$/;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function refusal(error: ApiFailure): string {
   if (error.code === 'not_registered') return owner.login.notRegistered;
@@ -33,6 +34,8 @@ export function OwnerLoginScreen() {
   const router = useRouter();
   const { session, requestCode, switchRole } = useSession();
   const [mobile, setMobile] = useState('');
+  const [by, setBy] = useState<'whatsapp' | 'email'>('whatsapp');
+  const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [request, setRequest] = useState<{ request: CodeRequest; at: number } | null>(null);
 
@@ -43,13 +46,12 @@ export function OwnerLoginScreen() {
 
   const send = async () => {
     setError(null);
-    if (!MOBILE.test(mobile)) return setError(owner.login.mobileInvalid);
+    if (by === 'whatsapp' && !MOBILE.test(mobile)) return setError(owner.login.mobileInvalid);
+    if (by === 'email' && !EMAIL.test(email.trim())) return setError(owner.login.emailInvalid);
     try {
-      const sent = await requestCode.mutateAsync({
-        channel: 'whatsapp',
-        role: 'owner',
-        mobile: `+91${mobile}`,
-      });
+      const sent = await requestCode.mutateAsync(
+        by === 'email' ? { channel: 'email', role: 'owner', email: email.trim() } : { channel: 'whatsapp', role: 'owner', mobile: `+91${mobile}` },
+      );
       setRequest({ request: sent, at: Date.now() });
     } catch (e) {
       setError(refusal(e as ApiFailure));
@@ -112,12 +114,12 @@ export function OwnerLoginScreen() {
                   key={request.request.id}
                   request={request.request}
                   receivedAt={request.at}
-                  channelName="WhatsApp"
+                  channelName={by === 'email' ? 'email' : 'WhatsApp'}
                   onRequest={(r) => setRequest({ request: r, at: Date.now() })}
                   onVerified={() => router.replace('/owner/tie')}
                   onRenew={() => void send()}
                   submitLabel={owner.login.verify}
-                  sentLine={owner.login.codeSentIfRegistered(request.request.sentTo)}
+                  sentLine={by === 'email' ? owner.login.codeSentEmailIfRegistered(request.request.sentTo) : owner.login.codeSentIfRegistered(request.request.sentTo)}
                 />
                 <View className="mt-3 self-start">
                   <Button
@@ -131,17 +133,34 @@ export function OwnerLoginScreen() {
               </View>
             ) : (
               <View className="mt-6 gap-4" testID="owner-login-form">
-                <PhoneInput
-                  label={owner.login.mobile}
-                  value={mobile}
-                  onChangeDigits={setMobile}
-                  error={error ?? undefined}
-                  onSlab
-                  onSubmitEditing={() => void send()}
-                  testID="owner-mobile"
-                />
+                {by === 'email' ? (
+                  <Field
+                    label={owner.login.email}
+                    value={email}
+                    onChangeText={setEmail}
+                    error={error ?? undefined}
+                    onSlab
+                    inputMode="email"
+                    keyboardType="email-address"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    onSubmitEditing={() => void send()}
+                    testID="owner-email"
+                  />
+                ) : (
+                  <PhoneInput
+                    label={owner.login.mobile}
+                    value={mobile}
+                    onChangeDigits={setMobile}
+                    error={error ?? undefined}
+                    onSlab
+                    onSubmitEditing={() => void send()}
+                    testID="owner-mobile"
+                  />
+                )}
                 <Button
-                  label={owner.login.send}
+                  label={by === 'email' ? owner.login.sendEmail : owner.login.send}
                   variant="yellow"
                   icon="arrow"
                   fullWidth
@@ -150,8 +169,19 @@ export function OwnerLoginScreen() {
                   testID="owner-send"
                 />
                 <Text variant="meta" tone="on-slab-muted">
-                  {owner.login.channelNote}
+                  {by === 'email' ? owner.login.emailNote : owner.login.channelNote}
                 </Text>
+                <View className="self-start">
+                  <TextLink
+                    label={by === 'email' ? owner.login.useMobile : owner.login.useEmail}
+                    tone="on-slab"
+                    onPress={() => {
+                      setError(null);
+                      setBy(by === 'email' ? 'whatsapp' : 'email');
+                    }}
+                    testID="owner-login-by"
+                  />
+                </View>
               </View>
             )}
 

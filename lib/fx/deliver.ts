@@ -1,13 +1,14 @@
 // Login codes of the FLEXON web app leave here, after the call that made them committed.
 //   WhatsApp: the code itself, through the Meta Cloud API settings of the console (lib/otp, lib/whatsapp).
-//   Email:    Supabase Auth's email OTP carries the code (its 6-digit {{ .Token }} template); auth.verifyCode
-//             checks the typed code with Supabase first and then lets the engine's own checks run (route.ts).
+//   Email:    the code itself through Resend, in the FLEXON template with the logo (email.ts). Only if Resend refuses,
+//             Supabase Auth's email OTP carries a code instead, which auth.verifyCode checks with Supabase (route.ts).
 //   SMS:      off until DLT registration (handover C-21): never offered by the login settings.
 import { createClient } from "@supabase/supabase-js";
 import { getWhatsAppConfig } from "@/lib/otp";
 import { sendWhatsAppOtp } from "@/lib/whatsapp";
 import { supabaseAnonKey, supabaseUrl } from "@/lib/supabase";
 import type { Delivery } from "./engine.mjs";
+import { codeEmail, sendEmail } from "./email";
 
 const anon = () => createClient(supabaseUrl, supabaseAnonKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
@@ -21,8 +22,13 @@ export async function deliver(deliveries: Delivery[]): Promise<void> {
       if (d.channel === "whatsapp") {
         await sendWhatsAppOtp(d.destination, d.code, await getWhatsAppConfig());
       } else if (d.channel === "email") {
-        const { error } = await anon().auth.signInWithOtp({ email: d.destination, options: { shouldCreateUser: true } });
-        if (error) throw error;
+        try {
+          await sendEmail(d.destination, codeEmail(d.code));
+        } catch (error) {
+          console.error("Resend refused the code email, using Supabase:", (error as Error).message);
+          const { error: sbError } = await anon().auth.signInWithOtp({ email: d.destination, options: { shouldCreateUser: true } });
+          if (sbError) throw sbError;
+        }
       } else {
         throw new Error("SMS codes are switched off");
       }
