@@ -39,7 +39,8 @@ const routes = [];
 for (const rel of walk(dist)) {
   if (SKIP(rel)) continue;
   // A dynamic route's shell: "[id].html" is served as "__id__.html" (brackets do not survive URLs and rewrites).
-  const out = rel.replace(/\[(\w+)\]/g, "__$1__");
+  // Only the shells: the scripts they load keep their names ("[id]-<hash>.js"), as the pages reference them.
+  const out = rel.endsWith(".html") ? rel.replace(/\[(\w+)\]/g, "__$1__") : rel;
   mkdirSync(dirname(join(pub, out)), { recursive: true });
   cpSync(join(dist, rel), join(pub, out));
   copied.push(out);
