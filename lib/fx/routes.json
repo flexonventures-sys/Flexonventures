@@ -1,0 +1,197 @@
+{
+ "csp": "default-src 'self'; script-src 'self' 'sha256-67fhrP0+BkBqmgGGXTtgiVO/9EQs3QruYNU/7fnRkI8=' 'sha256-Q+1WuWvqD9NIEIiCmHeOAnTcr27FQ9N6qNJ4ev0SBeI=' 'sha256-heHq/3Ks22jhhkKYZBhoKKaMNeMO/MTBbyirIRfzYE0=' 'sha256-qftQwQKaV7BBX4BKtsX7qkeJtwDQbwbLdU0i2iGAhJA=' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://api.razorpay.com; frame-src https://www.youtube-nocookie.com https://checkout.razorpay.com https://api.razorpay.com; worker-src 'self'; manifest-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://api.razorpay.com; frame-ancestors 'none'",
+ "routes": [
+  {
+   "source": "/organiser/setup/enquiries",
+   "destination": "/organiser/setup/enquiries.html"
+  },
+  {
+   "source": "/organiser/setup/payments",
+   "destination": "/organiser/setup/payments.html"
+  },
+  {
+   "source": "/organiser/setup/streams",
+   "destination": "/organiser/setup/streams.html"
+  },
+  {
+   "source": "/organiser/setup/courts",
+   "destination": "/organiser/setup/courts.html"
+  },
+  {
+   "source": "/organiser/setup/logins",
+   "destination": "/organiser/setup/logins.html"
+  },
+  {
+   "source": "/organiser/setup/ticker",
+   "destination": "/organiser/setup/ticker.html"
+  },
+  {
+   "source": "/organiser/tournaments",
+   "destination": "/organiser/tournaments.html"
+  },
+  {
+   "source": "/organiser/setup/home",
+   "destination": "/organiser/setup/home.html"
+  },
+  {
+   "source": "/organiser/setup/qr",
+   "destination": "/organiser/setup/qr.html"
+  },
+  {
+   "source": "/organiser/entries",
+   "destination": "/organiser/entries.html"
+  },
+  {
+   "source": "/organiser/players",
+   "destination": "/organiser/players.html"
+  },
+  {
+   "source": "/play/tournaments",
+   "destination": "/play/tournaments.html"
+  },
+  {
+   "source": "/organiser/board",
+   "destination": "/organiser/board.html"
+  },
+  {
+   "source": "/organiser/setup",
+   "destination": "/organiser/setup/index.html"
+  },
+  {
+   "source": "/organiser/today",
+   "destination": "/organiser/today.html"
+  },
+  {
+   "source": "/play/pickleball",
+   "destination": "/play/pickleball.html"
+  },
+  {
+   "source": "/owner/fixtures",
+   "destination": "/owner/fixtures.html"
+  },
+  {
+   "source": "/owner/payments",
+   "destination": "/owner/payments.html"
+  },
+  {
+   "source": "/organiser/new",
+   "destination": "/organiser/new.html"
+  },
+  {
+   "source": "/owner/lineup",
+   "destination": "/owner/lineup.html"
+  },
+  {
+   "source": "/play/formats",
+   "destination": "/play/formats.html"
+  },
+  {
+   "source": "/play/matches",
+   "destination": "/play/matches.html"
+  },
+  {
+   "source": "/play/players",
+   "destination": "/play/players.html"
+  },
+  {
+   "source": "/owner/squad",
+   "destination": "/owner/squad.html"
+  },
+  {
+   "source": "/play/alerts",
+   "destination": "/play/alerts.html"
+  },
+  {
+   "source": "/play/sports",
+   "destination": "/play/sports.html"
+  },
+  {
+   "source": "/play/login",
+   "destination": "/play/login.html"
+  },
+  {
+   "source": "/play/rules",
+   "destination": "/play/rules.html"
+  },
+  {
+   "source": "/organiser",
+   "destination": "/organiser/index.html"
+  },
+  {
+   "source": "/owner/tie",
+   "destination": "/owner/tie.html"
+  },
+  {
+   "source": "/play/me",
+   "destination": "/play/me.html"
+  },
+  {
+   "source": "/privacy",
+   "destination": "/privacy.html"
+  },
+  {
+   "source": "/builds",
+   "destination": "/builds.html"
+  },
+  {
+   "source": "/events",
+   "destination": "/events.html"
+  },
+  {
+   "source": "/venues",
+   "destination": "/venues.html"
+  },
+  {
+   "source": "/admin",
+   "destination": "/admin.html"
+  },
+  {
+   "source": "/owner",
+   "destination": "/owner/index.html"
+  },
+  {
+   "source": "/play",
+   "destination": "/play/index.html"
+  },
+  {
+   "source": "/ref",
+   "destination": "/ref/index.html"
+  },
+  {
+   "source": "/",
+   "destination": "/index.html"
+  },
+  {
+   "source": "/organiser/match/:id",
+   "destination": "/organiser/match/__id__.html"
+  },
+  {
+   "source": "/organiser/t/:id",
+   "destination": "/organiser/t/__id__.html"
+  },
+  {
+   "source": "/play/enter/:id",
+   "destination": "/play/enter/__id__.html"
+  },
+  {
+   "source": "/play/match/:id",
+   "destination": "/play/match/__id__.html"
+  },
+  {
+   "source": "/play/court/:n",
+   "destination": "/play/court/__n__.html"
+  },
+  {
+   "source": "/ref/court/:n",
+   "destination": "/ref/court/__n__.html"
+  },
+  {
+   "source": "/play/p/:id",
+   "destination": "/play/p/__id__.html"
+  },
+  {
+   "source": "/play/t/:id",
+   "destination": "/play/t/__id__.html"
+  }
+ ]
+}

@@ -1,0 +1,7 @@
+# FLEXON home picture loops (D-33)
+
+One 4.5 s seamless loop per business, played over its night still on the web only (`src/features/home/loops.web.ts`). Copied from the approved demo, `docs/design/directions/home-v4/loops/<key>-night-loop.mp4`: 720 x 540, H.264, no audio, fast start. Each was made from the night still in `assets/images/home/<key>.webp` (a paid HeyGen run Ishan asked for), so a loop belongs to that exact picture: once the organiser uploads another picture, the tile shows the new still and no loop.
+
+Check HeyGen's terms for commercial use before public launch.
+
+**Re-cut, 28 Nov 2026 (final critique, ghosting).** The first loops closed with a 0.75 s dissolve, so for about 18 frames every 4.5 s the tile showed two of every player. No frame pair in the 5.25 s web files matches closely enough for a clean hard cut (the camera moves throughout), so each loop was rebuilt from `docs/design/directions/home-v4/loops/<key>-night-web.mp4` as 108 frames (4.5 s at 24 fps) with a 3-frame crossfade (125 ms) at the seam, starting on frame 3, the frame nearest the tile's night still (the tile fades from the still into the video, so starting far from it showed two of every player for the 0.6 s fade too). Same format: 720 x 540, H.264 High, CRF 27, yuv420p, no audio, fast start (330 to 520 KB). No new paid run. Recipe: `docs/design/directions/home-v4/loops/recut.py`; the same files replace the demo's `<key>-night-loop.mp4`. Seam frames before and after: `docs/evidence/ECO-001/loop-seam-{play,events}-{before,after}.jpg`.

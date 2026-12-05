@@ -1,35 +1,47 @@
 import type { NextConfig } from "next";
+import fx from "./lib/fx/routes.json";
 
-// One domain, three views (proposal section 14):
-//   /        public view (prototype hub)
-//   /admin   organiser + referee view (prototype organiser)
-//   /owner   team owner view (React)
+// One domain (handover L-01). The FLEXON web app (flexon-frontend's static export, synced into public/ by
+// scripts/sync-fx.mjs) is the whole front end: the FLEXON home /, FLEXON PLAY /play, the organiser view /organiser,
+// the referee view /ref and the team owner view /owner. Its backend is /api/v1 (lib/fx). The pages are served
+// from public/ through these rewrites, the way the export's nginx routes.conf serves them.
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "X-Frame-Options", value: "SAMEORIGIN" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Strict-Transport-Security", value: "max-age=31536000" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), screen-wake-lock=(self)" },
 ];
+const noStore = [{ key: "Cache-Control", value: "no-cache" }];
 
 const config: NextConfig = {
   reactStrictMode: true,
+  // The repo also holds flexon-frontend/package-lock.json: trace from this app, not a parent folder.
+  outputFileTracingRoot: process.cwd(),
   async rewrites() {
-    return [
-      { source: "/play", destination: "/hub/index.html" },
-    ];
+    return { beforeFiles: fx.routes, afterFiles: [], fallback: [] };
   },
   async redirects() {
     return [
       { source: "/hub", destination: "/", permanent: true },
+      // The earlier views moved into the web app.
+      { source: "/console", destination: "/organiser", permanent: false },
+      { source: "/console/:path*", destination: "/organiser", permanent: false },
+      { source: "/t/:code", destination: "/play/t/:code", permanent: false },
+      { source: "/scoreboard/:code", destination: "/play/match/:code", permanent: false },
     ];
   },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
-      { source: "/console", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }] },
-      { source: "/console/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }] },
-      { source: "/owner", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
-      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
+      // The web app's pages: its policy, and never a stale shell (the hashed scripts they load are immutable).
+      ...fx.routes.map((r) => ({ source: r.source, headers: [{ key: "Content-Security-Policy", value: fx.csp }, ...noStore] })),
+      { source: "/_expo/static/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      { source: "/assets/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      { source: "/sw.js", headers: noStore },
+      { source: "/organiser/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }] },
+      { source: "/ref/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+      { source: "/owner/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
     ];
   },
 };

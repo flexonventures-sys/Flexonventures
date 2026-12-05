@@ -1,0 +1,49 @@
+// POST /api/v1/rpc { method: "tournaments.get", input } -> Result<T> ({ ok: true, data } | { ok: false, error })
+// Every method of the FLEXON web app (flexon-frontend apiSpec): its handler runs over the production store with
+// the role checks of the contract. The session is the httpOnly fx_session cookie.
+import { NextResponse } from "next/server";
+import { call, codeRequest, stripOrigin } from "@/lib/fx/store";
+import { deliver, emailCodeIsRight } from "@/lib/fx/deliver";
+import { clientIp, rateLimit } from "@/lib/http";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 30;
+
+const COOKIE = "fx_session";
+const METHOD = /^[a-z]+\.[a-zA-Z]+$/;
+
+export async function POST(req: Request) {
+  const body = (await req.json().catch(() => null)) as { method?: unknown; input?: unknown } | null;
+  const method = typeof body?.method === "string" && METHOD.test(body.method) ? body.method : null;
+  if (!method) return NextResponse.json({ ok: false, error: { code: "validation", message: "Unknown method" } }, { status: 400 });
+  const ip = clientIp(req);
+  try { rateLimit(`fx:${ip}`, 600, 60_000); } catch { return NextResponse.json({ ok: false, error: { code: "rate_limited", message: "Too many requests: wait a moment" } }, { status: 429 }); }
+
+  const cookie = req.headers.get("cookie") ?? "";
+  const sessionKey = cookie.split(/;\s*/).find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1) || null;
+  let input = body?.input ?? undefined;
+  if (input === null) input = undefined;
+
+  // Email logins: Supabase Auth sent the code; when it is right, the engine is given the code it expects.
+  if (method === "auth.verifyCode" && input && typeof input === "object") {
+    const typed = input as { requestId?: string; code?: string };
+    const request = typed.requestId ? await codeRequest(typed.requestId) : null;
+    if (request && request.channel === "email" && request.code !== "" && typed.code && (await emailCodeIsRight(request.destination, typed.code))) {
+      input = { ...typed, code: request.code };
+    }
+  }
+
+  try {
+    const outcome = await call({ method, input, sessionKey, origin: ip });
+    if (outcome.deliveries.length) await deliver(outcome.deliveries);
+    const res = new NextResponse(stripOrigin(JSON.stringify(outcome.result)), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    if (outcome.sessionKey !== sessionKey) {
+      if (outcome.sessionKey) res.cookies.set(COOKIE, outcome.sessionKey, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
+      else res.cookies.delete(COOKIE);
+    }
+    return res;
+  } catch (error) {
+    console.error(`rpc ${method}`, error);
+    return NextResponse.json({ ok: false, error: { code: "internal", message: "The server could not answer" } }, { status: 500 });
+  }
+}

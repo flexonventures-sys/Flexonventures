@@ -1,7 +1,7 @@
 // Hidden admin entrance.
 // When ADMIN_SECRET_PATH is set, the organiser surfaces are not reachable at their normal URLs:
-//   /<secret>            -> Flexon Console   (sets the access cookie)
-//   /<secret>/matchday   -> Console, Matchday tab (courts, match control, referees). Referees score at /ref.
+//   /<secret>            -> the organiser view /organiser (sets the access cookie)
+//   /<secret>/matchday   -> the organiser's Today. Referees log in at /ref.
 // /console, /admin and /organiser/* return 404 unless the cookie is present, so the public site never
 // reveals them. This only hides the doors; every action is still protected by Supabase Auth and roles.
 // With ADMIN_SECRET_PATH unset the routes stay open (local development).
@@ -29,8 +29,8 @@ export async function middleware(req: NextRequest) {
     return hide(res);
   };
 
-  if (pathname === `/${secret}`) return grant(NextResponse.rewrite(new URL("/console", req.url)));
-  if (pathname === `/${secret}/matchday`) return grant(NextResponse.redirect(new URL(`/${secret}#matchday`, req.url)));
+  if (pathname === `/${secret}`) return grant(NextResponse.redirect(new URL("/organiser", req.url)));
+  if (pathname === `/${secret}/matchday`) return grant(NextResponse.redirect(new URL("/organiser/today", req.url)));
   if (pathname.startsWith(`/${secret}/`)) return notFound();
 
   if (GATED.some((g) => pathname === g || pathname.startsWith(g + "/"))) {
@@ -40,4 +40,4 @@ export async function middleware(req: NextRequest) {
 }
 
 // Everything except Next internals and the public static assets.
-export const config = { matcher: ["/((?!_next/|hub/|shared/|favicon.ico|sw.js|manifest.webmanifest|icon.svg).*)"] };
+export const config = { matcher: ["/((?!_next/|_expo/|assets/|icons/|api/|hub/|shared/|favicon.ico|sw.js|manifest.webmanifest|icon.svg).*)"] };
