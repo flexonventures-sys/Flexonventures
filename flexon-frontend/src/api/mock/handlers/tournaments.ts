@@ -289,6 +289,38 @@ export const tournaments: Handlers<'tournaments'> = {
     return tournamentView(ctx, tournament);
   },
 
+  remove: (input, ctx) => {
+    const { db } = ctx;
+    const tournament = tournamentOf(db, input.tournamentId);
+    const id = tournament.id;
+    const entryIds = new Set(db.entries.filter((e) => e.tournamentId === id).map((e) => e.id as string));
+    if (db.orders.some((o) => entryIds.has(o.entryId) && o.status === 'paid') || db.payments.some((p) => p.tournamentId === id))
+      fail('invalid_state', 'Money was paid for this tournament: cancel it instead, so the refunds and records stay', 'tournamentId');
+    if (db.matches.some((m) => m.tournamentId === id && m.status !== 'scheduled'))
+      fail('invalid_state', 'A match of this tournament has started: cancel it instead, so the results stay', 'tournamentId');
+    const matchIds = new Set(db.matches.filter((m) => m.tournamentId === id).map((m) => m.id as string));
+    const tieIds = new Set(db.ties.filter((t) => t.tournamentId === id).map((t) => t.id as string));
+    db.tournaments = db.tournaments.filter((t) => t.id !== id);
+    db.forms = db.forms.filter((f) => f.tournamentId !== id);
+    db.entries = db.entries.filter((e) => e.tournamentId !== id);
+    db.teams = db.teams.filter((t) => t.tournamentId !== id);
+    db.lineups = db.lineups.filter((l) => !tieIds.has(l.tieId));
+    db.ties = db.ties.filter((t) => t.tournamentId !== id);
+    db.draws = db.draws.filter((d) => d.tournamentId !== id);
+    db.matches = db.matches.filter((m) => m.tournamentId !== id);
+    for (const matchId of matchIds) delete db.logs[matchId as keyof typeof db.logs];
+    db.alerts = db.alerts.filter((a) => a.tournamentId !== id);
+    for (const f of db.follows) {
+      f.tournaments = f.tournaments.filter((t) => t.tournamentId !== id);
+      f.matchIds = f.matchIds.filter((m) => !matchIds.has(m));
+    }
+    for (const [key, made] of Object.entries(db.runtime.clientIds)) if (made === id) delete db.runtime.clientIds[key];
+    delete db.runtime.scheduleDrafts[id];
+    audit(ctx, 'tournament_remove', { tournamentId: id, reason: tournament.name });
+    emit(ctx, channels.tournament(id), { type: 'updated', tournamentId: id });
+    return { tournamentId: id, removed: true as const };
+  },
+
   previewAnnouncement: (input, ctx) => ({ recipientCount: recipients(audienceOf(ctx, tournamentOf(ctx.db, input.tournamentId), input.categoryIds)), isSent: false }),
 
   announce: (input, ctx) => {

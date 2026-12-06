@@ -93,6 +93,14 @@ export const tournaments = {
     throw new NotImplemented('tournaments.cancel');
   },
   /**
+   * RPC: `remove_tournament(id)` deletes the tournament and its rows (categories, form, entries, teams, ties,
+   * draws, matches) when no order or payment names it and no match has started; writes `audit_log`.
+   * Access: organiser role (`is_organiser()`). Realtime: `tournament:{tournamentId}` (`updated`).
+   */
+  remove: () => {
+    throw new NotImplemented('tournaments.remove');
+  },
+  /**
    * RPC: `announcement_audience(tournament_id, category_ids)` counts the distinct users of `entries` (not withdrawn or
    * rejected) and `follows` of the tournament or the chosen categories. Access: organiser role (`is_organiser()`). Realtime: none.
    */

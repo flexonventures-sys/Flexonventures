@@ -114,6 +114,10 @@ export const leagueWizard = {
   template: 'Start from',
   templates: {
     custom: { label: 'A plain league', note: 'Everyone plays everyone; set it up yourself' },
+    top4: { label: 'Round robin, top four semi-finals', note: '8 teams, one table, 1 v 4 and 2 v 3, then a final' },
+    page: { label: 'Round robin, qualifier and eliminator', note: 'Top four: the table toppers get a second chance' },
+    two_groups: { label: 'Two groups, cross semi-finals', note: '8 teams, A1 v B2 and B1 v A2, then a final' },
+    four_groups: { label: 'Four groups, quarter-finals', note: '16 teams, five matches a tie, group winners v runners-up' },
     cups: { label: 'Groups, one table, Gold and Silver cups', note: 'Mixed squads, five doubles a tie, places split into two cups' },
     tiers: { label: 'Category squads (A, B, C), group knockouts', note: 'Squads graded by category, a table per group, quarter-finals' },
   },
@@ -191,4 +195,17 @@ export const leagueRules = {
   lineups: 'Lineups',
   lineupLine: (minutes: number) => `Each team owner sends a lineup; it opens ${minutes} minutes before the tie, closes at the start and stays hidden from the other team until then.`,
   playoffRules: 'Playoff games',
+};
+
+/** The Tournament Builder's preview of the tournament being built. */
+export const builderPreview = {
+  title: 'Tournament preview',
+  intro: 'How the tournament will run with the steps as they are now. It changes as you change them; names are placeholders until entries come in.',
+  matchesLabel: 'Matches',
+  matches: (n: number) => `${n} ${n === 1 ? 'match' : 'matches'}`,
+  hoursLabel: (courts: number) => `Hours a court (${courts} ${courts === 1 ? 'court' : 'courts'})`,
+  perDayLabel: (days: number) => `Hours a court a day (${days} ${days === 1 ? 'day' : 'days'})`,
+  hours: (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : `${Math.round(h * 10) / 10} h`),
+  tooLong: (minutes: number) => `More than 10 hours a court a day: add courts or days, take fewer entries, or shorten the ${minutes}-minute matches.`,
+  empty: 'Offer at least one category to see the tournament.',
 };

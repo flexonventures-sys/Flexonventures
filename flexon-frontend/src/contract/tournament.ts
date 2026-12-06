@@ -378,6 +378,8 @@ export const CancelTournamentInputSchema = z.object({
   reason: z.string().min(3).max(200),
 });
 export const TournamentRefInputSchema = z.object({ tournamentId: TournamentIdSchema });
+/** Production: what `tournaments.remove` answers once the tournament and everything made for it are gone. */
+export const RemovedTournamentSchema = z.object({ tournamentId: TournamentIdSchema, removed: z.literal(true) });
 
 /**
  * ORG-074: an announcement to the entered players and followers of a tournament, or of chosen categories. It

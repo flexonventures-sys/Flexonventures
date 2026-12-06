@@ -42,6 +42,7 @@ export const AuditActionSchema = z.enum([
   'tournament_publish',
   'tournament_edit',
   'tournament_cancel',
+  'tournament_remove',
   'entries_close',
   'entries_reopen',
   'draw_confirm',

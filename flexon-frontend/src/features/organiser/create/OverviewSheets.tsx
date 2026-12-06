@@ -435,6 +435,60 @@ export function PostponeSheet({
   );
 }
 
+/** Production: removes a tournament for good once the organiser types its name; refused once money or results exist. */
+export function RemoveSheet({
+  t,
+  visible,
+  onClose,
+  onRemoved,
+}: {
+  t: TournamentView;
+  visible: boolean;
+  onClose: () => void;
+  onRemoved: () => void;
+}) {
+  const remove = useApiMutation('tournaments', 'remove');
+  const [name, setName] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const confirm = async () => {
+    if (name.trim() !== t.name.trim()) return setError(oc.remove.nameError);
+    try {
+      await remove.mutateAsync({ tournamentId: t.id });
+      onRemoved();
+    } catch (e) {
+      setError(failText(e));
+    }
+  };
+  return (
+    <ConfirmSheet
+      visible={visible}
+      testID="remove-sheet"
+      title={oc.remove.title}
+      body={oc.remove.intro}
+      action={oc.remove.confirm}
+      danger
+      busy={remove.isPending}
+      error={null}
+      onClose={onClose}
+      onConfirm={() => void confirm()}
+    >
+      <View className="mt-4">
+        <Field
+          testID="remove-name"
+          label={oc.remove.typeName(t.name)}
+          value={name}
+          onChangeText={(v) => {
+            setName(v);
+            setError(null);
+          }}
+          error={error ?? undefined}
+          maxLength={80}
+        />
+      </View>
+    </ConfirmSheet>
+  );
+}
+
 export function CancelSheet({
   t,
   visible,

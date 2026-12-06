@@ -17,6 +17,8 @@ import { oc } from '@/copy/organiser-create';
 import { timeoutsForTarget } from '@/lib/scoring';
 import { Button, Checkbox, Chip, DateField, Field, Icon, Seg, Select, Sheet, Text, cx } from '@/ui';
 
+
+import { StructurePreview } from './StructurePreview';
 import {
   applyLeagueTemplate,
   LEAGUE_TEMPLATES,
@@ -89,6 +91,7 @@ export function StepType({ draft, update }: StepProps) {
       className="gap-2.5"
       testID="step-type"
     >
+      {draft.editing ? <Note testID="type-locked" text={oc.wizard.typeLocked} /> : null}
       {types.map((type) => {
         const selected = draft.type === type;
         const o = oc.type.options[type];
@@ -99,7 +102,9 @@ export function StepType({ draft, update }: StepProps) {
             role="radio"
             aria-checked={selected}
             accessibilityLabel={`${o.title}. ${o.detail}`}
-            onPress={() => update((d) => setType(d, type))}
+            disabled={!!draft.editing && !selected}
+            aria-disabled={!!draft.editing && !selected}
+            onPress={() => (draft.editing ? undefined : update((d) => setType(d, type)))}
             className={cx(
               'min-h-[72px] flex-row items-center gap-3.5 rounded-tile border-control px-4 py-3.5',
               selected ? 'border-text bg-bg' : 'border-line bg-bg',
@@ -1173,6 +1178,7 @@ export function StepFormat({ draft, update, errors }: StepProps) {
           </Text>
         </View>
       </View>
+      <StructurePreview draft={draft} />
     </View>
   );
 }

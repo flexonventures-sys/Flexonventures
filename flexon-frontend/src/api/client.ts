@@ -32,6 +32,7 @@ import {
   BracketViewSchema,
   BuildScheduleInputSchema,
   CancelTournamentInputSchema,
+  RemovedTournamentSchema,
   CategoryRefInputSchema,
   ChangeMobileInputSchema,
   CheckInInputSchema,
@@ -307,6 +308,12 @@ export const apiSpec = {
     publishResults: write(TournamentRefInputSchema, TournamentViewSchema, organiser, ['invalid_state']),
     /** Cancels a tournament; paid entries get a refund request. Organiser only. */
     cancel: write(CancelTournamentInputSchema, TournamentViewSchema, organiser, ['invalid_state']),
+    /**
+     * Production: removes a tournament for good, with its categories, form, entries, teams, ties, draws and unplayed
+     * matches. Refused once money was paid for it or a match has started (`invalid_state`): cancel it then, so the
+     * refunds and records stay. Organiser only. Logged.
+     */
+    remove: write(TournamentRefInputSchema, RemovedTournamentSchema, organiser, ['invalid_state']),
     /** How many people `announce` with the same input would reach (ORG-074 preview); nothing is sent. Organiser only. */
     previewAnnouncement: read(AnnouncementInputSchema, AnnouncementResultSchema, organiser),
     /**

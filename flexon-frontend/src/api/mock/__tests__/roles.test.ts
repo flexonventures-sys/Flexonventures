@@ -64,6 +64,7 @@ function inputsFor(role: RoleName, made: Made): Record<string, unknown> {
     'tournaments.setEntriesClosed': { tournamentId: 'diwali', isClosed: true },
     'tournaments.publishResults': { tournamentId: 'kol26' },
     'tournaments.cancel': { tournamentId: 'summer', reason: 'Checking who may cancel' },
+    'tournaments.remove': { tournamentId: 'summer' },
     'tournaments.previewAnnouncement': { tournamentId: 'kol26', categoryIds: 'all', message: 'Checking who may preview' },
     'tournaments.announce': { tournamentId: 'kol26', categoryIds: 'all', message: 'Checking who may announce' },
     'entries.list': page,

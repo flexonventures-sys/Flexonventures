@@ -176,6 +176,7 @@ describe('the mock adapter: every response', () => {
     expect((await must(api.tournaments.publishResults({ tournamentId: cup.id }))).champions).toHaveLength(1);
     const doomed = await must(api.tournaments.create(draft({ clientId: 'wizard-0002', name: 'Rained Off Cup' })));
     expect((await must(api.tournaments.cancel({ tournamentId: doomed.id, reason: 'Monsoon' }))).status).toBe('cancelled');
+    expect((await must(api.tournaments.remove({ tournamentId: doomed.id }))).removed).toBe(true);
 
     // A round-by-round format (Format Library): Swiss rounds made one at a time from the results.
     const swissDraft = draft({ clientId: 'wizard-swiss-01', name: 'Swiss Night' });
@@ -347,6 +348,6 @@ describe('the mock adapter: every response', () => {
 
     expect(misfits).toEqual([]);
     expect([...specs.keys()].filter((id) => !succeeded.has(id))).toEqual([]);
-    expect(specs.size).toBe(161);
+    expect(specs.size).toBe(162);
   });
 });

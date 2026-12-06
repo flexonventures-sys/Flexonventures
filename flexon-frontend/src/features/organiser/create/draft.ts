@@ -79,6 +79,8 @@ const CategoryItemSchema = z.object({
   formatId: FormatIdSchema.nullable().default(null),
   /** A round-by-round format's rounds, as typed ('' for the format's own). */
   rounds: z.string().max(3).default(''),
+  /** Editing a published tournament: the category this item saves to; null adds a category. */
+  id: z.string().nullable().default(null),
 });
 export type CategoryItem = z.infer<typeof CategoryItemSchema>;
 
@@ -91,7 +93,7 @@ const TieItemSchema = z.object({
   tiers: z.string().max(2).default(''),
 });
 export type TieItem = z.infer<typeof TieItemSchema>;
-export const LEAGUE_TEMPLATES = ['custom', 'cups', 'tiers'] as const;
+export const LEAGUE_TEMPLATES = ['custom', 'top4', 'page', 'two_groups', 'four_groups', 'cups', 'tiers'] as const;
 export const PLAYOFF_PLANS = ['none', 'seeded', 'cross_groups', 'page', 'gold_silver'] as const;
 
 /**
@@ -213,6 +215,8 @@ export const WizardDraftSchema = z.object({
   /** As typed, minutes. */
   restMinutes: z.string().max(4),
   form: FormItemSchema,
+  /** Production: set when the builder edits a published tournament (Save changes in place of Publish). */
+  editing: z.object({ id: z.string(), leagueCategoryId: z.string().nullable() }).nullable().default(null),
 });
 export type WizardDraft = z.infer<typeof WizardDraftSchema>;
 export type WizardErrors = Record<string, string>;
@@ -269,6 +273,7 @@ const category = (
   feeUnit,
   isOffered: true,
   override: null,
+  id: null,
   ceiling: '',
   minAge: '',
   maxAge: '',
@@ -361,6 +366,7 @@ export function createDraft(type: TournamentType, clientId: string, today: strin
   return {
     version: 1,
     clientId,
+    editing: null,
     step: 0,
     returnToReview: false,
     type,
@@ -688,6 +694,19 @@ export function applyLeagueTemplate(draft: WizardDraft, template: (typeof LEAGUE
   if (template === 'custom') {
     return { ...draft, league: { ...base, teamCount: 8, squadMin: '6', squadMax: '10', tieMatches: ['md', 'wd', 'xd'] }, format: { ...draft.format, stage: 'rr', matchMinutes: 40 }, golden: false, goldenAt: '' };
   }
+  // Standard team leagues: three doubles a tie, one game to 11 each, rally-free side-out defaults kept.
+  const standard = (league: Partial<LeagueItem>, minutes = 30): WizardDraft => ({
+    ...draft,
+    league: { ...base, squadMin: '6', squadMax: '10', tieMatches: ['md', 'wd', 'xd'], ...league },
+    format: { ...draft.format, stage: 'rr_playoffs', matchMinutes: minutes, pointsPerWin: 2 },
+    golden: false,
+    goldenAt: '',
+  });
+  if (template === 'top4') return standard({ teamCount: 8, playoffPlan: 'seeded', playoffTeams: 4 });
+  if (template === 'page') return standard({ teamCount: 8, playoffPlan: 'page' });
+  if (template === 'two_groups') return standard({ teamCount: 8, groupCount: 2, tableMode: 'per_group', playoffPlan: 'cross_groups' });
+  if (template === 'four_groups')
+    return standard({ teamCount: 16, groupCount: 4, tableMode: 'per_group', playoffPlan: 'cross_groups', tieMatches: ['md', 'wd', 'xd', 'ms', 'ws'], stopAtMajority: true }, 20);
   if (template === 'cups') {
     return {
       ...draft,
@@ -762,6 +781,17 @@ export function applyLeagueTemplate(draft: WizardDraft, template: (typeof LEAGUE
     golden: false,
     goldenAt: '',
   };
+}
+
+/**
+ * The payload of a draft that is not finished yet, for previews and summaries: entry dates not chosen yet read
+ * as the tournament's (or today's) so nothing throws; never sent.
+ */
+export function draftPayload(draft: WizardDraft): TournamentDraft {
+  const day = (text: string) => (/^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null);
+  const fallback = day(draft.startsOn) ?? '2026-01-01';
+  const c = draft.form.controls;
+  return toPayload({ ...draft, form: { ...draft.form, controls: { ...c, opensOn: day(c.opensOn) ?? fallback, closesOn: day(c.closesOn) ?? fallback } } });
 }
 
 /** What `tournaments.create` takes. Call only when `validateStep(draft, 5)` is empty. */
@@ -903,6 +933,7 @@ export function draftFromTournament(
     format: source.format,
     rules,
     golden: first.goldenPointAt !== undefined,
+    goldenAt: first.goldenPointAt !== undefined && first.goldenPointAt !== first.target - 1 ? String(first.goldenPointAt) : '',
     thirdPlace:
       source.format.thirdPlace && source.format.thirdPlace !== 'none'
         ? source.format.thirdPlace
@@ -933,6 +964,7 @@ export function draftFromTournament(
             maxAge: c.ageGroup?.maxAge ? String(c.ageGroup.maxAge) : '',
             formatId: c.formatId ?? null,
             rounds: c.formatRounds ? String(c.formatRounds) : '',
+            id: null,
           })),
     league:
       source.type === 'league' && source.league
@@ -948,4 +980,57 @@ export function draftFromTournament(
         : base.league,
     form: { ...item, controls: { ...item.controls, opensOn: '', closesOn: '' } },
   };
+}
+
+/**
+ * Production: the builder's draft for editing a published tournament: everything as it stands (name, dates,
+ * photos, entry dates), each category tied to the one it saves to.
+ */
+export function draftForEdit(
+  source: Source & {
+    id: string;
+    startsOn: string;
+    endsOn: string;
+    coverPhoto: { id: string } | null;
+    gallery: readonly { id: string }[];
+    promoVideo?: WizardDraft['promoVideo'];
+    categories: readonly (Source['categories'][number] & { id: string })[];
+  },
+  form: RegistrationForm,
+): WizardDraft {
+  const copy = draftFromTournament(source, form, source.id.length >= 8 ? source.id : `edit-${source.id}`);
+  return {
+    ...copy,
+    name: source.name,
+    startsOn: source.startsOn,
+    endsOn: source.endsOn,
+    coverPhotoId: source.coverPhoto?.id ?? null,
+    galleryIds: source.gallery.map((g) => g.id),
+    promoVideo: source.promoVideo ?? null,
+    categories: copy.categories.map((c, i) => ({ ...c, id: source.categories[i]?.id ?? null })),
+    form: formItemOf(form),
+    editing: { id: source.id, leagueCategoryId: source.type === 'league' ? (source.categories[0]?.id ?? null) : null },
+  };
+}
+
+/**
+ * Production: what saving an edited tournament sends: the details, format and league (`tournaments.update`), the
+ * category list with each category's id (`tournaments.saveCategories`; a category no longer offered stays, off)
+ * and the entry form (`tournaments.updateForm`).
+ */
+export function toEditPayloads(draft: WizardDraft) {
+  const payload = toPayload(draft);
+  const editing = draft.editing;
+  const { clientId: _client, type: _type, categories: _categories, form, ...rest } = payload;
+  const patch = { ...rest, extraRules: extraRulesOf(draft) };
+  const every = toPayload({ ...draft, categories: draft.categories.map((c) => ({ ...c, isOffered: true })) }).categories;
+  const categories =
+    draft.type === 'league'
+      ? payload.categories.map((c) => ({ ...c, ...(editing?.leagueCategoryId ? { id: editing.leagueCategoryId } : {}) }))
+      : draft.categories.flatMap((c, i) => {
+          const made = every[i];
+          if (!made || (!c.isOffered && !c.id)) return [];
+          return [{ ...made, isOffered: c.isOffered, ...(c.id ? { id: c.id } : {}) }];
+        });
+  return { patch, categories, form };
 }

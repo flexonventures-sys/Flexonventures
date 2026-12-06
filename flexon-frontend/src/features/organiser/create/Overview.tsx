@@ -4,7 +4,7 @@
  * export (ORG-073), history (ORG-069), postpone and cancel (ORG-076). After Publish it opens with the
  * "Registration is open" block (ORG-061).
  */
-import { useRouter, type Href } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Image, View } from 'react-native';
 
@@ -18,6 +18,7 @@ import { HistorySheet } from './HistorySheet';
 import {
   AnnouncementSheet,
   CancelSheet,
+  RemoveSheet,
   CategoriesSheet,
   ConfirmSheet,
   PhotosSheet,
@@ -42,6 +43,7 @@ type Sheet =
   | 'announce'
   | 'postpone'
   | 'cancel'
+  | 'remove'
   | null;
 
 const failOf = (e: unknown) => (e instanceof ApiFailure ? e : null);
@@ -170,6 +172,13 @@ export function Overview({
         : oc.published.toast(formatDate(t.entriesOpenAt)),
     );
   }, [published, show, t.entryPhase, t.entriesOpenAt]);
+  const params = useLocalSearchParams<{ saved?: string }>();
+  const savedShown = useRef(false);
+  useEffect(() => {
+    if (params.saved !== '1' || savedShown.current) return;
+    savedShown.current = true;
+    show(oc.edit.saved);
+  }, [params.saved, show]);
 
   const open = (next: Sheet) => {
     setError(null);
@@ -502,6 +511,16 @@ export function Overview({
               fullWidth
               onPress={() => router.push(`/organiser/new?from=${t.id}` as Href)}
             />
+            {live && t.status !== 'completed' && !t.categories.some((c) => c.hasDraw) && t.schedulePublishedAt === null ? (
+              <Button
+                testID="edit-in-builder"
+                label={o.editInBuilder}
+                icon="gear"
+                variant="secondary"
+                fullWidth
+                onPress={() => router.push(`/organiser/new?edit=${t.id}` as Href)}
+              />
+            ) : null}
             {live && t.status !== 'completed' ? (
               <>
                 <Button
@@ -521,6 +540,16 @@ export function Overview({
                   onPress={() => open('cancel')}
                 />
               </>
+            ) : null}
+            {t.status !== 'completed' ? (
+              <Button
+                testID="remove-open"
+                label={o.removeTournament}
+                icon="x"
+                variant="outline"
+                fullWidth
+                onPress={() => open('remove')}
+              />
             ) : null}
           </View>
         </View>
@@ -595,6 +624,12 @@ export function Overview({
         visible={sheet === 'cancel'}
         onClose={() => setSheet(null)}
         onDone={done}
+      />
+      <RemoveSheet
+        t={t}
+        visible={sheet === 'remove'}
+        onClose={() => setSheet(null)}
+        onRemoved={() => router.replace('/organiser/tournaments?removed=1' as Href)}
       />
       <HistorySheet
         tournamentId={t.id}

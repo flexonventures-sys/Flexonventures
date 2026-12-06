@@ -318,6 +318,7 @@ export const orgOps = {
     tournament_publish: 'Tournament published',
     tournament_edit: 'Tournament changed',
     tournament_cancel: 'Tournament cancelled',
+    tournament_remove: 'Tournament removed',
     entries_close: 'Entries closed',
     entries_reopen: 'Entries reopened',
     draw_confirm: 'Draw confirmed',

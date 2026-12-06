@@ -18,7 +18,7 @@ import {
   type TournamentTileProps,
 } from '@/ui';
 
-import { Failed, Loading, Page } from './parts';
+import { Failed, Loading, Note, Page } from './parts';
 
 type TournamentView = OutputOf<'tournaments', 'list'>['items'][number];
 type Bucket = 'live' | 'upcoming' | 'past';
@@ -46,7 +46,7 @@ function statusOf(t: TournamentView): TournamentTileProps['status'] {
 export function TournamentsScreen() {
   const router = useRouter();
   const hydrated = useHydrated();
-  const params = useLocalSearchParams<{ show?: string }>();
+  const params = useLocalSearchParams<{ show?: string; removed?: string; saved?: string }>();
   const raw = hydrated && typeof params.show === 'string' ? params.show : null;
   const q = useApiQuery('tournaments', 'list', { limit: 100 });
   const all = q.data?.items ?? [];
@@ -65,6 +65,7 @@ export function TournamentsScreen() {
             <Text variant="body" tone="muted" className="mt-1">
               {oc.list.sub}
             </Text>
+            {hydrated && params.removed === '1' ? <Note testID="tournament-removed" tone="ok" text={oc.remove.done} /> : null}
           </View>
           <Button
             testID="tournaments-new"

@@ -16,16 +16,19 @@ import { Button, Icon, Sheet, Steps, Text, TextLink, TournamentTile, cx } from '
 
 import {
   ageOf,
+  draftPayload,
   ceilingOf,
   extraRulesOf,
   finalRules,
   firstBadStep,
+  toEditPayloads,
   toPayload,
   validateStep,
   type WizardDraft,
   type WizardErrors,
 } from './draft';
 import { FormBuilder } from './FormBuilder';
+import { StructurePreview } from './StructurePreview';
 import { Crumb, Failed, Loading, Note, Page } from './parts';
 import { feeText, rulesText, scoringLines, stageText } from './summary';
 import { useWizardDraft } from './useWizardDraft';
@@ -83,7 +86,7 @@ function ReviewRow({
 }
 
 /** The league's matches, structure, points and squad rules as the payload will store them. */
-function leagueLines(payload: ReturnType<typeof toPayload>): string[] {
+function leagueLines(payload: ReturnType<typeof draftPayload>): string[] {
   const l = payload.league;
   if (!l) return [];
   const lines = [oc.review.tie(l.tieMatches.map((m) => (m.tiers && !m.name.includes(m.tiers.join('/')) ? `${m.name} (${m.tiers.join('/')})` : m.name)).join(', '))];
@@ -127,7 +130,7 @@ function StepReview({ draft, go }: { draft: WizardDraft; go: (step: number) => v
             Number(draft.league.squadMin),
             Number(draft.league.squadMax),
           ),
-          ...leagueLines(toPayload(draft)),
+          ...leagueLines(draftPayload(draft)),
         ]
       : on.map((c) => {
           const line = r.category(
@@ -219,6 +222,7 @@ function StepReview({ draft, go }: { draft: WizardDraft; go: (step: number) => v
           {opens ? r.publishNote(opens) : r.publishNoteToday}
         </Text>
       </View>
+      <StructurePreview draft={draft} />
     </View>
   );
 }
@@ -324,6 +328,8 @@ export function WizardScreen() {
   const [publishError, setPublishError] = useState<string | null>(null);
   const create = useApiMutation('tournaments', 'create');
   const patch = useApiMutation('tournaments', 'update');
+  const saveCategories = useApiMutation('tournaments', 'saveCategories');
+  const updateForm = useApiMutation('tournaments', 'updateForm');
   const clientId = state.status === 'ready' ? state.draft.clientId : '';
   const photos = useApiQuery(
     'media',
@@ -380,6 +386,20 @@ export function WizardScreen() {
       setShown(bad);
       return;
     }
+    if (draft.editing) {
+      const id = draft.editing.id;
+      try {
+        const edits = toEditPayloads(draft);
+        await patch.mutateAsync({ tournamentId: id, patch: edits.patch });
+        await saveCategories.mutateAsync({ tournamentId: id, categories: edits.categories });
+        await updateForm.mutateAsync({ tournamentId: id, form: edits.form });
+        await clear();
+        router.replace(`/organiser/t/${id}?saved=1` as Href);
+      } catch (e) {
+        setPublishError(e instanceof ApiFailure ? `${w.saveFailed} ${e.message}.` : w.saveFailed);
+      }
+      return;
+    }
     try {
       const made = await create.mutateAsync(toPayload(draft));
       const extraRules = extraRulesOf(draft);
@@ -403,7 +423,7 @@ export function WizardScreen() {
       side={<StepList step={step} go={(n) => go(n)} />}
       preview={<LivePreview draft={draft} cover={coverUrl} />}
     >
-      <Crumb label={w.crumb} href="/organiser/tournaments" />
+      <Crumb label={draft.editing ? w.editCrumb : w.crumb} href={(draft.editing ? `/organiser/t/${draft.editing.id}` : '/organiser/tournaments') as Href} />
       <Text variant="title" heading={1} testID="wizard-title">
         {title}
       </Text>
@@ -413,7 +433,8 @@ export function WizardScreen() {
       <Text testID="wizard-step-of" variant="meta" tone="muted" className="mb-4 mt-2">
         {w.stepOf(step + 1)}
       </Text>
-      {state.resumed && step > 0 ? <Note testID="wizard-resumed" text={w.resumed} /> : null}
+      {draft.editing ? <Note testID="wizard-editing" text={w.editing(draft.name)} /> : null}
+      {state.resumed && step > 0 && !draft.editing ? <Note testID="wizard-resumed" text={w.resumed} /> : null}
       {Object.keys(errors).length > 0 ? (
         <Note testID="wizard-errors" text={w.fixErrors} tone="live" />
       ) : null}
@@ -456,9 +477,9 @@ export function WizardScreen() {
           {step === STEP_COUNT - 1 ? (
             <Button
               testID="wizard-publish"
-              label={w.publish}
+              label={draft.editing ? w.save : w.publish}
               fullWidth
-              loading={create.isPending || patch.isPending}
+              loading={create.isPending || patch.isPending || saveCategories.isPending || updateForm.isPending}
               onPress={() => void publish()}
             />
           ) : (
@@ -474,14 +495,14 @@ export function WizardScreen() {
       <View className="mt-5 flex-row">
         <TextLink
           testID="wizard-restart"
-          label={w.startAgain}
+          label={draft.editing ? w.discardEdit : w.startAgain}
           onPress={() => setRestarting(true)}
         />
       </View>
       <Sheet
         visible={restarting}
         onClose={() => setRestarting(false)}
-        title={w.startAgain}
+        title={draft.editing ? w.discardEdit : w.startAgain}
         variant="dialog"
         footer={
           <View className="flex-row gap-2.5">
@@ -496,10 +517,15 @@ export function WizardScreen() {
             <View className="flex-1">
               <Button
                 testID="wizard-restart-confirm"
-                label={w.discard}
+                label={draft.editing ? w.discardEdit : w.discard}
                 variant="danger"
                 fullWidth
                 onPress={() => {
+                  if (draft.editing) {
+                    const id = draft.editing.id;
+                    void clear().then(() => router.replace(`/organiser/t/${id}` as Href));
+                    return;
+                  }
                   restart();
                   setShown(null);
                   setRestarting(false);
@@ -509,7 +535,7 @@ export function WizardScreen() {
           </View>
         }
       >
-        <Text variant="body">{w.startAgainConfirm}</Text>
+        <Text variant="body">{draft.editing ? w.discardEditConfirm : w.startAgainConfirm}</Text>
       </Sheet>
     </Shell>
   );

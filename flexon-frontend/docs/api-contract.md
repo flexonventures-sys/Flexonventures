@@ -4,7 +4,7 @@
 
 Every view of the web app reads and writes through one typed client, `ApiClient` (`src/api/client.ts`), with two adapters: the mock (in memory, seeded with the Kolkata data) and Supabase (a stub: every method signed and documented, none written yet). This file lists every method and realtime channel with its request and response shapes. The Zod schemas in `src/contract` are the source of truth; this file is generated from them, and a test fails when it is out of date.
 
-160 methods in 18 namespaces, 1 mock-only method, 7 realtime channel families, 369 schemas, 35 error codes.
+161 methods in 18 namespaces, 1 mock-only method, 7 realtime channel families, 370 schemas, 35 error codes.
 
 ## Conventions
 
@@ -69,6 +69,7 @@ Every view of the web app reads and writes through one typed client, `ApiClient`
 | `tournaments.setEntriesClosed` | write | organiser | SetEntriesClosedInput | TournamentView | `invalid_state` |
 | `tournaments.publishResults` | write | organiser | TournamentRefInput | TournamentView | `invalid_state` |
 | `tournaments.cancel` | write | organiser | CancelTournamentInput | TournamentView | `invalid_state` |
+| `tournaments.remove` | write | organiser | TournamentRefInput | RemovedTournament | `invalid_state` |
 | `tournaments.previewAnnouncement` | read | organiser | AnnouncementInput | AnnouncementResult |  |
 | `tournaments.announce` | write | organiser | AnnouncementInput | AnnouncementResult |  |
 
@@ -96,6 +97,8 @@ Every view of the web app reads and writes through one typed client, `ApiClient`
   - Backend: RPC: `publish_results(id)` checks every match is completed, sets `status`, `results_published_at` and `champions`; alerts followers; writes `audit_log`. Access: organiser role (`is_organiser()`). Realtime: `tournament:{tournamentId}` (`updated`); `alerts:{userId}`.
 - **`tournaments.cancel`** Cancels a tournament; paid entries get a refund request. Organiser only.
   - Backend: RPC: `cancel_tournament(id, reason)` sets `status`, creates `refunds` for paid entries; writes `audit_log`. Access: organiser role (`is_organiser()`). Realtime: `tournament:{tournamentId}` (`updated`); `organiser:entries` (`refund`).
+- **`tournaments.remove`** Production: removes a tournament for good, with its categories, form, entries, teams, ties, draws and unplayed matches. Refused once money was paid for it or a match has started (`invalid_state`): cancel it then, so the refunds and records stay. Organiser only. Logged.
+  - Backend: RPC: `remove_tournament(id)` deletes the tournament and its rows (categories, form, entries, teams, ties, draws, matches) when no order or payment names it and no match has started; writes `audit_log`. Access: organiser role (`is_organiser()`). Realtime: `tournament:{tournamentId}` (`updated`).
 - **`tournaments.previewAnnouncement`** How many people `announce` with the same input would reach (ORG-074 preview); nothing is sent. Organiser only.
   - Backend: RPC: `announcement_audience(tournament_id, category_ids)` counts the distinct users of `entries` (not withdrawn or rejected) and `follows` of the tournament or the chosen categories. Access: organiser role (`is_organiser()`). Realtime: none.
 - **`tournaments.announce`** Sends the organiser's message as an alert to the entered players and followers of the tournament, or of the chosen categories (ORG-074). In-site and browser alerts only; nothing goes to the outbox (C-22). Logged. Organiser only.
@@ -647,6 +650,7 @@ Whether a role may call a method at all. "yes" still means the row rule in the m
 | `tournaments.setEntriesClosed` | no | no | no | no | yes |
 | `tournaments.publishResults` | no | no | no | no | yes |
 | `tournaments.cancel` | no | no | no | no | yes |
+| `tournaments.remove` | no | no | no | no | yes |
 | `tournaments.previewAnnouncement` | no | no | no | no | yes |
 | `tournaments.announce` | no | no | no | no | yes |
 | `entries.list` | no | yes | yes | no | yes |
@@ -1047,7 +1051,7 @@ string
 #### `AuditAction`
 
 ```ts
-'match_call' | 'match_start' | 'scorer_takeover' | 'undo' | 'timeout' | 'confirm' | 'correct' | 'move' | 'walkover' | 'penalty' | 'retirement' | 'forfeit' | 'entry_approve' | 'entry_reject' | 'entry_withdraw' | 'entry_edit' | 'entry_add' | 'waitlist_promote' | 'refund_request' | 'refund' | 'payment_desk' | 'pin_reset' | 'court_change' | 'access_change' | 'owner_assign' | 'squad_change' | 'team_edit' | 'lineup_submit' | 'lineup_reject' | 'tournament_publish' | 'tournament_edit' | 'tournament_cancel' | 'entries_close' | 'entries_reopen' | 'draw_confirm' | 'draw_edit' | 'ties_generate' | 'tie_move' | 'schedule_publish' | 'results_publish' | 'settings_change' | 'announcement' | 'match_suspend' | 'match_resume' | 'call_extend' | 'check_in' | 'lineup_approve' | 'player_edit' | 'enquiry_read' | 'site_edit' | 'ticker_edit'
+'match_call' | 'match_start' | 'scorer_takeover' | 'undo' | 'timeout' | 'confirm' | 'correct' | 'move' | 'walkover' | 'penalty' | 'retirement' | 'forfeit' | 'entry_approve' | 'entry_reject' | 'entry_withdraw' | 'entry_edit' | 'entry_add' | 'waitlist_promote' | 'refund_request' | 'refund' | 'payment_desk' | 'pin_reset' | 'court_change' | 'access_change' | 'owner_assign' | 'squad_change' | 'team_edit' | 'lineup_submit' | 'lineup_reject' | 'tournament_publish' | 'tournament_edit' | 'tournament_cancel' | 'tournament_remove' | 'entries_close' | 'entries_reopen' | 'draw_confirm' | 'draw_edit' | 'ties_generate' | 'tie_move' | 'schedule_publish' | 'results_publish' | 'settings_change' | 'announcement' | 'match_suspend' | 'match_resume' | 'call_extend' | 'check_in' | 'lineup_approve' | 'player_edit' | 'enquiry_read' | 'site_edit' | 'ticker_edit'
 ```
 
 #### `AuditEntry`
@@ -3142,6 +3146,15 @@ string
 ```ts
 {
   userId: UserId;
+}
+```
+
+#### `RemovedTournament`
+
+```ts
+{
+  tournamentId: TournamentId;
+  removed: true;
 }
 ```
 
