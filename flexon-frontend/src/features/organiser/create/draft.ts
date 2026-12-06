@@ -770,7 +770,7 @@ export function toPayload(draft: WizardDraft): TournamentDraft {
   const playoffs = draft.format.stage === 'rr_playoffs';
   const rest = wholeOf(draft.restMinutes);
   const extras = {
-    thirdPlace: draft.format.stage === 'rr' ? ('none' as const) : draft.thirdPlace,
+    thirdPlace: draft.format.stage === 'rr' || (league && league.playoffPlan) ? ('none' as const) : draft.thirdPlace,
     minRestMinutes: Number.isFinite(rest) ? Math.min(MAX_REST, Math.max(0, rest)) : 10,
   };
   const plan = league ? (league.playoffPlan ?? (playoffs ? 'seeded' : 'none')) : 'none';

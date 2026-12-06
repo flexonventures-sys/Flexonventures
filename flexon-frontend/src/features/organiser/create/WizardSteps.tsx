@@ -12,7 +12,7 @@ import {
   type TournamentType,
 } from '@/contract';
 import { familyCopy, formatCopy, formatsUi } from '@/copy/formats';
-import { leagueWizard as lw, planName, tableModeName } from '@/copy/league';
+import { leagueRules, leagueWizard as lw, planName, tableModeName } from '@/copy/league';
 import { oc } from '@/copy/organiser-create';
 import { timeoutsForTarget } from '@/lib/scoring';
 import { Button, Checkbox, Chip, DateField, Field, Icon, Seg, Select, Sheet, Text, cx } from '@/ui';
@@ -994,6 +994,9 @@ export function StepFormat({ draft, update, errors }: StepProps) {
   const setRules = (patch: Partial<WizardDraft['rules']>) =>
     update((x) => ({ ...x, rules: { ...x.rules, ...patch } }));
   const knockout = format.stage !== 'rr';
+  // A league's own playoff plan decides every place, and per-match points replace the points for a tie won.
+  const planned = league && !!draft.league?.playoffPlan;
+  const perMatch = league && draft.league?.pointsBasis === 'match';
   return (
     <View className="gap-4" testID="step-format">
       {league ? (
@@ -1094,7 +1097,7 @@ export function StepFormat({ draft, update, errors }: StepProps) {
           {f.timeoutsNote}
         </Text>
       </View>
-      {knockout ? (
+      {knockout && !planned ? (
         <View className="gap-1.5">
           <Label text={f.thirdPlace} />
           <Seg
@@ -1117,13 +1120,15 @@ export function StepFormat({ draft, update, errors }: StepProps) {
           options={[15, 20, 30, 40]}
           onChange={(matchMinutes) => setFormat({ matchMinutes })}
         />
-        <NumberSeg
-          testID="format-points"
-          label={f.pointsPerWin}
-          value={format.pointsPerWin}
-          options={[1, 2, 3]}
-          onChange={(pointsPerWin) => setFormat({ pointsPerWin })}
-        />
+        {perMatch ? null : (
+          <NumberSeg
+            testID="format-points"
+            label={f.pointsPerWin}
+            value={format.pointsPerWin}
+            options={[1, 2, 3]}
+            onChange={(pointsPerWin) => setFormat({ pointsPerWin })}
+          />
+        )}
       </View>
       <Field
         testID="format-rest"
@@ -1164,7 +1169,7 @@ export function StepFormat({ draft, update, errors }: StepProps) {
         <View className="min-w-0 flex-1">
           <Text variant="label-strong">{f.tieBreakTitle}</Text>
           <Text variant="body-sm" className="mt-1 leading-[20px]">
-            {f.tieBreak}
+            {league && draft.league ? leagueRules.levelLine[draft.league.tieBreaks] : f.tieBreak}
           </Text>
         </View>
       </View>
