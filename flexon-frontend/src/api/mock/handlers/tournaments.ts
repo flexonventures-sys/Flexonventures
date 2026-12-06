@@ -33,7 +33,8 @@ function championsOf(ctx: Ctx, tournament: Tournament): Champion[] {
   return tournament.categories.flatMap((category): Champion[] => {
     let entryId: string | null = null;
     if (tournament.type === 'league') {
-      const final = playoffTies(db, tournament.id).find((t) => t.stage === 'final');
+      // Production: with Gold and Silver cups the champion is the Gold Cup's winner.
+      const final = playoffTies(db, tournament.id).find((t) => t.stage === 'final' && t.cup !== 'silver');
       const winner = final ? tieResult(resultsOfTie(db, final)).winner : null;
       const teamId = final && winner !== null ? (winner === 0 ? final.teamAId : final.teamBId) : (leagueTable(db, tournament)[0]?.id ?? null);
       entryId = db.teams.find((t) => t.id === teamId)?.entryId ?? null;

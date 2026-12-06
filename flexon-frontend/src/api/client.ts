@@ -172,6 +172,7 @@ import {
   TournamentFilterSchema,
   TournamentPatchSchema,
   TournamentRefInputSchema,
+  GenerateTiesInputSchema,
   TournamentViewSchema,
   UnfollowInputSchema,
   UndoToInputSchema,
@@ -447,11 +448,15 @@ export const apiSpec = {
     confirmSquadInvite: write(SquadInviteTokenInputSchema, TeamViewSchema, anyone, ['invalid_state']),
     /** A league's ties, or one team's fixtures, each with its lineup window as it stands now. */
     listTies: read(paged(TieFilterSchema.shape), pageOf(TieViewSchema), anyone),
-    /** Makes the round-robin ties once entries are closed. Organiser only. */
-    generateTies: write(TournamentRefInputSchema, z.array(TieViewSchema), organiser, ['invalid_state']),
     /**
-     * Makes the playoff ties from the league table once every round-robin tie is completed (C-19): semi-finals
-     * first v fourth and second v third, and the final they feed. Organiser only.
+     * Makes the round-robin ties once entries are closed: one round robin, or one in each group of the draw
+     * (`groups`, or drawn at random) when the league plays in groups. Organiser only.
+     */
+    generateTies: write(GenerateTiesInputSchema, z.array(TieViewSchema), organiser, ['invalid_state', 'validation']),
+    /**
+     * Makes the playoff ties once every round-robin tie is completed (C-19), by the league's playoff plan: the
+     * seeded top of the table (first v fourth and second v third, and the final they feed), group quarter-finals,
+     * page playoffs, or Gold and Silver cups. Later ties fill in as the ties that feed them are completed. Organiser only.
      */
     generatePlayoffs: write(TournamentRefInputSchema, z.array(TieViewSchema), organiser, ['invalid_state']),
     /** Moves a tie; its matches and its lineup window move with it, and both owners are alerted. A taken court is `schedule_clash`. Organiser only. */

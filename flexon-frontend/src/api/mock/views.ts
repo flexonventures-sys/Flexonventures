@@ -255,7 +255,30 @@ export function teamView(ctx: Ctx, team: Team): In<typeof TeamViewSchema> {
     squadMin: tournament?.league?.squadMin ?? 0,
     squadMax: tournament?.league?.squadMax ?? 0,
     feeState: collectsFee ? teamFeeState(isEntryPaid(db, db.entries.find((e) => e.id === team.entryId)), ctx.at, first?.startsAt ?? null) : null,
+    squadIssues: squadIssues(team, tournament?.league?.squadRules),
+    group: db.ties.find((t) => t.stage === 'round_robin' && (t.teamAId === team.id || t.teamBId === team.id) && t.group !== undefined && t.group !== null)?.group ?? null,
   };
+}
+
+/** Production: what a squad lacks against the league's squad rules, counting confirmed players only. */
+export function squadIssues(team: Team, rules: NonNullable<Tournament['league']>['squadRules'] | undefined): NonNullable<In<typeof TeamViewSchema>['squadIssues']> {
+  if (!rules) return [];
+  const confirmed = team.squad.filter((m) => m.inviteStatus === 'confirmed');
+  const issues: NonNullable<In<typeof TeamViewSchema>['squadIssues']> = [];
+  const check = (code: 'men' | 'women' | 'veterans', need: number, have: number) => {
+    if (need > have) issues.push({ code, tier: null, need, have });
+  };
+  check('men', rules.minMen ?? 0, confirmed.filter((m) => m.playsIn === 'mens').length);
+  check('women', rules.minWomen ?? 0, confirmed.filter((m) => m.playsIn === 'womens').length);
+  check('veterans', rules.minVeterans ?? 0, confirmed.filter((m) => m.isVeteran).length);
+  if (rules.tiers) {
+    for (const tier of ['A', 'B', 'C'] as const) {
+      const need = rules.tiers[tier];
+      const have = confirmed.filter((m) => m.tier === tier).length;
+      if (need !== have) issues.push({ code: 'tier', tier, need, have });
+    }
+  }
+  return issues;
 }
 
 // ---------- players ----------

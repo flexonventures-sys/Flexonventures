@@ -8,6 +8,8 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
 import { ApiFailure, useApiMutation, useApiQuery } from '@/api/hooks';
+import { LeaguePointsSchema } from '@/contract';
+import { groupName, leagueUi, planName, pointsLine, squadIssueLine, tableModeName } from '@/copy/league';
 import { oc } from '@/copy/organiser-create';
 import { formatDate, formatDateRange } from '@/lib/format';
 import { Button, Icon, Sheet, Steps, Text, TextLink, TournamentTile, cx } from '@/ui';
@@ -80,6 +82,37 @@ function ReviewRow({
   );
 }
 
+/** The league's matches, structure, points and squad rules as the payload will store them. */
+function leagueLines(payload: ReturnType<typeof toPayload>): string[] {
+  const l = payload.league;
+  if (!l) return [];
+  const lines = [oc.review.tie(l.tieMatches.map((m) => (m.tiers ? `${m.name} (${m.tiers.join('/')})` : m.name)).join(', '))];
+  const groups = l.groupCount ?? 1;
+  if (groups > 1) lines.push(`${leagueUi.groupsLine(groups, l.tableMode ?? 'per_group')} ${Array.from({ length: groups }, (_, g) => groupName(g)).join(', ')}`);
+  else lines.push(tableModeName.combined);
+  lines.push(payload.format.stage === 'rr' ? planName.none : planName[l.playoffPlan ?? 'seeded']);
+  lines.push(pointsLine(l.points ? LeaguePointsSchema.parse(l.points) : undefined, payload.format.pointsPerWin));
+  const s = l.squadRules;
+  if (s) {
+    const needs = [
+      ...(s.minMen ? [squadIssueLine({ code: 'men', tier: null, need: s.minMen, have: 0 }).replace(/: .*$/, '')] : []),
+      ...(s.minWomen ? [squadIssueLine({ code: 'women', tier: null, need: s.minWomen, have: 0 }).replace(/: .*$/, '')] : []),
+      ...(s.minVeterans ? [`${squadIssueLine({ code: 'veterans', tier: null, need: s.minVeterans, have: 0 }).replace(/: .*$/, '')}${s.veteranAge ? ` (${s.veteranAge}+)` : ''}`] : []),
+      ...(s.tiers ? [(['A', 'B', 'C'] as const).map((t) => `${s.tiers?.[t] ?? 0} ${t}`).join(', ')] : []),
+    ];
+    if (needs.length) lines.push(`${leagueUi.squadRules}: ${needs.join('; ')}`);
+  }
+  const rules = [
+    ...(l.onePlayerOneMatch ? [leagueUi.onePlayerOneMatch] : []),
+    ...(l.lineupFinal ? [leagueUi.lineupFinal] : []),
+    ...(l.mixedAdvantage ? [leagueUi.mixedAdvantage(l.mixedAdvantage)] : []),
+    ...(l.stopAtMajority ? [leagueUi.majority] : []),
+    ...(l.semiFinalRules ? [leagueUi.stageRules('Semi-finals', l.semiFinalRules.target, l.semiFinalRules.goldenPointAt)] : []),
+    ...(l.finalRules ? [leagueUi.stageRules('Finals', l.finalRules.target, l.finalRules.goldenPointAt)] : []),
+  ];
+  return [...lines, ...rules];
+}
+
 function StepReview({ draft, go }: { draft: WizardDraft; go: (step: number) => void }) {
   const r = oc.review;
   const on = draft.categories.filter((c) => c.isOffered);
@@ -94,7 +127,7 @@ function StepReview({ draft, go }: { draft: WizardDraft; go: (step: number) => v
             Number(draft.league.squadMin),
             Number(draft.league.squadMax),
           ),
-          r.tie(draft.league.tieMatches.map((k) => oc.categories.league.tieNames[k]).join(', ')),
+          ...leagueLines(toPayload(draft)),
         ]
       : on.map((c) => {
           const line = r.category(

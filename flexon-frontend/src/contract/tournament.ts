@@ -20,7 +20,9 @@ import { RoundSchema } from './round';
 import {
   EntryOfferSchema,
   EntryPhaseSchema,
+  LeaguePointsSchema,
   PlacesSchema,
+  PlayoffPlanSchema,
   ScoringRulesSchema,
   ThirdPlaceSchema,
   TieMatchSpecSchema,
@@ -137,7 +139,43 @@ export const LeagueSettingsSchema = z.object({
   squadMax: z.number().int().min(1).max(30),
   tieMatches: z.array(LeagueTieMatchSchema).min(1).max(7),
   lineupWindowMinutes: z.number().int().min(5).max(240),
-  playoffTeamCount: z.number().int().min(0).max(8),
+  playoffTeamCount: z.number().int().min(0).max(16),
+  // ---- Production: complex team formats (all optional; absent keeps the plain league above) ----
+  /** Groups the teams are drawn into; each group plays a round robin. Absent: 1 (everyone plays everyone). */
+  groupCount: z.number().int().min(1).max(8).optional(),
+  /** `per_group`: a table for each group, qualifiers from each. `combined`: one table of every team across the groups. Absent: per group. */
+  tableMode: z.enum(['per_group', 'combined']).optional(),
+  /** How the playoffs are made (see `PlayoffPlanSchema`). Absent: `seeded` with `playoffTeamCount` teams. */
+  playoffPlan: PlayoffPlanSchema.optional(),
+  /** Table points. Absent: `format.pointsPerWin` a tie won. */
+  points: LeaguePointsSchema.optional(),
+  /** Tie-breaks after table points. Absent: official (D-21). */
+  tieBreaks: z.enum(['official', 'matches_points']).optional(),
+  /** A player plays at most one match of a tie ("10 different players"). Absent: one doubles or singles plus the mixed. */
+  onePlayerOneMatch: z.boolean().optional(),
+  /** A submitted lineup is final: the owner cannot change it (the organiser can still send it back). */
+  lineupFinal: z.boolean().optional(),
+  /** Playoff ties end once a team has won more than half of their matches; the rest are not played. */
+  stopAtMajority: z.boolean().optional(),
+  /** A mixed pair against a men's pair: the men's pair starts this many points behind, in any doubles match. 0 or absent: none. */
+  mixedAdvantage: z.number().int().min(0).max(5).optional(),
+  /** Game rules in the semi-finals and in finals (target, golden point; null golden point: win by 2 with no cap). Absent: as the league. */
+  semiFinalRules: z.object({ target: z.number().int().min(1).max(25), goldenPointAt: z.number().int().min(1).nullable() }).optional(),
+  finalRules: z.object({ target: z.number().int().min(1).max(25), goldenPointAt: z.number().int().min(1).nullable() }).optional(),
+  /** What each squad must hold; shown as checks to owners and the organiser. */
+  squadRules: z
+    .object({
+      minMen: z.number().int().min(0).max(30).default(0),
+      minWomen: z.number().int().min(0).max(30).default(0),
+      minVeterans: z.number().int().min(0).max(30).default(0),
+      /** The age a veteran has reached, for the copy ("50+"). */
+      veteranAge: z.number().int().min(30).max(90).nullable().default(null),
+      /** Tiered (auction) squads: how many players of each category. */
+      tiers: z.object({ A: z.number().int().min(0).max(30), B: z.number().int().min(0).max(30), C: z.number().int().min(0).max(30) }).nullable().default(null),
+    })
+    .optional(),
+  /** Fee each squad player pays, in paise (the team's fee is the category fee). */
+  playerFeePaise: z.number().int().min(0).optional(),
 });
 export type LeagueSettings = z.infer<typeof LeagueSettingsSchema>;
 

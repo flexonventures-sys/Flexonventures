@@ -137,12 +137,15 @@ export const owner = {
     back: 'Next tie',
     title: 'Pick lineup',
     rule: 'A player can play one doubles match plus the mixed doubles.',
-    of: (n: number) => `${n} of 2`,
+    of: (n: number, total = 2) => `${n} of ${total}`,
+    tiers: (places: string) => `Categories: ${places}. A player may play up into a stronger category’s place.`,
+    final: 'Your lineup is submitted and final for this tie.',
+    trumpInvalid: 'The trump must be one of the doubles matches.',
     oneMan: 'One man',
     oneWoman: 'One woman',
     notEligible: 'invite waiting',
     toGo: (n: number) => `${n} ${n === 1 ? 'pick' : 'picks'} to go`,
-    toGoNote: (matches: number) => `2 players for each of the ${matches} matches`,
+    toGoNote: (matches: number) => `Players for each of the ${matches} matches`,
     ready: 'Lineup ready',
     readyNote: (opponent: string, start: string) => `Hidden from ${opponent} until ${start}`,
     submit: 'Submit lineup',
@@ -156,7 +159,7 @@ export const owner = {
     invalid: (match: string, code: LineupErrorCode) => {
       switch (code) {
         case 'wrong_player_count':
-          return `${match} needs 2 players.`;
+          return `${match} needs its players.`;
         case 'mixed_needs_man_and_woman':
           return 'Mixed doubles needs one men’s and one women’s player.';
         case 'wrong_category':
@@ -167,6 +170,10 @@ export const owner = {
           return `${match}: a player can play one doubles match plus the mixed doubles.`;
         case 'duplicate_player':
           return `${match}: the same player is picked twice.`;
+        case 'not_veteran':
+          return `${match}: only veterans can play this match.`;
+        case 'wrong_tier':
+          return `${match}: a player is in a weaker category’s place.`;
         default:
           return `${match}: a player is not in the squad.`;
       }
@@ -245,6 +252,8 @@ export const owner = {
       head_to_head_point_difference: 'Head-to-head point difference',
       next_highest_point_difference: 'Point difference against the next team',
       points_scored: 'Points scored',
+      matches_won: 'Matches won',
+      fewer_points_against: 'Fewer points against',
       manual: 'Organiser’s decision',
       unresolved: 'Not decided yet',
     } satisfies Record<TieBreak, string>,

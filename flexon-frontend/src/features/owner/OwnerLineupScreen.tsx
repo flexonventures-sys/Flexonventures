@@ -9,17 +9,19 @@ import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
 import { useApiMutation, type ApiFailure } from '@/api/hooks';
+import { leagueUi, tierPlace } from '@/copy/league';
 import { owner } from '@/copy/owner';
 import { LineupErrorCodeSchema, type LineupPicks, type TeamView } from '@/contract';
 import { formatTime } from '@/lib/format';
-import { Button, Chip, Icon, Screen, Text, cx } from '@/ui';
+import { Button, Chip, Icon, Screen, Seg, Text, cx } from '@/ui';
 
 import { TieCard } from './OwnerTieScreen';
 import { OwnerGate } from './OwnerShell';
 import { Failed, Loading, Notice, PageTitle } from './parts';
 import { nowFrom, useLiveWindow, useOwnerTeam } from './useOwner';
 
-type Spec = { id: string; name: string; players: number; category: 'mens' | 'womens' | 'mixed' };
+type Spec = { id: string; name: string; players: number; category: 'mens' | 'womens' | 'mixed' | 'open' | 'veteran'; tiers?: readonly ('A' | 'B' | 'C')[] | undefined };
+const TIER_RANK = { A: 0, B: 1, C: 2 } as const;
 type Member = TeamView['squad'][number];
 
 function PickChip({
@@ -36,13 +38,15 @@ function PickChip({
   onToggle: () => void;
 }) {
   const eligible = member.inviteStatus === 'confirmed';
+  // Production: a tiered match shows each player's category; a veteran match marks veterans.
+  const tag = spec.tiers ? (member.tier ? `${leagueUi.tier} ${member.tier}` : leagueUi.noTier) : undefined;
   return (
     <Chip
       label={member.name}
       selected={picked}
       tick
       disabled={!eligible || locked}
-      note={eligible ? undefined : owner.lineup.notEligible}
+      note={eligible ? tag : owner.lineup.notEligible}
       onPress={onToggle}
       testID={`pick-${spec.id}-${member.playerId}`}
     />
@@ -100,10 +104,15 @@ function Block({
         >
           {full ? <Icon name="tick" size={15} tone="ok" strokeWidth={3} /> : null}
           <Text variant="label-strong" tone={full ? 'ok' : 'muted'} numeric>
-            {owner.lineup.of(picks.length)}
+            {owner.lineup.of(picks.length, spec.players)}
           </Text>
         </View>
       </View>
+      {spec.tiers ? (
+        <Text variant="meta" tone="muted" className="mb-2" testID={`lineup-tiers-${spec.id}`}>
+          {owner.lineup.tiers(tierPlace(spec.tiers))}
+        </Text>
+      ) : null}
       {spec.category === 'mixed' ? (
         <View className="gap-2">
           <Text variant="meta-strong" tone="muted">
@@ -116,7 +125,18 @@ function Block({
           {chips(women)}
         </View>
       ) : (
-        chips(spec.category === 'mens' ? men : women)
+        chips(
+          spec.category === 'mens'
+            ? men
+            : spec.category === 'womens'
+              ? women
+              : spec.category === 'veteran'
+                ? squad.filter((m) => m.isVeteran)
+                : spec.tiers
+                  ? // A player may play up into a stronger category's place, never down.
+                    squad.filter((m) => m.tier && TIER_RANK[m.tier] >= Math.min(...(spec.tiers ?? []).map((t) => TIER_RANK[t])))
+                  : squad,
+        )
       )}
       {error ? (
         <Text
@@ -152,11 +172,14 @@ function LineupView() {
   const [picks, setPicks] = useState<LineupPicks | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [trump, setTrump] = useState<string | null | undefined>(undefined);
 
   // Start from the submitted lineup when there is one (changing it), else empty.
   const submitted = next.data?.lineup?.picks ?? null;
 
-  const specs: Spec[] = tournament.data?.league?.tieMatches ?? [];
+  const league = tournament.data?.league ?? null;
+  const specs: Spec[] = league?.tieMatches ?? [];
+  const trumpPoints = league?.points?.trump ?? 0;
   // Back to Next tie: the screen it came from when there is one, so the stack holds one Next tie.
   const back = () => (router.canGoBack() ? router.back() : router.replace('/owner/tie'));
 
@@ -206,8 +229,11 @@ function LineupView() {
     );
   }
 
-  const open = live.state === 'open';
+  // Production: a league whose lineups are final once submitted locks the lineup after the first submit.
+  const isFinal = !!league?.lineupFinal && next.data.lineup !== null && next.data.lineup.rejectedAt === null && next.data.lineup.clearedMatchIds.length === 0;
+  const open = live.state === 'open' && !isFinal;
   const current = picks ?? submitted ?? {};
+  const trumpNow = trump === undefined ? (next.data.lineup?.trumpMatchId ?? null) : trump;
   const squad = team.data.squad;
   const total = specs.reduce((n, s) => n + s.players, 0);
   const chosen = specs.reduce((n, s) => n + Math.min(s.players, (current[s.id] ?? []).length), 0);
@@ -241,11 +267,15 @@ function LineupView() {
         tieId: tie.id,
         teamId: team.data.id,
         picks: Object.fromEntries(specs.map((s) => [s.id, current[s.id] ?? []])),
+        ...(trumpPoints > 0 ? { trumpMatchId: trumpNow } : {}),
       });
       back();
     } catch (e) {
       const failure = e as ApiFailure;
-      if (failure.code === 'lineup_invalid') {
+      if (failure.code === 'lineup_invalid' && (failure.params?.reason === 'final' || failure.params?.reason === 'trump')) {
+        setFormError(failure.params.reason === 'final' ? leagueUi.lineupFinal : owner.lineup.trumpInvalid);
+        void next.refetch();
+      } else if (failure.code === 'lineup_invalid') {
         const spec = specs.find((s) => s.id === failure.field);
         const reason = LineupErrorCodeSchema.safeParse(failure.params?.reason);
         const message = owner.lineup.invalid(
@@ -282,14 +312,16 @@ function LineupView() {
                 {owner.lineup.title}
               </Text>
               <Text variant="body" tone="muted" className="mt-1" testID="lineup-rule">
-                {owner.lineup.rule}
+                {[league?.onePlayerOneMatch ? leagueUi.onePlayerOneMatch : owner.lineup.rule, ...(league?.lineupFinal ? [leagueUi.lineupFinal] : [])].join(' ')}
               </Text>
               {!open ? (
                 <View className="mt-4">
                   <Notice icon="lock" testID="lineup-closed">
-                    {live.state === 'not_open'
-                      ? owner.lineup.notOpen(formatTime(tie.window.opensAt))
-                      : owner.lineup.closed}
+                    {isFinal && live.state === 'open'
+                      ? owner.lineup.final
+                      : live.state === 'not_open'
+                        ? owner.lineup.notOpen(formatTime(tie.window.opensAt))
+                        : owner.lineup.closed}
                   </Notice>
                 </View>
               ) : null}
@@ -304,6 +336,25 @@ function LineupView() {
                   onToggle={toggle}
                 />
               ))}
+              {trumpPoints > 0 ? (
+                <View className="gap-1.5 border-b border-line-soft pb-[18px] pt-4" testID="lineup-trump">
+                  <Text variant="card" heading={2} className="text-[25px] leading-[25px]">
+                    {leagueUi.trump}
+                  </Text>
+                  <Text variant="meta" tone="muted">
+                    {leagueUi.trumpHint}
+                  </Text>
+                  <View className={cx(!open && 'opacity-60')} pointerEvents={open ? 'auto' : 'none'}>
+                    <Seg
+                      testID="lineup-trump-seg"
+                      accessibilityLabel={leagueUi.trump}
+                      value={trumpNow ?? 'none'}
+                      onChange={(v) => setTrump(v === 'none' ? null : v)}
+                      options={[{ value: 'none', label: leagueUi.noTrump }, ...specs.filter((s) => s.players === 2).map((s) => ({ value: s.id, label: s.name }))]}
+                    />
+                  </View>
+                </View>
+              ) : null}
             </View>
           </View>
         </View>

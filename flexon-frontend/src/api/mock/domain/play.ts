@@ -83,7 +83,55 @@ export function lockTie(ctx: Ctx, tie: Tie): void {
     }
     emit(ctx, channels.team(teamId), { type: 'lineup', teamId, tieId: tie.id, standing: lineupStatus('closed', lineup !== undefined) });
   });
+  applyMixedAdvantage(db, tie);
   emit(ctx, channels.organiserToday, { type: 'board' });
+}
+
+/**
+ * Production (league handicap): in a doubles match of a mixed pair (a man and a woman) against a men's pair,
+ * the men's pair starts `mixedAdvantage` points behind. Played as the mixed pair starting that many points up
+ * in a game to `target + advantage` (a golden point moves with it), so the men's pair still needs the full
+ * target plus the gap.
+ */
+function applyMixedAdvantage(db: Db, tie: Tie): void {
+  const league = db.tournaments.find((t) => t.id === tie.tournamentId)?.league;
+  const advantage = league?.mixedAdvantage ?? 0;
+  if (advantage <= 0 || !tie.teamAId || !tie.teamBId) return;
+  const genderOf = (teamId: string, playerId: string) => db.teams.find((t) => t.id === teamId)?.squad.find((m) => m.playerId === playerId)?.playsIn;
+  for (const match of db.matches.filter((m) => m.tieId === tie.id && notStarted(m) && m.rules.format === 'doubles' && !m.rules.startPoints)) {
+    const kinds = ([0, 1] as const).map((side) => {
+      const teamId = side === 0 ? tie.teamAId : tie.teamBId;
+      const genders = match.sides[side].playerIds.map((id) => genderOf(teamId ?? '', id));
+      return genders.length === 2 && genders.includes('mens') && genders.includes('womens') ? 'mixed' : genders.length === 2 && genders.every((g) => g === 'mens') ? 'men' : 'other';
+    });
+    const mixedSide = kinds[0] === 'mixed' && kinds[1] === 'men' ? 0 : kinds[1] === 'mixed' && kinds[0] === 'men' ? 1 : null;
+    if (mixedSide === null) continue;
+    const { goldenPointAt, ...rules } = match.rules;
+    match.rules = {
+      ...rules,
+      target: rules.target + advantage,
+      startPoints: mixedSide === 0 ? [advantage, 0] : [0, advantage],
+      ...(goldenPointAt !== undefined ? { goldenPointAt: goldenPointAt + advantage } : {}),
+    };
+  }
+}
+
+/**
+ * Production: a playoff tie of a league that stops at a majority ends once a team has won more than half of
+ * its matches; the matches not started yet are taken off the tie (they are not played).
+ */
+function stopAtMajority(db: Db, tie: Tie): void {
+  const league = db.tournaments.find((t) => t.id === tie.tournamentId)?.league;
+  if (!league?.stopAtMajority || tie.stage === 'round_robin') return;
+  const matches = tie.matchIds.flatMap((id) => db.matches.find((m) => m.id === id) ?? []);
+  const won: [number, number] = [0, 0];
+  for (const m of matches) if (m.status === 'completed' && m.result) won[m.result.winner] += 1;
+  if (Math.max(...won) * 2 <= league.tieMatches.length) return;
+  const unplayed = matches.filter((m) => m.status === 'scheduled' || m.status === 'called');
+  if (unplayed.length === 0) return;
+  const gone = new Set(unplayed.map((m) => m.id as string));
+  tie.matchIds = tie.matchIds.filter((id) => !gone.has(id));
+  db.matches = db.matches.filter((m) => !gone.has(m.id));
 }
 
 // ---------- start ----------
@@ -281,6 +329,7 @@ function afterResult(ctx: Ctx, match: Match, before: MatchResult | null, isCorre
   applyRatings(ctx, match, before);
   syncBracket(ctx, match.categoryId);
   const tie = db.ties.find((t) => t.id === match.tieId);
+  if (tie) stopAtMajority(db, tie);
   if (tie && tie.matchIds.every((id) => db.matches.find((m) => m.id === id)?.status === 'completed')) {
     tie.status = 'completed';
     syncPlayoffs(ctx, tournamentOf(db, tie.tournamentId));

@@ -204,6 +204,18 @@ export const oc = {
         ms: "Men's singles",
         ws: "Women's singles",
       },
+      templateTies: {
+        open: 'Open doubles',
+        md: "Men's doubles",
+        vet: 'Veteran doubles (50+)',
+        wd: "Women's doubles",
+        xd: 'Mixed doubles',
+        d1: 'D1 (A/B)',
+        d2: 'D2 (B/C)',
+        d3: 'D3 (B/C)',
+        d4: 'D4 (C/C)',
+        s1: 'Singles (B)',
+      },
     },
   },
 
@@ -401,6 +413,9 @@ export const oc = {
     opensOn: 'Choose the day entries open.',
     closesOn: 'Choose the day entries close.',
     closeAfterOpen: 'Entries must close after they open.',
+    tieName: 'Give every match of the tie a name.',
+    whole: 'Enter a whole number.',
+    lineupWindow: 'Enter 5 to 240 minutes.',
   },
 
   published: {

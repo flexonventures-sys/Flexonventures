@@ -1,13 +1,14 @@
 /** League teams, squads, ties and lineups (state machine 4, L-13). */
-import { type Lineup, LineupSchema, MatchSchema, TIE_BREAK_ORDER, type Team, type Tie, TieSchema, type Tournament, channels } from '../../../contract';
-import { roundRobin, seededKnockout } from '../../../lib/draw';
+import { type Lineup, LineupSchema, MATCHES_POINTS_ORDER, MatchSchema, TIE_BREAK_ORDER, type Team, type Tie, TieSchema, type Tournament, channels } from '../../../contract';
+import type { ScoringRules } from '../../../contract/rules';
+import { leaguePlayoffPlan, makeGroups, playoffZones, roundRobin, seededKnockout } from '../../../lib/draw';
 import { buildSchedule } from '../../../lib/schedule';
 import { canRemoveFromSquad, lineupStatus, removeFromLineup, validateLineup } from '../../../lib/window';
 import { type Ctx, alertUsers, audit, contactOf, emit, entryOf, fail, isOrganiser, need, nextId, nextNumber, nextToken, notify, ownerOf, ownsTeam, page, requireTeamAccess, teamOf, tieOf, tournamentOf } from '../ctx';
 import { emitReviews, findOrCreatePlayer, isOver, newTeamEntry } from '../domain/entries';
 import { squadPhoto } from '../domain/media';
 import { moveTie } from '../domain/play';
-import { leagueTable, playoffTies } from '../domain/tables';
+import { leagueGroupTables, leagueTable, playoffTies, syncPlayoffs } from '../domain/tables';
 import { MINUTE, addDays, daysBetween, iso, venueInstant } from '../time';
 import { nextTieOf, phaseOf, teamRef, teamView, tieView, tiesOfTeam, windowOf } from '../views';
 
@@ -46,8 +47,23 @@ function clearFromLineups(ctx: Ctx, team: Team, playerId: string): void {
   }
 }
 
+/**
+ * The rules of one tie match: the league's, played as singles for a one-player match. Production: semi-finals
+ * and finals may play to another target, with or without a golden point (null: win by 2, no cap).
+ */
+function tieMatchRules(tournament: Tournament, rules: ScoringRules, stage: Tie['stage'], players: 1 | 2): ScoringRules {
+  const stageRules = stage === 'final' ? tournament.league?.finalRules : stage === 'semi_final' ? tournament.league?.semiFinalRules : undefined;
+  const { goldenPointAt, ...rest } = rules;
+  const golden = stageRules ? stageRules.goldenPointAt : goldenPointAt;
+  return { ...rest, ...(stageRules ? { target: stageRules.target } : {}), ...(golden === null || golden === undefined ? {} : { goldenPointAt: golden }), format: players === 1 ? 'singles' : 'doubles' };
+}
+
 /** One tie with a match for each of the league's tie matches, one after the other on one court. */
-function addTie(ctx: Ctx, tournament: Tournament, fields: { round: number; stage: Tie['stage']; bracketMatchId: string | null; teamAId: string | null; teamBId: string | null; startsAt: string; court: number }): Tie {
+function addTie(
+  ctx: Ctx,
+  tournament: Tournament,
+  fields: { round: number; stage: Tie['stage']; bracketMatchId: string | null; teamAId: string | null; teamBId: string | null; startsAt: string; court: number; group?: number | null; cup?: Tie['cup']; sources?: Tie['sources'] },
+): Tie {
   const { db } = ctx;
   const category = need(tournament.categories[0], 'league category');
   const id = nextId(db, 'tie', 'tie', 2);
@@ -59,7 +75,7 @@ function addTie(ctx: Ctx, tournament: Tournament, fields: { round: number; stage
       categoryId: category.id,
       tieId: id,
       tieMatchId: spec.id,
-      round: { kind: 'tie', group: null, number: fields.round },
+      round: { kind: 'tie', group: fields.group ?? null, number: fields.round },
       bracketMatchId: null,
       court: fields.court,
       scheduledAt: iso(Date.parse(fields.startsAt) + i * tournament.format.matchMinutes * MINUTE),
@@ -68,7 +84,7 @@ function addTie(ctx: Ctx, tournament: Tournament, fields: { round: number; stage
         { entryId: entryIdOf(fields.teamAId), playerIds: [], source: null },
         { entryId: entryIdOf(fields.teamBId), playerIds: [], source: null },
       ],
-      rules: category.rules,
+      rules: tieMatchRules(tournament, category.rules, fields.stage, spec.players),
       firstServer: 0,
       calledAt: null,
       startedAt: null,
@@ -82,6 +98,52 @@ function addTie(ctx: Ctx, tournament: Tournament, fields: { round: number; stage
   const tie = TieSchema.parse({ ...fields, id, tournamentId: tournament.id, status: 'scheduled', movedFrom: null, matchIds: matches.map((m) => m.id) });
   db.ties.push(tie);
   return tie;
+}
+
+/**
+ * Production: the playoff ties of the league's plan, scheduled after the round robin (the next day of the
+ * event if there is one, else after the last tie): a tie waits for the ties that feed it. Sides fill in
+ * from the tables at once and from results later (`syncPlayoffs`).
+ */
+function planPlayoffs(ctx: Ctx, tournament: Tournament, league: NonNullable<Tournament['league']>, roundRobinTies: readonly Tie[]): Tie[] {
+  const { db } = ctx;
+  const plan = league.playoffPlan ?? 'seeded';
+  const groupCount = league.groupCount ?? 1;
+  const specs = leaguePlayoffPlan(plan, { teams: league.playoffTeamCount, groupCount });
+  if (specs.length === 0) fail('invalid_state', 'This league plays no playoffs');
+  const confirmed = db.teams.filter((t) => t.tournamentId === tournament.id && entryOf(db, t.entryId).status === 'confirmed').length;
+  const needed = plan === 'gold_silver' ? 10 : plan === 'page' ? 4 : plan === 'cross_groups' ? groupCount * 2 : league.playoffTeamCount;
+  if (confirmed < needed) fail('invalid_state', 'There are not enough teams for the playoffs');
+  const zone = tournament.venue.timeZone;
+  const tieMs = tournament.format.matchMinutes * league.tieMatches.length * MINUTE;
+  const lastEnd = Math.max(...roundRobinTies.map((t) => Date.parse(t.startsAt) + tieMs));
+  const lastDay = roundRobinTies.map((t) => t.startsAt).sort().at(-1) ?? tournament.endsOn;
+  const lastDate = lastDay.slice(0, 10);
+  const total = daysBetween(tournament.startsOn, tournament.endsOn) + 1;
+  const dates = Array.from({ length: total }, (_, i) => addDays(tournament.startsOn, i)).filter((d) => d > lastDate);
+  const days = (dates.length > 0 ? dates : [tournament.endsOn]).map((date, i) => {
+    const opens = Date.parse(iso(venueInstant(date, tournament.format.firstMatchTime, zone)));
+    return { startsAt: iso(dates.length > 0 || i > 0 ? opens : Math.max(opens, lastEnd)), endsAt: iso(venueInstant(date, DAY_END, zone)) };
+  });
+  // Ties of a later round wait for the ties that feed them; the placeholders keep two ties of one team apart.
+  const feeds = (spec: (typeof specs)[number]) => spec.sources.flatMap((s) => (s.type === 'rank' ? [] : [s.key]));
+  const { slots, unscheduled } = buildSchedule(
+    specs.map((spec) => ({ id: spec.key, participants: [`${spec.key}:a`, `${spec.key}:b`], after: feeds(spec) })),
+    { days, matchMinutes: tournament.format.matchMinutes * league.tieMatches.length, courts: tournament.courtCount, minRestMinutes: 0 },
+  );
+  if (unscheduled.length > 0) fail('invalid_state', `${unscheduled.length} playoff ties do not fit the league's days`, undefined, { unscheduled: unscheduled.length });
+  const lastRound = Math.max(...roundRobinTies.map((t) => t.round));
+  const made = specs.flatMap((spec) => {
+    const slot = slots.find((s) => s.fixtureId === spec.key);
+    return slot
+      ? [addTie(ctx, tournament, { round: lastRound + spec.round, stage: spec.stage, bracketMatchId: spec.key, teamAId: null, teamBId: null, startsAt: slot.startsAt, court: slot.court, cup: spec.cup, sources: spec.sources })]
+      : [];
+  });
+  syncPlayoffs(ctx, tournament);
+  audit(ctx, 'ties_generate', { tournamentId: tournament.id, after: { playoffs: made.length, plan } });
+  emit(ctx, channels.tournament(tournament.id), { type: 'schedule', tournamentId: tournament.id });
+  for (const tie of made) for (const teamId of [tie.teamAId, tie.teamBId]) if (teamId) emit(ctx, channels.team(teamId), { type: 'tie', teamId, tieId: tie.id, window: windowOf(ctx, tie) });
+  return made;
 }
 
 export const teams: Handlers<'teams'> = {
@@ -180,7 +242,7 @@ export const teams: Handlers<'teams'> = {
     if (other) fail('conflict', `${player.name} is already in ${other.id === team.id ? 'this squad' : other.name}`, 'mobile');
     if (input.photoUrl) player.photoUrl = input.photoUrl;
     if (input.photoId) player.photoUrl = squadPhoto(ctx, team.id, input.photoId);
-    team.squad.push({ playerId: player.id, playsIn: input.playsIn, inviteStatus: 'sent', invitedAt: ctx.at, confirmedAt: null });
+    team.squad.push({ playerId: player.id, playsIn: input.playsIn, inviteStatus: 'sent', invitedAt: ctx.at, confirmedAt: null, ...(input.tier !== undefined ? { tier: input.tier } : {}), ...(input.isVeteran !== undefined ? { isVeteran: input.isVeteran } : {}) });
     db.runtime.squadTokens[nextToken(db, 'squad')] = { teamId: team.id, playerId: player.id };
     // The WhatsApp invite: the player confirms from its link and only then counts for a lineup.
     notify(ctx, { kind: 'player_invite', channel: 'whatsapp', to: input.mobile, teamId: team.id });
@@ -197,11 +259,14 @@ export const teams: Handlers<'teams'> = {
     if (input.name !== undefined) player.name = input.name;
     if (input.photoUrl !== undefined) player.photoUrl = input.photoUrl;
     if (input.photoId !== undefined) player.photoUrl = input.photoId === null ? null : squadPhoto(ctx, team.id, input.photoId);
-    if (input.playsIn !== undefined && input.playsIn !== member.playsIn) {
-      member.playsIn = input.playsIn;
-      // The matches they were picked for may no longer admit them.
-      clearFromLineups(ctx, team, player.id);
-    }
+    const playsInChanged = input.playsIn !== undefined && input.playsIn !== member.playsIn;
+    const tierChanged = input.tier !== undefined && input.tier !== (member.tier ?? null);
+    const veteranChanged = input.isVeteran !== undefined && input.isVeteran !== (member.isVeteran ?? false);
+    if (input.playsIn !== undefined) member.playsIn = input.playsIn;
+    if (input.tier !== undefined) member.tier = input.tier;
+    if (input.isVeteran !== undefined) member.isVeteran = input.isVeteran;
+    // The matches they were picked for may no longer admit them.
+    if (playsInChanged || tierChanged || veteranChanged) clearFromLineups(ctx, team, player.id);
     audit(ctx, 'squad_change', { tournamentId: team.tournamentId, teamId: team.id, after: { changed: player.name } });
     squadChanged(ctx, team);
     return teamView(ctx, team);
@@ -253,8 +318,27 @@ export const teams: Handlers<'teams'> = {
     if (db.ties.some((t) => t.tournamentId === tournament.id)) fail('invalid_state', 'The ties are already made');
     const teamIds = db.teams.filter((t) => t.tournamentId === tournament.id && entryOf(db, t.entryId).status === 'confirmed').map((t) => t.id);
     if (teamIds.length < 2) fail('invalid_state', 'A league needs at least two confirmed teams');
-    const rounds = roundRobin(teamIds);
-    const fixtures = rounds.flatMap((round) => round.matches.map(([a, b], i) => ({ id: `r${round.round}t${i + 1}`, round: round.round, a, b })));
+    // Production: the group draw, as the organiser made it (or spun it), else at random; one group plays everyone.
+    const groupCount = league.groupCount ?? 1;
+    let groups: string[][];
+    if (input.groups) {
+      const drawn = input.groups.flat().map(String);
+      if (groupCount > 1 && input.groups.length !== groupCount) fail('validation', `Draw the teams into ${groupCount} groups`, 'groups');
+      if (drawn.length !== teamIds.length || new Set(drawn).size !== drawn.length || drawn.some((id) => !teamIds.some((t) => t === id))) fail('validation', 'Every confirmed team must be in exactly one group', 'groups');
+      groups = input.groups.map((g) => g.map(String));
+    } else if (groupCount > 1) {
+      if (teamIds.length < groupCount * 2) fail('invalid_state', `${groupCount} groups need at least ${groupCount * 2} confirmed teams`);
+      groups = makeGroups(teamIds.map((id) => ({ id })), groupCount, ctx.now % 2147483647);
+    } else groups = [teamIds];
+    const grouped = groups.length > 1;
+    // Groups take turns in blocks that fill the courts: with 4 courts and groups of 4, groups A and B play their rounds first, then C and D.
+    const perRound = Math.max(1, Math.floor(Math.max(...groups.map((g) => g.length)) / 2));
+    const block = grouped ? Math.max(1, Math.floor(tournament.courtCount / perRound)) : 1;
+    const fixtures = groups
+      .flatMap((members, group) =>
+        roundRobin(members).flatMap((round) => round.matches.map(([a, b], i) => ({ id: `g${group + 1}r${round.round}t${i + 1}`, round: round.round, group, a, b, i }))),
+      )
+      .sort((x, y) => Math.floor(x.group / block) - Math.floor(y.group / block) || x.round - y.round || x.group - y.group || x.i - y.i);
     const zone = tournament.venue.timeZone;
     const days = Array.from({ length: daysBetween(tournament.startsOn, tournament.endsOn) + 1 }, (_, i) => {
       const date = addDays(tournament.startsOn, i);
@@ -263,12 +347,12 @@ export const teams: Handlers<'teams'> = {
     // The schedule engine places the ties: a tie takes as long as its matches, and no team is on two courts at once.
     const { slots, unscheduled } = buildSchedule(
       fixtures.map((f) => ({ id: f.id, participants: [f.a, f.b] })),
-      { days, matchMinutes: tournament.format.matchMinutes * league.tieMatches.length, courts: tournament.courtCount },
+      { days, matchMinutes: tournament.format.matchMinutes * league.tieMatches.length, courts: tournament.courtCount, ...(grouped ? { minRestMinutes: tournament.format.minRestMinutes ?? 0 } : {}) },
     );
     if (unscheduled.length > 0) fail('invalid_state', `${unscheduled.length} ties do not fit the league's days`, undefined, { unscheduled: unscheduled.length });
     const made = fixtures.flatMap((fixture) => {
       const slot = slots.find((s) => s.fixtureId === fixture.id);
-      return slot ? [addTie(ctx, tournament, { round: fixture.round, stage: 'round_robin', bracketMatchId: null, teamAId: fixture.a, teamBId: fixture.b, startsAt: slot.startsAt, court: slot.court })] : [];
+      return slot ? [addTie(ctx, tournament, { round: fixture.round, stage: 'round_robin', bracketMatchId: null, teamAId: fixture.a, teamBId: fixture.b, startsAt: slot.startsAt, court: slot.court, group: grouped ? fixture.group : null })] : [];
     });
     audit(ctx, 'ties_generate', { tournamentId: tournament.id, after: { ties: made.length } });
     emit(ctx, channels.tournament(tournament.id), { type: 'schedule', tournamentId: tournament.id });
@@ -280,6 +364,11 @@ export const teams: Handlers<'teams'> = {
     const { db } = ctx;
     const { tournament, league } = leagueOf(ctx, input.tournamentId);
     const roundRobinTies = db.ties.filter((t) => t.tournamentId === tournament.id && t.stage === 'round_robin');
+    if (league.playoffPlan) {
+      if (roundRobinTies.length === 0 || roundRobinTies.some((t) => t.status !== 'completed')) fail('invalid_state', 'Every round-robin tie must be completed first');
+      if (playoffTies(db, tournament.id).length > 0) fail('invalid_state', 'The playoffs are already made');
+      return planPlayoffs(ctx, tournament, league, roundRobinTies).map((t) => tieView(ctx, t));
+    }
     if (league.playoffTeamCount < 2 || roundRobinTies.length === 0 || roundRobinTies.some((t) => t.status !== 'completed')) fail('invalid_state', 'Every round-robin tie must be completed first');
     if (playoffTies(db, tournament.id).length > 0) fail('invalid_state', 'The playoffs are already made');
     const top = leagueTable(db, tournament).slice(0, league.playoffTeamCount).map((row) => row.id);
@@ -344,10 +433,19 @@ export const teams: Handlers<'teams'> = {
     const window = windowOf(ctx, tie);
     if (window.state !== 'open') fail('window_closed', window.state === 'closed' ? 'The tie has started: the lineup is locked' : 'The lineup window is not open yet', undefined, { opensAt: window.opensAt, closesAt: window.closesAt });
     const { league } = leagueOf(ctx, tie.tournamentId);
-    const squad = team.squad.map((m) => ({ id: m.playerId, playsIn: m.playsIn, eligible: m.inviteStatus === 'confirmed' }));
-    const [problem] = validateLineup(input.picks, squad, league.tieMatches);
+    // Production: "final once submitted"; a lineup the organiser sent back, or with a gap, can be submitted again.
+    const before = lineupOf(ctx, tie.id, team.id);
+    if (league.lineupFinal && before && before.rejectedAt === null && before.clearedMatchIds.length === 0) fail('lineup_invalid', 'Lineups are final once submitted', undefined, { reason: 'final' });
+    const squad = team.squad.map((m) => ({ id: m.playerId, playsIn: m.playsIn, eligible: m.inviteStatus === 'confirmed', isVeteran: m.isVeteran ?? false, tier: m.tier ?? null }));
+    const [problem] = validateLineup(input.picks, squad, league.tieMatches, { onePlayerOneMatch: league.onePlayerOneMatch ?? false });
     if (problem) fail('lineup_invalid', 'This lineup cannot be submitted', problem.matchId, { reason: problem.code, ...(problem.playerId ? { playerId: problem.playerId } : {}) });
-    const lineup = LineupSchema.parse({ tieId: tie.id, teamId: team.id, picks: input.picks, submittedAt: ctx.at, submittedBy: ctx.session?.userId, rejectedAt: null, rejectedReason: null, approvedAt: null, approvedBy: null, clearedMatchIds: [] });
+    const trumpMatchId = input.trumpMatchId ?? null;
+    if (trumpMatchId !== null) {
+      const spec = league.tieMatches.find((m) => m.id === trumpMatchId);
+      if (!league.points?.trump) fail('lineup_invalid', 'This league plays no trump match', 'trumpMatchId', { reason: 'trump' });
+      if (!spec || spec.players !== 2) fail('lineup_invalid', 'The trump must be one of the doubles matches', 'trumpMatchId', { reason: 'trump' });
+    }
+    const lineup = LineupSchema.parse({ tieId: tie.id, teamId: team.id, picks: input.picks, submittedAt: ctx.at, submittedBy: ctx.session?.userId, rejectedAt: null, rejectedReason: null, approvedAt: null, approvedBy: null, clearedMatchIds: [], trumpMatchId });
     db.lineups = [...db.lineups.filter((l) => !(l.tieId === tie.id && l.teamId === team.id)), lineup];
     audit(ctx, 'lineup_submit', { tournamentId: tie.tournamentId, tieId: tie.id, teamId: team.id });
     // Only this team's channel hears of it: nothing reaches the other team before the start.
@@ -388,15 +486,24 @@ export const teams: Handlers<'teams'> = {
 
   getTable: (input, ctx) => {
     const { tournament, league } = leagueOf(ctx, input.tournamentId);
+    const withTeams = (rows: ReturnType<typeof leagueTable>) =>
+      rows.flatMap((row) => {
+        const team = teamRef(ctx.db, row.id);
+        return team ? [{ ...row, team }] : [];
+      });
+    const perGroup = (league.groupCount ?? 1) > 1 && league.tableMode !== 'combined';
+    const points = league.points;
     return {
       tournamentId: tournament.id,
       playoffTeamCount: league.playoffTeamCount,
       pointsPerWin: tournament.format.pointsPerWin,
-      tieBreakOrder: TIE_BREAK_ORDER,
-      rows: leagueTable(ctx.db, tournament).flatMap((row) => {
-        const team = teamRef(ctx.db, row.id);
-        return team ? [{ ...row, team }] : [];
-      }),
+      tieBreakOrder: league.tieBreaks === 'matches_points' ? MATCHES_POINTS_ORDER : TIE_BREAK_ORDER,
+      rows: withTeams(leagueTable(ctx.db, tournament)),
+      groups: perGroup ? leagueGroupTables(ctx.db, tournament).map((g) => ({ group: g.group, rows: withTeams(g.rows) })) : [],
+      zones: league.playoffPlan ? playoffZones(league.playoffPlan, league.playoffTeamCount) : league.playoffTeamCount >= 2 ? [{ cup: 'main' as const, from: 1, to: league.playoffTeamCount }] : [],
+      ...(points
+        ? { points: { basis: points.basis, tieWin: points.tieWin, tieDraw: points.tieDraw, matchWin: points.matchWin, closeLoss: points.closeLoss, closeMargin: points.closeMargin, sweepBonus: points.sweepBonus, trump: points.trump } }
+        : {}),
     };
   },
 };

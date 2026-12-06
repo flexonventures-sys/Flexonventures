@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 
 import { useApiQuery, useSession } from '@/api/hooks';
+import { cupName, groupName, playoffTitle, pointsLine, zoneLegend } from '@/copy/league';
 import { owner } from '@/copy/owner';
 import type { TieView } from '@/contract';
 import { formatDate, formatWhen } from '@/lib/format';
@@ -40,7 +41,7 @@ function FixtureCard({ card, teamId, now }: { card: Card; teamId: string; now: s
   const opponent = tie.teamAId === teamId ? tie.teamB : tie.teamA;
   const [day = '', month = ''] = formatDate(tie.startsAt, { year: false }).split(' ');
   const result = resultOf(tie, teamId);
-  const stage = tie.stage === 'round_robin' ? null : owner.fixtures.stage[tie.stage];
+  const stage = tie.stage === 'round_robin' ? (tie.group !== undefined && tie.group !== null ? groupName(tie.group) : null) : `${tie.cup && tie.cup !== 'main' ? `${cupName[tie.cup]}, ` : ''}${playoffTitle(tie.bracketMatchId, tie.stage)}`;
   const slab = isNext;
   return (
     <View
@@ -113,13 +114,16 @@ function LeagueTable({ tournamentId, teamId }: { tournamentId: string; teamId: s
   if (table.isPending) return <Loading rows={5} />;
   if (table.isError) return <Failed error={table.error} onRetry={() => void table.refetch()} />;
   const t = table.data;
-  const decided = t.rows.filter((r) => r.decidedBy !== null);
+  // Production: in a league kept by group, the owner's own group is their table.
+  const own = (t.groups ?? []).find((g) => g.rows.some((r) => r.team.id === teamId));
+  const rows = own ? own.rows : t.rows;
+  const decided = rows.filter((r) => r.decidedBy !== null);
   return (
     <View className="lg:flex-row lg:items-start lg:gap-12">
       <View className="min-w-0 flex-1" testID="owner-table">
         <StandingsTable
-          title={owner.fixtures.table}
-          rows={t.rows.map((r) => ({
+          title={own ? `${owner.fixtures.table}, ${groupName(own.group)}` : owner.fixtures.table}
+          rows={rows.map((r) => ({
             rank: r.rank,
             team: r.team.name,
             played: r.played,
@@ -132,7 +136,9 @@ function LeagueTable({ tournamentId, teamId }: { tournamentId: string; teamId: s
           }))}
         />
         <Text variant="meta" tone="muted" className="mt-2.5" testID="owner-table-note">
-          {owner.fixtures.note(t.playoffTeamCount, t.pointsPerWin)}
+          {t.points || (t.zones ?? []).length > 1 || own
+            ? [pointsLine(t.points, t.pointsPerWin), ...(t.zones ?? []).map((z) => zoneLegend[z.cup](z.from, z.to))].join(' ')
+            : owner.fixtures.note(t.playoffTeamCount, t.pointsPerWin)}
         </Text>
       </View>
       <View className="mt-6 lg:mt-0 lg:w-[320px]" testID="owner-tiebreaks">

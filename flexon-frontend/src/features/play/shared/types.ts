@@ -9,3 +9,4 @@ export type AlertItem = OutputOf<'alerts', 'list'>['items'][number];
 export type Round = MatchView['round'];
 export type BracketView = OutputOf<'draw', 'getBracket'>;
 export type BracketMatchView = BracketView['rounds'][number][number];
+export type TieView = OutputOf<'teams', 'listTies'>['items'][number];

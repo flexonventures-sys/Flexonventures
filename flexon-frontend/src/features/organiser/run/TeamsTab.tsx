@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { useApiInfiniteQuery, useApiMutation } from '@/api/hooks';
+import { leagueUi, squadIssueLine } from '@/copy/league';
 import { run } from '@/copy/organiser-run';
 import { Button, Crest, Empty, Field, PhoneInput, PressScale, Seg, Sheet, Switch, Tag, Text } from '@/ui';
 
@@ -13,6 +14,8 @@ import { useFormErrors } from '../errors';
 import { Failed, Loading, Note, TabHead, mobileOf, phoneText, reasonOf, useAll, useNotice, useTournament, type TeamView } from './shared';
 
 type Show = (message: string, tone?: 'ok' | 'live') => void;
+/** Production: what the league asks of squads, so the console shows category and veteran controls only when they matter. */
+type SquadNeeds = { tiers: boolean; veterans: boolean; veteranAge: number | null };
 
 function TeamRow({ team, onOpen, onAssign, show }: { team: TeamView; onOpen: () => void; onAssign: () => void; show: Show }) {
   const access = useApiMutation('teams', 'setAccess');
@@ -32,6 +35,11 @@ function TeamRow({ team, onOpen, onAssign, show }: { team: TeamView; onOpen: () 
           <Text variant="body-sm" tone="muted" className="text-[13px]" numeric testID={`team-owner-${team.id}`}>
             {team.owner ? run.teams.owner(team.owner.name, phoneText(team.owner.mobile)) : run.teams.noOwner}
           </Text>
+          {team.squadIssues && team.squadIssues.length > 0 ? (
+            <Text variant="meta" tone="muted" numberOfLines={1} testID={`team-issues-${team.id}`}>
+              {team.squadIssues.map(squadIssueLine).join(' · ')}
+            </Text>
+          ) : null}
         </View>
       </PressScale>
       {team.owner ? (
@@ -159,7 +167,7 @@ function AssignOwnerSheet({ team, onClose, show }: { team: TeamView; onClose: ()
 
 type Member = TeamView['squad'][number];
 
-function SquadRow({ team, member, show }: { team: TeamView; member: Member; show: Show }) {
+function SquadRow({ team, member, show, needs }: { team: TeamView; member: Member; show: Show; needs: SquadNeeds }) {
   const update = useApiMutation('teams', 'updateSquadPlayer');
   const remove = useApiMutation('teams', 'removeSquadPlayer');
   const [asking, setAsking] = useState(false);
@@ -190,6 +198,27 @@ function SquadRow({ team, member, show }: { team: TeamView; member: Member; show
           ]}
         />
       </View>
+      {needs.tiers ? (
+        <View className="mt-2 max-w-[320px]">
+          <Seg<'A' | 'B' | 'C' | 'none'>
+            testID={`squad-tier-${member.playerId}`}
+            accessibilityLabel={`${leagueUi.tier}, ${member.name}`}
+            value={member.tier ?? 'none'}
+            onChange={(v) => update.mutate({ teamId: team.id, playerId: member.playerId, tier: v === 'none' ? null : v }, { onSuccess: () => show(run.team.updated(member.name)), onError: (e) => show(reasonOf(e), 'live') })}
+            options={[{ value: 'A', label: 'A' }, { value: 'B', label: 'B' }, { value: 'C', label: 'C' }, { value: 'none', label: leagueUi.noTier }]}
+          />
+        </View>
+      ) : null}
+      {needs.veterans ? (
+        <View className="mt-2 w-[200px]">
+          <Switch
+            label={`${leagueUi.veteran} (${leagueUi.veteranHint(needs.veteranAge)})`}
+            value={member.isVeteran ?? false}
+            onChange={(isVeteran) => update.mutate({ teamId: team.id, playerId: member.playerId, isVeteran }, { onSuccess: () => show(run.team.updated(member.name)), onError: (e) => show(reasonOf(e), 'live') })}
+            testID={`squad-veteran-${member.playerId}`}
+          />
+        </View>
+      ) : null}
       {asking ? (
         <View className="mt-3 gap-2 bg-sunken p-3" role="alert">
           <Text variant="body-sm">{run.team.confirmRemove(member.name)}</Text>
@@ -221,7 +250,65 @@ function SquadRow({ team, member, show }: { team: TeamView; member: Member; show
   );
 }
 
-function TeamSheet({ team, onClose, onAssign, show }: { team: TeamView; onClose: () => void; onAssign: () => void; show: Show }) {
+/** Production: the organiser places a player in a squad (an auction's result): name, mobile, plays in, category, veteran. */
+function AddPlayer({ team, show, needs }: { team: TeamView; show: Show; needs: SquadNeeds }) {
+  const add = useApiMutation('teams', 'addSquadPlayer');
+  const [name, setName] = useState('');
+  const [mobile, setMobile] = useState('');
+  const [playsIn, setPlaysIn] = useState<'mens' | 'womens'>('mens');
+  const [tier, setTier] = useState<'A' | 'B' | 'C' | 'none'>('none');
+  const [isVeteran, setVeteran] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = () => {
+    const phone = mobileOf(mobile);
+    if (name.trim().length < 2 || !phone) return setError(run.team.addNeeds);
+    setError(null);
+    add.mutate(
+      { teamId: team.id, name: name.trim(), mobile: phone, playsIn, photoUrl: null, ...(needs.tiers && tier !== 'none' ? { tier } : {}), ...(needs.veterans ? { isVeteran } : {}) },
+      {
+        onSuccess: () => {
+          show(run.team.added(name.trim()));
+          setName('');
+          setMobile('');
+          setVeteran(false);
+        },
+        onError: (e) => setError(reasonOf(e)),
+      },
+    );
+  };
+  return (
+    <View className="mt-4 gap-3 bg-surface p-3" testID="squad-add">
+      <Text variant="label-strong">{run.team.addTitle}</Text>
+      <View className="gap-3 md:flex-row">
+        <View className="md:flex-1">
+          <Field label={run.team.addName} value={name} onChangeText={setName} testID="squad-add-name" />
+        </View>
+        <View className="md:flex-1">
+          <PhoneInput label={run.team.addMobile} value={mobile} onChangeDigits={setMobile} testID="squad-add-mobile" />
+        </View>
+      </View>
+      <Seg<'mens' | 'womens'> testID="squad-add-plays" accessibilityLabel={run.team.playsIn} value={playsIn} onChange={setPlaysIn} options={[{ value: 'mens', label: run.team.mens }, { value: 'womens', label: run.team.womens }]} />
+      {needs.tiers ? (
+        <Seg<'A' | 'B' | 'C' | 'none'> testID="squad-add-tier" accessibilityLabel={leagueUi.tier} value={tier} onChange={setTier} options={[{ value: 'A', label: 'A' }, { value: 'B', label: 'B' }, { value: 'C', label: 'C' }, { value: 'none', label: leagueUi.noTier }]} />
+      ) : null}
+      {needs.veterans ? (
+        <View className="w-[220px]">
+          <Switch label={`${leagueUi.veteran} (${leagueUi.veteranHint(needs.veteranAge)})`} value={isVeteran} onChange={setVeteran} testID="squad-add-veteran" />
+        </View>
+      ) : null}
+      {error ? (
+        <Text role="alert" variant="body-sm" tone="live" testID="squad-add-error">
+          {error}
+        </Text>
+      ) : null}
+      <View className="flex-row">
+        <Button label={run.team.addSubmit} size="sm" variant="primary" loading={add.isPending} disabled={team.squad.length >= team.squadMax} onPress={submit} testID="squad-add-submit" />
+      </View>
+    </View>
+  );
+}
+
+function TeamSheet({ team, onClose, onAssign, show, needs }: { team: TeamView; onClose: () => void; onAssign: () => void; show: Show; needs: SquadNeeds }) {
   const [name, setName] = useState(team.name);
   const [errors, setErrors, clearError] = useFormErrors<'name'>();
   const setError = (message?: string) => setErrors(message ? { name: message } : {});
@@ -265,11 +352,22 @@ function TeamSheet({ team, onClose, onAssign, show }: { team: TeamView; onClose:
       <Text variant="meta" tone="muted" className="mb-1">
         {run.team.limits(team.squadMin, team.squadMax)}
       </Text>
+      {team.squadIssues && team.squadIssues.length > 0 ? (
+        <View className="mb-2 gap-0.5 bg-sunken p-3" testID="squad-issues">
+          <Text variant="meta-strong">{leagueUi.squadRules}</Text>
+          {team.squadIssues.map((issue) => (
+            <Text key={`${issue.code}${issue.tier ?? ''}`} variant="meta" tone="muted" numeric>
+              {squadIssueLine(issue)}
+            </Text>
+          ))}
+        </View>
+      ) : null}
       <View role="list">
         {team.squad.map((m) => (
-          <SquadRow key={m.playerId} team={team} member={m} show={show} />
+          <SquadRow key={m.playerId} team={team} member={m} show={show} needs={needs} />
         ))}
       </View>
+      <AddPlayer team={team} show={show} needs={needs} />
     </Sheet>
   );
 }
@@ -287,6 +385,12 @@ export default function TeamsTab({ tournamentId }: { tournamentId: string }) {
   const teamOf = (id: string) => teams.find((x) => x.id === id);
   const openTeam = sheet && sheet.kind !== 'add' ? teamOf(sheet.teamId) : undefined;
   const full = max > 0 && teams.length >= max;
+  const league = t.data.league;
+  const needs: SquadNeeds = {
+    tiers: !!league?.squadRules?.tiers || !!league?.tieMatches.some((m) => m.tiers),
+    veterans: (league?.squadRules?.minVeterans ?? 0) > 0 || !!league?.tieMatches.some((m) => m.category === 'veteran'),
+    veteranAge: league?.squadRules?.veteranAge ?? null,
+  };
 
   return (
     <View testID="teams-tab">
@@ -319,7 +423,7 @@ export default function TeamsTab({ tournamentId }: { tournamentId: string }) {
       </Text>
       {sheet?.kind === 'add' ? <AddTeamSheet tournamentId={tournamentId} onClose={() => setSheet(null)} show={show} /> : null}
       {sheet?.kind === 'assign' && openTeam ? <AssignOwnerSheet team={openTeam} onClose={() => setSheet(null)} show={show} /> : null}
-      {sheet?.kind === 'team' && openTeam ? <TeamSheet team={openTeam} onClose={() => setSheet(null)} onAssign={() => setSheet({ kind: 'assign', teamId: openTeam.id })} show={show} /> : null}
+      {sheet?.kind === 'team' && openTeam ? <TeamSheet team={openTeam} onClose={() => setSheet(null)} onAssign={() => setSheet({ kind: 'assign', teamId: openTeam.id })} show={show} needs={needs} /> : null}
       {notice}
     </View>
   );

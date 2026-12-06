@@ -5,8 +5,30 @@ import type {
   LineupStatus,
   SquadPlayer,
   TieMatchSpec,
+  Tier,
   WindowPhase,
 } from '@/contract/rules';
+
+/** Production: how strict the league is about who plays what. */
+export interface LineupOptions {
+  /** A player plays at most one match of the tie (no second match, mixed included). */
+  onePlayerOneMatch?: boolean;
+}
+
+const TIER_ORDER: Record<Tier, number> = { A: 0, B: 1, C: 2 };
+
+/**
+ * Whether the players can fill a tiered match's places: a place takes a player
+ * of its own category or a weaker one "playing up" (a B in an A place), never
+ * a stronger one. Sorting both strongest first, no player may be stronger than
+ * their place.
+ */
+function fitsTiers(players: readonly SquadPlayer[], tiers: readonly Tier[]): boolean {
+  if (players.some((p) => !p.tier)) return false;
+  const have = players.map((p) => TIER_ORDER[p.tier as Tier]).sort((a, b) => a - b);
+  const want = tiers.map((t) => TIER_ORDER[t]).sort((a, b) => a - b);
+  return have.length === want.length && have.every((h, i) => h >= (want[i] as number));
+}
 
 /**
  * Checks a lineup against the squad and the tie's matches. An empty list
@@ -16,11 +38,18 @@ import type {
  * number of players; they must be confirmed squad members; men's matches take
  * men's players and women's matches women's players; mixed doubles is one of
  * each; a player may play one doubles (or singles) match plus the mixed.
+ *
+ * Production: an `open` match takes any players; a `veteran` match only
+ * players marked veteran, of either gender; a tiered match takes players by
+ * category (a B may fill an A place, an A never a B place: the strongest
+ * player is reported); and with
+ * `onePlayerOneMatch` a player plays one match of the tie at most.
  */
 export function validateLineup(
   picks: LineupPicks,
   squad: readonly SquadPlayer[],
   tieMatches: readonly TieMatchSpec[],
+  options: LineupOptions = {},
 ): LineupError[] {
   const players = new Map(squad.map((p) => [p.id, p]));
   const errors: LineupError[] = [];
@@ -41,8 +70,10 @@ export function validateLineup(
       const player = players.get(id);
       if (!player) report('not_in_squad', id);
       else if (!player.eligible) report('not_eligible', id);
-      else if (match.category !== 'mixed' && player.playsIn !== match.category) {
+      else if ((match.category === 'mens' || match.category === 'womens') && player.playsIn !== match.category) {
         report('wrong_category', id);
+      } else if (match.category === 'veteran' && !player.isVeteran) {
+        report('not_veteran', id);
       }
       return player ? [player] : [];
     });
@@ -51,8 +82,12 @@ export function validateLineup(
     if (match.category === 'mixed' && match.players === 2 && complete) {
       if (new Set(known.map((p) => p.playsIn)).size !== 2) report('mixed_needs_man_and_woman');
     }
+    if (match.tiers && complete && !fitsTiers(known, match.tiers)) {
+      const weakest = known.find((p) => !p.tier) ?? [...known].sort((a, b) => TIER_ORDER[a.tier as Tier] - TIER_ORDER[b.tier as Tier])[0];
+      report('wrong_tier', weakest?.id ?? null);
+    }
 
-    const kind = match.category === 'mixed' ? 'mixed' : 'other';
+    const kind = match.category === 'mixed' && !options.onePlayerOneMatch ? 'mixed' : 'other';
     for (const id of unique) {
       const count = used.get(id) ?? { mixed: 0, other: 0 };
       count[kind] += 1;

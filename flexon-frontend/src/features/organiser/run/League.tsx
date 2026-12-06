@@ -4,30 +4,48 @@
  * made from the top four.
  */
 import { useRouter, type Href } from 'expo-router';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { useApiInfiniteQuery, useApiMutation, useApiQuery } from '@/api/hooks';
+import { cupName, groupName, leagueUi, planNote, playoffTitle, pointsLine, sourceLabel, zoneLegend } from '@/copy/league';
+import { owner } from '@/copy/owner';
 import { run } from '@/copy/organiser-run';
 import { formatDate, formatTime } from '@/lib/format';
 import { Button, Empty, PressScale, Tag, Text, cx } from '@/ui';
 
 import { Failed, Loading, Note, TabHead, reasonOf, roundText, useAll, useNotice, type LeagueTable, type MatchView, type TieView, type TournamentView } from './shared';
 
-const stageTitle = (tie: TieView) => (tie.stage === 'semi_final' ? run.league.semi : tie.stage === 'final' ? run.league.final : run.league.round(tie.round));
+const stageTitle = (tie: TieView) =>
+  tie.stage === 'round_robin'
+    ? run.league.round(tie.round)
+    : tie.sources
+      ? `${tie.cup && tie.cup !== 'main' ? `${cupName[tie.cup]}: ` : ''}${playoffTitle(tie.bracketMatchId, tie.stage)}`
+      : tie.stage === 'semi_final'
+        ? run.league.semi
+        : tie.stage === 'final'
+          ? run.league.final
+          : playoffTitle(tie.bracketMatchId, tie.stage);
+/** A side of a tie: the team, or who will fill it ("Winner of Qualifier 1"). */
+const sideName = (tie: TieView, side: 0 | 1) => (side === 0 ? tie.teamA : tie.teamB)?.name ?? (tie.sources ? sourceLabel(tie.sources[side]) : run.league.tbd);
 
 function useTies(tournamentId: string) {
   const q = useApiInfiniteQuery('teams', 'listTies', { tournamentId, limit: 100 });
   return { q, ties: useAll(q) };
 }
 
-function Table({ table }: { table: LeagueTable }) {
+type Rows = LeagueTable['rows'];
+const ZONE_BORDER = { main: 'border-l-ok', gold: 'border-l-ok', silver: 'border-l-line' } as const;
+
+function Table({ table, rows = table.rows, testID = 'league-table' }: { table: LeagueTable; rows?: Rows; testID?: string }) {
   const c = run.league.cols;
   const cols = [c.p, c.w, c.d, c.l, c.md, c.pts];
+  const zones = table.zones ?? [];
+  const zoneOf = (rank: number) => zones.find((z) => rank >= z.from && rank <= z.to);
   // Phones: the name is the point of the row, so P and D give way and the name may wrap to two lines.
   const phoneHidden = (i: number) => (i === 0 || i === 2 ? 'hidden md:flex' : '');
   return (
-    <View role="table" accessibilityLabel={run.league.table} testID="league-table" className="border-t border-line">
+    <View role="table" accessibilityLabel={run.league.table} testID={testID} className="border-t border-line">
       <View role="row" className="h-9 flex-row items-center border-b border-line pl-3">
         <Text role="columnheader" variant="meta" tone="muted" className="w-6">
           #
@@ -41,8 +59,13 @@ function Table({ table }: { table: LeagueTable }) {
           </Text>
         ))}
       </View>
-      {table.rows.map((row) => (
-        <View key={row.id} role="row" testID={`league-row-${row.id}`} className={cx('min-h-touch flex-row items-center border-b border-line-soft border-l-4 pl-2', row.qualifies ? 'border-l-ok' : 'border-l-transparent')}>
+      {rows.map((row) => (
+        <View
+          key={row.id}
+          role="row"
+          testID={`league-row-${row.id}`}
+          className={cx('min-h-touch flex-row items-center border-b border-line-soft border-l-4 pl-2', row.qualifies ? ZONE_BORDER[(rows === table.rows ? zoneOf(row.rank)?.cup : undefined) ?? 'main'] : 'border-l-transparent')}
+        >
           <Text role="cell" variant="figure-xs" className="w-6">
             {row.removed ? '–' : String(row.rank)}
           </Text>
@@ -58,18 +81,119 @@ function Table({ table }: { table: LeagueTable }) {
         </View>
       ))}
       <View className="flex-row flex-wrap items-center gap-x-4 gap-y-1 pt-2" testID="league-legend">
-        {table.rows.some((row) => row.qualifies) ? (
-          <View className="flex-row items-center gap-1.5">
-            <View aria-hidden className="h-3 w-1 bg-ok" />
-            <Text variant="meta" tone="muted">
-              {run.league.legendPlayoffs}
-            </Text>
-          </View>
-        ) : null}
+        {rows === table.rows && zones.some((z) => z.cup !== 'main')
+          ? zones.map((z) => (
+              <View key={z.cup} className="flex-row items-center gap-1.5">
+                <View aria-hidden className={cx('h-3 w-1', z.cup === 'silver' ? 'bg-line' : 'bg-ok')} />
+                <Text variant="meta" tone="muted">
+                  {zoneLegend[z.cup](z.from, z.to)}
+                </Text>
+              </View>
+            ))
+          : rows.some((row) => row.qualifies) ? (
+              <View className="flex-row items-center gap-1.5">
+                <View aria-hidden className="h-3 w-1 bg-ok" />
+                <Text variant="meta" tone="muted">
+                  {run.league.legendPlayoffs}
+                </Text>
+              </View>
+            ) : null}
         <Text variant="meta" tone="muted">
           {run.league.legendDiff}
         </Text>
       </View>
+    </View>
+  );
+}
+
+/** Shuffles a list (the console's spin: randomness belongs to the screen, the API takes the draw). */
+function shuffled<T>(list: readonly T[]): T[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j] as T, out[i] as T];
+  }
+  return out;
+}
+const deal = (ids: readonly string[], groups: number) => Array.from({ length: groups }, (_, g) => ids.filter((_, i) => i % groups === g));
+
+/**
+ * Production: the group draw before the ties are made. Spin deals the teams into the groups at random, a few
+ * times over so the organiser sees the wheel turn; tap two teams to swap them; Make the ties sends the draw.
+ */
+function GroupDraw({ tournament, groupCount, onMade }: { tournament: TournamentView; groupCount: number; onMade: (n: number) => void }) {
+  const list = useAll(useApiInfiniteQuery('teams', 'list', { tournamentId: tournament.id, limit: 100 }));
+  const generate = useApiMutation('teams', 'generateTies');
+  const [groups, setGroups] = useState<string[][] | null>(null);
+  const [spins, setSpins] = useState(0);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const names = useMemo(() => new Map(list.map((t) => [t.id as string, t.name])), [list]);
+  const ids = useMemo(() => list.map((t) => t.id as string), [list]);
+  useEffect(() => {
+    if (spins <= 0) return;
+    const timer = setTimeout(() => {
+      setGroups(deal(shuffled(ids), groupCount));
+      setSpins((n) => n - 1);
+    }, 90);
+    return () => clearTimeout(timer);
+  }, [spins, ids, groupCount]);
+  const tap = (id: string) => {
+    if (!groups || spins > 0) return;
+    if (picked === null || picked === id) return setPicked(picked === id ? null : id);
+    setGroups(groups.map((g) => g.map((x) => (x === id ? picked : x === picked ? id : x))));
+    setPicked(null);
+  };
+  return (
+    <View className="mt-2 bg-surface p-4" testID="group-draw">
+      <Text variant="card" heading={3}>
+        {leagueUi.drawTitle}
+      </Text>
+      <Text variant="body-sm" tone="muted" className="mt-1">
+        {leagueUi.drawIntro(groupCount)}
+      </Text>
+      <View className="mt-3 flex-row flex-wrap gap-2">
+        <Button label={groups ? leagueUi.spinAgain : leagueUi.spin} size="sm" variant={groups ? 'outline' : 'primary'} loading={spins > 0} disabled={ids.length < groupCount * 2} onPress={() => setSpins(12)} testID="draw-spin" />
+        {groups && spins === 0 ? (
+          <Button
+            label={leagueUi.makeTies}
+            size="sm"
+            variant="primary"
+            loading={generate.isPending}
+            onPress={() => {
+              setError(null);
+              generate.mutate({ tournamentId: tournament.id, groups }, { onSuccess: (made) => onMade(made.length), onError: (e) => setError(reasonOf(e)) });
+            }}
+            testID="draw-make"
+          />
+        ) : null}
+      </View>
+      {groups ? (
+        <View className="mt-4 gap-3 md:flex-row md:flex-wrap" testID="draw-groups">
+          {groups.map((members, g) => (
+            <View key={g} className="min-w-[160px] flex-1 border-t border-line pt-2" testID={`draw-group-${g}`}>
+              <Text variant="meta-strong" tone="muted" className="mb-1">
+                {groupName(g)}
+              </Text>
+              {members.map((id) => (
+                <PressScale key={id} role="button" accessibilityLabel={names.get(id) ?? id} accessibilityHint={leagueUi.swapHint} onPress={() => tap(id)} scaleTo={0.98} testID={`draw-team-${id}`} className={cx('min-h-touch justify-center px-2', picked === id && 'bg-sunken')}>
+                  <Text variant={picked === id ? 'body-strong' : 'body-sm'}>{names.get(id) ?? id}</Text>
+                </PressScale>
+              ))}
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {picked ? (
+        <Text variant="meta" tone="muted" className="mt-2">
+          {leagueUi.swapHint}
+        </Text>
+      ) : null}
+      {error ? (
+        <Text role="alert" variant="body-sm" tone="live" className="mt-2" testID="draw-error">
+          {error}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -84,13 +208,22 @@ export function LeagueDraw({ tournament }: { tournament: TournamentView }) {
   const rr = ties.filter((t) => t.stage === 'round_robin');
   const po = ties.filter((t) => t.stage !== 'round_robin');
   const left = rr.filter((t) => t.status !== 'completed').length;
+  const league = tournament.league;
+  const groupCount = league?.groupCount ?? 1;
+  const plan = league?.playoffPlan;
+  const cups = useMemo(() => {
+    const map = new Map<string, TieView[]>();
+    for (const tie of po) map.set(tie.cup ?? 'main', [...(map.get(tie.cup ?? 'main') ?? []), tie]);
+    return [...map.entries()];
+  }, [po]);
+  const tieBreakText = table.data && table.data.tieBreakOrder[0] !== 'head_to_head' ? `${table.data.tieBreakOrder.map((r) => owner.fixtures.tieBreaks[r]).join(', then ')}.` : run.league.tieBreaks;
 
   return (
     <View testID="league-draw">
       <TabHead
         title={run.league.title}
         trailing={
-          ties.length === 0 && !q.isPending ? (
+          ties.length === 0 && !q.isPending && groupCount <= 1 ? (
             <Button
               label={run.league.generate}
               size="sm"
@@ -103,15 +236,38 @@ export function LeagueDraw({ tournament }: { tournament: TournamentView }) {
         }
       />
       {q.isPending ? <Loading rows={2} /> : q.isError ? <Failed error={q.error} onRetry={() => void q.refetch()} /> : ties.length === 0 ? <Note testID="ties-empty">{run.league.noTies}</Note> : null}
+      {ties.length === 0 && !q.isPending && groupCount > 1 ? <GroupDraw tournament={tournament} groupCount={groupCount} onMade={(n) => show(run.league.generated(n))} /> : null}
 
       <View className="mt-4 gap-8 lg:flex-row">
         <View className="lg:flex-[3]">
           <Text variant="card" heading={3} className="mb-2">
             {run.league.table}
           </Text>
-          {table.isPending ? <Loading rows={3} /> : table.isError ? <Failed error={table.error} onRetry={() => void table.refetch()} /> : <Table table={table.data} />}
+          {table.isPending ? (
+            <Loading rows={3} />
+          ) : table.isError ? (
+            <Failed error={table.error} onRetry={() => void table.refetch()} />
+          ) : (table.data.groups ?? []).length > 0 ? (
+            <View className="gap-5">
+              {(table.data.groups ?? []).map((g) => (
+                <View key={g.group} testID={`league-group-${g.group}`}>
+                  <Text variant="meta-strong" tone="muted" className="mb-1">
+                    {groupName(g.group)}
+                  </Text>
+                  <Table table={table.data} rows={g.rows} testID={`league-table-${g.group}`} />
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Table table={table.data} />
+          )}
+          {table.data ? (
+            <Text variant="meta" tone="muted" className="mt-2 max-w-[70ch]" testID="league-points">
+              {pointsLine(table.data.points, table.data.pointsPerWin)}
+            </Text>
+          ) : null}
           <Text variant="meta" tone="muted" className="mt-2 max-w-[70ch]" testID="tie-break-order">
-            {run.league.tieBreaks}
+            {tieBreakText}
           </Text>
         </View>
         <View className="lg:flex-[2]" testID="playoffs">
@@ -119,16 +275,29 @@ export function LeagueDraw({ tournament }: { tournament: TournamentView }) {
             {run.league.playoffs}
           </Text>
           <Text variant="body-sm" tone="muted" className="mb-3">
-            {run.league.playoffsNote}
+            {plan ? planNote[plan] : run.league.playoffsNote}
           </Text>
           {po.length > 0 ? (
-            <View className="gap-2">
-              {po.map((tie) => (
-                <View key={tie.id} className="bg-surface p-3" testID={`playoff-${tie.bracketMatchId ?? tie.id}`}>
-                  <Text variant="meta-strong" tone="muted">
-                    {stageTitle(tie)}
-                  </Text>
-                  <Text variant="body-strong">{`${tie.teamA?.name ?? run.league.tbd} ${run.league.v} ${tie.teamB?.name ?? run.league.tbd}`}</Text>
+            <View className="gap-4">
+              {cups.map(([cup, list]) => (
+                <View key={cup} className="gap-2" testID={`cup-${cup}`}>
+                  {cups.length > 1 ? (
+                    <Text variant="meta-strong" tone="muted">
+                      {cupName[cup as keyof typeof cupName]}
+                    </Text>
+                  ) : null}
+                  {list.map((tie) => (
+                    <View key={tie.id} className="bg-surface p-3" testID={`playoff-${tie.bracketMatchId ?? tie.id}`}>
+                      <View className="flex-row items-center justify-between gap-2">
+                        <Text variant="meta-strong" tone="muted">
+                          {tie.sources ? playoffTitle(tie.bracketMatchId, tie.stage) : stageTitle(tie)}
+                        </Text>
+                        {tie.status === 'completed' && tie.result ? <Tag label={run.league.completedAt(tie.result.matchesWon[0], tie.result.matchesWon[1])} tone="ok" /> : null}
+                      </View>
+                      <Text variant="body-strong">{`${sideName(tie, 0)} ${run.league.v} ${sideName(tie, 1)}`}</Text>
+                      <Text variant="meta" tone="muted" numeric>{`${formatDate(tie.startsAt)}, ${formatTime(tie.startsAt)}, ${run.schedule.court(tie.court)}`}</Text>
+                    </View>
+                  ))}
                 </View>
               ))}
             </View>
@@ -162,7 +331,12 @@ function TieCard({ tie, matches, names }: { tie: TieView; matches: MatchView[]; 
     <View testID={`tie-${tie.id}`} role="listitem" className="bg-surface">
       <View className="flex-row flex-wrap items-start justify-between gap-2 px-3 pt-3">
         <View className="min-w-0 flex-1">
-          <Text variant="body-strong" testID={`tie-teams-${tie.id}`}>{`${tie.teamA?.name ?? run.league.tbd} ${run.league.v} ${tie.teamB?.name ?? run.league.tbd}`}</Text>
+          <Text variant="body-strong" testID={`tie-teams-${tie.id}`}>{`${sideName(tie, 0)} ${run.league.v} ${sideName(tie, 1)}`}</Text>
+          {tie.group !== undefined && tie.group !== null ? (
+            <Text variant="meta-strong" tone="muted" testID={`tie-group-${tie.id}`}>
+              {groupName(tie.group)}
+            </Text>
+          ) : null}
           <Text variant="meta" tone="muted" numeric>{`${formatDate(tie.startsAt)}, ${formatTime(tie.startsAt)}, ${run.schedule.court(tie.court)}`}</Text>
         </View>
         {tie.status === 'completed' && result ? (

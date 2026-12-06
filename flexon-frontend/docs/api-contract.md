@@ -4,7 +4,7 @@
 
 Every view of the web app reads and writes through one typed client, `ApiClient` (`src/api/client.ts`), with two adapters: the mock (in memory, seeded with the Kolkata data) and Supabase (a stub: every method signed and documented, none written yet). This file lists every method and realtime channel with its request and response shapes. The Zod schemas in `src/contract` are the source of truth; this file is generated from them, and a test fails when it is out of date.
 
-160 methods in 18 namespaces, 1 mock-only method, 7 realtime channel families, 362 schemas, 35 error codes.
+160 methods in 18 namespaces, 1 mock-only method, 7 realtime channel families, 369 schemas, 35 error codes.
 
 ## Conventions
 
@@ -212,7 +212,7 @@ Every view of the web app reads and writes through one typed client, `ApiClient`
 | `teams.removeSquadPlayer` | write | owner, organiser | SquadPlayerRefInput | TeamView | `squad_limit`, `access_paused` |
 | `teams.confirmSquadInvite` | write | anyone | SquadInviteTokenInput | TeamView | `invalid_state` |
 | `teams.listTies` | read | anyone | { tournamentId?: TournamentId; teamId?: TeamId; status?: MatchStatus } & PageRequest | Page<TieView> |  |
-| `teams.generateTies` | write | organiser | TournamentRefInput | TieView[] | `invalid_state` |
+| `teams.generateTies` | write | organiser | GenerateTiesInput | TieView[] | `invalid_state`, `validation` |
 | `teams.generatePlayoffs` | write | organiser | TournamentRefInput | TieView[] | `invalid_state` |
 | `teams.moveTie` | write | organiser | MoveTieInput | TieView | `invalid_state`, `schedule_clash` |
 | `teams.getNextTie` | read | owner, organiser | TeamRefInput | NextTie | `access_paused` |
@@ -250,9 +250,9 @@ Every view of the web app reads and writes through one typed client, `ApiClient`
   - Backend: RPC: `confirm_squad_invite(token)` (security definer) sets `squad_members.confirmed_at`. Access: anyone holding the token. Realtime: `team:{teamId}` (`squad`).
 - **`teams.listTies`** A league's ties, or one team's fixtures, each with its lineup window as it stands now.
   - Backend: Tables: `ties`, `teams`, `matches`. View `tie_views` adds the window (from `starts_at` and the league's minutes) and the tie result. Access: RLS select for anyone. Realtime: `tournament:{tournamentId}` (`schedule`); `team:{teamId}` (`tie`).
-- **`teams.generateTies`** Makes the round-robin ties once entries are closed. Organiser only.
+- **`teams.generateTies`** Makes the round-robin ties once entries are closed: one round robin, or one in each group of the draw (`groups`, or drawn at random) when the league plays in groups. Organiser only.
   - Backend: Edge Function: `generate-ties` (the draw engine's round robin) inserts `ties` and their `matches`; writes `audit_log`. Access: organiser role (`is_organiser()`). Realtime: `tournament:{tournamentId}` (`schedule`); `team:{teamId}` (`tie`).
-- **`teams.generatePlayoffs`** Makes the playoff ties from the league table once every round-robin tie is completed (C-19): semi-finals first v fourth and second v third, and the final they feed. Organiser only.
+- **`teams.generatePlayoffs`** Makes the playoff ties once every round-robin tie is completed (C-19), by the league's playoff plan: the seeded top of the table (first v fourth and second v third, and the final they feed), group quarter-finals, page playoffs, or Gold and Silver cups. Later ties fill in as the ties that feed them are completed. Organiser only.
   - Backend: Edge Function: `generate-playoffs` (league table, then the draw engine's bracket) inserts the semi-final and final `ties` and their `matches`; writes `audit_log`. Access: organiser role (`is_organiser()`). Realtime: `tournament:{tournamentId}` (`schedule`, `draw`); `team:{teamId}` (`tie`).
 - **`teams.moveTie`** Moves a tie; its matches and its lineup window move with it, and both owners are alerted. A taken court is `schedule_clash`. Organiser only.
   - Backend: RPC: `move_tie(input)` checks the court, moves the tie and its `matches`, sets `moved_from`, alerts both owners; writes `audit_log`. Access: organiser role (`is_organiser()`). Realtime: `team:{teamId}` (`tie`); `match:{matchId}` (`moved`); `court:{courtNumber}` (`assignment`); `alerts:{userId}`.
@@ -923,6 +923,8 @@ Every schema exported from `src/contract`, by name. `?` marks a field that may b
   playsIn: PlaysIn;
   photoUrl: Url | null;
   photoId?: MediaId | null;
+  tier?: Tier | null;
+  isVeteran?: boolean;
 }
 ```
 
@@ -2005,6 +2007,15 @@ string
 }
 ```
 
+#### `GenerateTiesInput`
+
+```ts
+{
+  tournamentId: TournamentId;
+  groups?: TeamId[][];
+}
+```
+
 #### `GroupCount`
 
 ```ts
@@ -2057,6 +2068,19 @@ string (datetime)
   tieMatches: LeagueTieMatch[];
   lineupWindowMinutes: number;
   playoffTeamCount: number;
+  groupCount?: number;
+  tableMode?: 'per_group' | 'combined';
+  playoffPlan?: PlayoffPlan;
+  points?: LeaguePoints;
+  tieBreaks?: 'official' | 'matches_points';
+  onePlayerOneMatch?: boolean;
+  lineupFinal?: boolean;
+  stopAtMajority?: boolean;
+  mixedAdvantage?: number;
+  semiFinalRules?: { target: number; goldenPointAt: number | null };
+  finalRules?: { target: number; goldenPointAt: number | null };
+  squadRules?: { minMen?: number (default 0); minWomen?: number (default 0); minVeterans?: number (default 0); veteranAge?: number | null (default null); tiers?: { A: number; B: number; C: number } | null (default null) };
+  playerFeePaise?: number;
 }
 ```
 
@@ -2069,6 +2093,9 @@ string (datetime)
   pointsPerWin: number;
   tieBreakOrder: TieBreak[];
   rows: ({ id: string; rank: number; played: number; won: number; lost: number; gamesFor: number; gamesAgainst: number; gameDiff: number; pointsFor: number; pointsAgainst: number; pointDiff: number; tablePoints: number; qualifies: boolean; decidedBy: TieBreak | null; removed: boolean; drawn: number; matchesFor: number; matchesAgainst: number; matchDiff: number; team: TeamRef })[];
+  groups?: ({ group: number; rows: ({ id: string; rank: number; played: number; won: number; lost: number; gamesFor: number; gamesAgainst: number; gameDiff: number; pointsFor: number; pointsAgainst: number; pointDiff: number; tablePoints: number; qualifies: boolean; decidedBy: TieBreak | null; removed: boolean; drawn: number; matchesFor: number; matchesAgainst: number; matchDiff: number; team: TeamRef })[] })[];
+  zones?: { cup: Cup; from: number; to: number }[];
+  points?: { basis: 'tie' | 'match'; tieWin: number; tieDraw: number; matchWin: number; closeLoss: number; closeMargin: number; sweepBonus: number; trump: number };
 }
 ```
 
@@ -2077,8 +2104,9 @@ string (datetime)
 ```ts
 {
   id: string;
-  category: 'mens' | 'womens' | 'mixed';
+  category: 'mens' | 'womens' | 'mixed' | 'open' | 'veteran';
   players: 1 | 2;
+  tiers?: Tier[];
   name: string;
 }
 ```
@@ -2097,6 +2125,7 @@ string (datetime)
   approvedAt?: Instant | null (default null);
   approvedBy?: UserId | null (default null);
   clearedMatchIds?: string[] (default []);
+  trumpMatchId?: string | null;
 }
 ```
 
@@ -3399,6 +3428,8 @@ string
   inviteStatus: 'sent' | 'confirmed';
   invitedAt: Instant;
   confirmedAt: Instant | null;
+  tier?: Tier | null;
+  isVeteran?: boolean;
 }
 ```
 
@@ -3459,6 +3490,7 @@ string
   tieId: TieId;
   teamId: TeamId;
   picks: LineupPicks;
+  trumpMatchId?: string | null;
 }
 ```
 
@@ -3577,12 +3609,14 @@ string
   crest: Crest;
   owner: { userId: UserId | null; name: string; mobile: Phone | null; email?: Email | null } | null;
   isAccessOn: boolean;
-  squad: ({ playerId: PlayerId; playsIn: PlaysIn; inviteStatus: 'sent' | 'confirmed'; invitedAt: Instant; confirmedAt: Instant | null; name: string; photoUrl: Url | null; mobile: Phone | null; isInNextLineup: boolean })[];
+  squad: ({ playerId: PlayerId; playsIn: PlaysIn; inviteStatus: 'sent' | 'confirmed'; invitedAt: Instant; confirmedAt: Instant | null; tier?: Tier | null; isVeteran?: boolean; name: string; photoUrl: Url | null; mobile: Phone | null; isInNextLineup: boolean })[];
   createdAt: Instant;
   updatedAt: Instant;
   squadMin: number;
   squadMax: number;
   feeState: FeeState | null;
+  squadIssues?: ({ code: 'men' | 'women' | 'veterans' | 'tier'; tier: Tier | null; need: number; have: number })[];
+  group?: number | null;
 }
 ```
 
@@ -3654,8 +3688,11 @@ string
   id: TieId;
   tournamentId: TournamentId;
   round: number;
-  stage: 'round_robin' | 'semi_final' | 'final';
+  stage: LeagueStage;
   bracketMatchId: string | null;
+  group?: number | null;
+  cup?: Cup | null;
+  sources?: [TieSource, TieSource] | null;
   teamAId: TeamId | null;
   teamBId: TeamId | null;
   startsAt: Instant;
@@ -3688,8 +3725,11 @@ MatchStatus
   id: TieId;
   tournamentId: TournamentId;
   round: number;
-  stage: 'round_robin' | 'semi_final' | 'final';
+  stage: LeagueStage;
   bracketMatchId: string | null;
+  group?: number | null;
+  cup?: Cup | null;
+  sources?: [TieSource, TieSource] | null;
   teamAId: TeamId | null;
   teamBId: TeamId | null;
   startsAt: Instant;
@@ -4019,6 +4059,8 @@ string
   playsIn?: PlaysIn;
   photoUrl?: Url | null;
   photoId?: MediaId | null;
+  tier?: Tier | null;
+  isVeteran?: boolean;
 }
 ```
 
@@ -4166,6 +4208,12 @@ From `src/contract/rules.ts`, owned by the rules engines (D-10).
 }
 ```
 
+#### `Cup`
+
+```ts
+'main' | 'gold' | 'silver'
+```
+
 #### `DaySummary`
 
 ```ts
@@ -4226,6 +4274,21 @@ From `src/contract/rules.ts`, owned by the rules engines (D-10).
 'waitlist' | 'close'
 ```
 
+#### `LeaguePoints`
+
+```ts
+{
+  basis: 'tie' | 'match';
+  tieWin?: number (default 2);
+  tieDraw?: number (default 1);
+  matchWin?: number (default 3);
+  closeLoss?: number (default 0);
+  closeMargin?: number (default 2);
+  sweepBonus?: number (default 0);
+  trump?: number (default 0);
+}
+```
+
 #### `LeagueRow`
 
 ```ts
@@ -4252,10 +4315,16 @@ From `src/contract/rules.ts`, owned by the rules engines (D-10).
 }
 ```
 
+#### `LeagueStage`
+
+```ts
+'round_robin' | 'quarter_final' | 'qualifier' | 'eliminator' | 'semi_final' | 'final'
+```
+
 #### `LineupErrorCode`
 
 ```ts
-'unknown_match' | 'wrong_player_count' | 'duplicate_player' | 'not_in_squad' | 'not_eligible' | 'wrong_category' | 'mixed_needs_man_and_woman' | 'too_many_matches'
+'unknown_match' | 'wrong_player_count' | 'duplicate_player' | 'not_in_squad' | 'not_eligible' | 'wrong_category' | 'mixed_needs_man_and_woman' | 'too_many_matches' | 'not_veteran' | 'wrong_tier'
 ```
 
 #### `LineupPicks`
@@ -4379,6 +4448,12 @@ RallyEvent | TimeoutEvent | { type: 'setup'; tossWinner: Side; choice: 'serve' |
 }
 ```
 
+#### `PlayoffPlan`
+
+```ts
+'seeded' | 'cross_groups' | 'page' | 'gold_silver'
+```
+
 #### `PlaysIn`
 
 ```ts
@@ -4428,6 +4503,7 @@ RallyEvent | TimeoutEvent | { type: 'setup'; tossWinner: Side; choice: 'serve' |
   timeoutSeconds?: number (default 60);
   endChangeAt?: number | null;
   goldenPointAt?: number;
+  startPoints?: Pair;
 }
 ```
 
@@ -4480,7 +4556,7 @@ RallyEvent | TimeoutEvent | { type: 'setup'; tossWinner: Side; choice: 'serve' |
 #### `TieBreak`
 
 ```ts
-'head_to_head' | 'point_difference' | 'head_to_head_point_difference' | 'next_highest_point_difference' | 'points_scored' | 'manual' | 'unresolved'
+'head_to_head' | 'point_difference' | 'head_to_head_point_difference' | 'next_highest_point_difference' | 'points_scored' | 'matches_won' | 'fewer_points_against' | 'manual' | 'unresolved'
 ```
 
 #### `TieMatchSpec`
@@ -4488,8 +4564,9 @@ RallyEvent | TimeoutEvent | { type: 'setup'; tossWinner: Side; choice: 'serve' |
 ```ts
 {
   id: string;
-  category: 'mens' | 'womens' | 'mixed';
+  category: 'mens' | 'womens' | 'mixed' | 'open' | 'veteran';
   players: 1 | 2;
+  tiers?: Tier[];
 }
 ```
 
@@ -4502,6 +4579,18 @@ RallyEvent | TimeoutEvent | { type: 'setup'; tossWinner: Side; choice: 'serve' |
   points: Pair;
   winner: Side | null;
 }
+```
+
+#### `TieSource`
+
+```ts
+{ type: 'rank'; rank: number; group: number | null } | { type: 'winner'; key: string } | { type: 'loser'; key: string }
+```
+
+#### `Tier`
+
+```ts
+'A' | 'B' | 'C'
 ```
 
 #### `TimeoutEvent`

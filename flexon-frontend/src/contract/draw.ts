@@ -4,7 +4,7 @@ import { InstantSchema } from './common';
 import { CategoryIdSchema, CourtNumberSchema, EntryIdSchema, MatchIdSchema, TieIdSchema, TournamentIdSchema } from './ids';
 import { MatchStatusSchema } from './match';
 import { RoundSchema } from './round';
-import { BracketMatchSchema, PairSchema, SideSchema, StandingRowSchema, ThirdPlaceSchema, TieBreakSchema } from './rules';
+import { BracketMatchSchema, PairSchema, SideSchema, StandingRowSchema, ThirdPlaceSchema, type TieBreak, TieBreakSchema } from './rules';
 import { GroupCountSchema, QualifiersSchema } from './tournament';
 
 /**
@@ -63,7 +63,9 @@ export const SetKnockoutSideInputSchema = z.object({
  * Rules tab lists. `manual` is the organiser's order; rows still level after it are `unresolved`.
  */
 export const TieBreakOrderSchema = z.array(TieBreakSchema);
-export const TIE_BREAK_ORDER = TieBreakSchema.options.filter((criterion) => criterion !== 'unresolved');
+export const TIE_BREAK_ORDER: TieBreak[] = ['head_to_head', 'point_difference', 'head_to_head_point_difference', 'next_highest_point_difference', 'points_scored', 'manual'];
+/** Production preset `matches_points` (team leagues): matches won inside ties, point difference, fewer points conceded, then the organiser's decider. */
+export const MATCHES_POINTS_ORDER: TieBreak[] = ['matches_won', 'point_difference', 'fewer_points_against', 'manual'];
 
 /**
  * C-15: computed from confirmed results by the standings engine, never stored. A withdrawn entry is listed

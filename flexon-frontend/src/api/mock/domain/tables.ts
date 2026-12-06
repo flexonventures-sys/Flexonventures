@@ -4,7 +4,7 @@
  */
 import { type Category, type CategoryStage, type Draw, type Match, type Round, type Side, type Tie, type Tournament, channels, formatInfo } from '../../../contract';
 import type { Bracket, BracketMatch, LeagueRow, StandingRow, StandingsMatch } from '../../../contract/rules';
-import { PARTNER_FORMATS, type PlayedRound, advance, groupKnockout, placeQualifiers, roundsStandings, seededKnockout, setSlot } from '../../../lib/draw';
+import { PARTNER_FORMATS, type PlayedRound, advance, groupKnockout, placeQualifiers, playoffTeams, resolvePlayoffs, roundsStandings, seededKnockout, setSlot } from '../../../lib/draw';
 import { leagueStandings, standings, tieResult } from '../../../lib/standings';
 
 import { type Ctx, categoryOf, emit, notStarted } from '../ctx';
@@ -92,20 +92,58 @@ export function groupTables(db: Db, tournament: Tournament, draw: Draw): GroupTa
   });
 }
 
-/** The league table from completed round-robin ties. Teams are in it once their entry is confirmed. */
-export function leagueTable(db: Db, tournament: Tournament): LeagueRow[] {
-  const teams = db.teams.filter((t) => t.tournamentId === tournament.id);
+/** Production: the group each team was drawn into, read from its round-robin ties; empty with one group. */
+export function leagueGroups(db: Db, tournamentId: string): string[][] {
+  const groups: string[][] = [];
+  for (const tie of db.ties) {
+    if (tie.tournamentId !== tournamentId || tie.stage !== 'round_robin' || tie.group === undefined || tie.group === null) continue;
+    const members = (groups[tie.group] ??= []);
+    for (const id of [tie.teamAId, tie.teamBId]) if (id && !members.includes(id)) members.push(id);
+  }
+  return groups.map((g) => g ?? []);
+}
+
+/**
+ * The league table from completed round-robin ties. Teams are in it once their entry is confirmed. `only`
+ * keeps one group's teams and ties (a group's table). Production: the league's points system and tie-break
+ * preset apply; the rows that go through follow the playoff plan (each group's top two, or the cups' places).
+ */
+export function leagueTable(db: Db, tournament: Tournament, only?: readonly string[]): LeagueRow[] {
+  const league = tournament.league;
+  const teams = db.teams.filter((t) => t.tournamentId === tournament.id && (!only || only.includes(t.id)));
   // A team that withdrew after playing stays in the table, last, with its ties counted for nobody (15.B.4.a).
   const hasPlayed = (teamId: string) => db.ties.some((t) => (t.teamAId === teamId || t.teamBId === teamId) && t.status === 'completed');
   const status = (entryId: string) => db.entries.find((e) => e.id === entryId)?.status;
   const removed = teams.filter((t) => status(t.entryId) === 'withdrawn' && hasPlayed(t.id)).map((t) => t.id);
   const teamIds = [...teams.filter((t) => status(t.entryId) === 'confirmed').map((t) => t.id), ...removed];
-  const ties = db.ties.flatMap((tie) =>
-    tie.tournamentId === tournament.id && tie.stage === 'round_robin' && tie.status === 'completed' && tie.teamAId && tie.teamBId
-      ? [{ id: tie.id, sides: [tie.teamAId, tie.teamBId] as [string, string], matches: resultsOfTie(db, tie) }]
-      : [],
-  );
-  return leagueStandings(teamIds, ties, { pointsPerWin: tournament.format.pointsPerWin, qualifiers: tournament.league?.playoffTeamCount ?? 0, removed });
+  const trumpOf = (tieId: string, teamId: string) => db.lineups.find((l) => l.tieId === tieId && l.teamId === teamId)?.trumpMatchId ?? null;
+  const ties = db.ties.flatMap((tie) => {
+    if (tie.tournamentId !== tournament.id || tie.stage !== 'round_robin' || tie.status !== 'completed' || !tie.teamAId || !tie.teamBId) return [];
+    const matches = tie.matchIds.flatMap((id) => db.matches.find((m) => m.id === id) ?? []).filter((m) => m.result);
+    return [
+      {
+        id: tie.id,
+        sides: [tie.teamAId, tie.teamBId] as [string, string],
+        matches: matches.flatMap((m) => m.result ?? []),
+        specIds: matches.map((m) => m.tieMatchId ?? ''),
+        trumps: [trumpOf(tie.id, tie.teamAId), trumpOf(tie.id, tie.teamBId)] as [string | null, string | null],
+      },
+    ];
+  });
+  const plan = league?.playoffPlan ?? 'seeded';
+  const qualifiers = !league ? 0 : plan === 'cross_groups' ? (only ? 2 : 0) : only && plan !== 'seeded' ? 0 : playoffTeams(plan, league.playoffTeamCount);
+  return leagueStandings(teamIds, ties, {
+    pointsPerWin: tournament.format.pointsPerWin,
+    qualifiers,
+    removed,
+    ...(league?.points ? { points: league.points } : {}),
+    ...(league?.tieBreaks ? { tieBreaks: league.tieBreaks } : {}),
+  });
+}
+
+/** Production: each group's table, Group A first; empty when the league plays as one group. */
+export function leagueGroupTables(db: Db, tournament: Tournament): { group: number; rows: LeagueRow[] }[] {
+  return leagueGroups(db, tournament.id).map((members, group) => ({ group, rows: leagueTable(db, tournament, members) }));
 }
 
 export const playoffTies = (db: Db, tournamentId: string): Tie[] => db.ties.filter((t) => t.tournamentId === tournamentId && t.stage !== 'round_robin');
@@ -123,6 +161,8 @@ export function bracketOf(db: Db, tournament: Tournament, category: Category): B
   if (tournament.type === 'league') {
     // The playoffs are ties (C-19). The seeding is read back from the first-round ties: 1 v 4 and 2 v 3.
     const ties = playoffTies(db, tournament.id);
+    // Production: playoffs made from a plan are shown from their ties (cups, qualifiers), not as one bracket.
+    if (ties.some((t) => t.sources)) return EMPTY_BRACKET;
     const first = ties.filter((t) => t.bracketMatchId?.startsWith('r1')).sort((a, b) => (a.bracketMatchId ?? '') < (b.bracketMatchId ?? '') ? -1 : 1);
     const order = [...first.map((t) => entryOfTeam(db, t.teamAId)), ...[...first].reverse().map((t) => entryOfTeam(db, t.teamBId))];
     if (order.length < 2 || order.some((id) => id === null)) return EMPTY_BRACKET;
@@ -204,14 +244,47 @@ export function syncBracket(ctx: Ctx, categoryId: string): void {
   if (changed) emit(ctx, channels.tournament(tournament.id), { type: 'schedule', tournamentId: tournament.id });
 }
 
-/** A league's playoffs: the winner of each completed semi-final tie takes its place in the final (C-19). */
+/**
+ * A league's playoffs: the winner of each completed semi-final tie takes its place in the final (C-19).
+ * Production: playoff ties made from a plan name their sides (`sources`): places in the tables once every
+ * round-robin tie is completed, and the winner or loser of each completed playoff tie.
+ */
 export function syncPlayoffs(ctx: Ctx, tournament: Tournament): void {
   const { db } = ctx;
   const category = tournament.categories[0];
   if (!category) return;
+  const ties = playoffTies(db, tournament.id);
+  const planned = ties.filter((t) => t.sources);
+  if (planned.length > 0) {
+    const roundRobin = db.ties.filter((t) => t.tournamentId === tournament.id && t.stage === 'round_robin');
+    const tables = roundRobin.length > 0 && roundRobin.every((t) => t.status === 'completed')
+      ? { league: leagueTable(db, tournament).filter((r) => !r.removed).map((r) => r.id), groups: leagueGroupTables(db, tournament).map((g) => g.rows.filter((r) => !r.removed).map((r) => r.id)) }
+      : null;
+    const outcomes = new Map<string, { winner: string; loser: string }>();
+    for (const tie of planned) {
+      if (tie.status !== 'completed' || !tie.teamAId || !tie.teamBId || !tie.bracketMatchId) continue;
+      const winner = tieResult(resultsOfTie(db, tie)).winner;
+      if (winner === null) continue;
+      outcomes.set(tie.bracketMatchId, { winner: winner === 0 ? tie.teamAId : tie.teamBId, loser: winner === 0 ? tie.teamBId : tie.teamAId });
+    }
+    const sides = resolvePlayoffs(planned.flatMap((t) => (t.bracketMatchId && t.sources ? [{ key: t.bracketMatchId, sources: t.sources }] : [])), tables, outcomes);
+    for (const tie of planned) {
+      const [a, b] = sides.get(tie.bracketMatchId ?? '') ?? [null, null];
+      if (tie.status !== 'scheduled' || (tie.teamAId === a && tie.teamBId === b)) continue;
+      const [teamA, teamB] = [db.teams.find((t) => t.id === a), db.teams.find((t) => t.id === b)];
+      tie.teamAId = teamA?.id ?? null;
+      tie.teamBId = teamB?.id ?? null;
+      for (const match of db.matches.filter((m) => m.tieId === tie.id)) {
+        match.sides[0].entryId = teamA?.entryId ?? null;
+        match.sides[1].entryId = teamB?.entryId ?? null;
+      }
+      emit(ctx, channels.tournament(tournament.id), { type: 'schedule', tournamentId: tournament.id });
+    }
+    return;
+  }
   const bracket = bracketOf(db, tournament, category);
   for (const slot of allMatches(bracket)) {
-    const tie = playoffTies(db, tournament.id).find((t) => t.bracketMatchId === slot.id);
+    const tie = ties.find((t) => t.bracketMatchId === slot.id);
     if (!tie || tie.status !== 'scheduled') continue;
     const teamOf = (side: Side) => db.teams.find((t) => t.entryId === slot.slots[side].entryId) ?? null;
     const [a, b] = [teamOf(0), teamOf(1)];

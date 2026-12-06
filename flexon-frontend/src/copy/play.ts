@@ -166,6 +166,8 @@ export const play = {
       `${points} table ${points === 1 ? 'point' : 'points'} a win. The top ${qualifiers} of each group go through (green edge). Ties: matches won, then head to head among all tied pairs, point difference over all games, point difference in head-to-head games, point difference against the next-highest pair, then points scored.`,
     leagueNote: (points: number, playoff: number) =>
       `${points} table ${points === 1 ? 'point' : 'points'} a tie won. The top ${playoff} play the playoffs (green edge).`,
+    leagueTop: (n: number) => `The top ${n} play the playoffs (green edge).`,
+    leagueGroupTop: (n: number) => `The top ${n} of each group go through (green edge).`,
     noDraw: 'The draw for this category is not made yet. Standings show here once it is.',
     leagueTable: 'League table',
     // Bracket

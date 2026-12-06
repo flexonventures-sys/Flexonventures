@@ -71,13 +71,16 @@ const noTimeouts = (): MatchState['timeoutsUsed'] => ({
 });
 const noConduct = { verbal: 0, technicalWarnings: 0, technicalFouls: 0, gameForfeit: false };
 
+/** The score a game starts at: 0-0, or the league's handicap start. */
+const startOf = (rules: ScoringRules): Pair => (rules.startPoints ? [rules.startPoints[0], rules.startPoints[1]] : [0, 0]);
+
 /** The state before any event. */
 export function initialState(rules: ScoringRules, opts: ReplayOptions = {}): MatchState {
   const first = firstServerOfGame(0, opts);
   const medical = Array.from({ length: playersPerSide(rules) }, () => 1);
   return placed(
     {
-      points: [0, 0],
+      points: startOf(rules),
       gamesWon: [0, 0],
       games: [],
       gameNumber: 1,
@@ -124,7 +127,7 @@ function nextGame(state: Draft, rules: ScoringRules): MatchState {
   return placed(
     {
       ...state,
-      points: [0, 0],
+      points: startOf(rules),
       gameNumber: state.games.length + 1,
       gameFirstServer: server,
       server,

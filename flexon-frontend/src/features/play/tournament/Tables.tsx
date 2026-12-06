@@ -3,12 +3,13 @@ import { useCallback } from 'react';
 import { View } from 'react-native';
 
 import { useApiQuery } from '@/api/hooks';
+import { cupName, groupName, playoffTitle, pointsLine, sourceLabel as leagueSource, zoneLegend } from '@/copy/league';
 import { play } from '@/copy/play';
 import { formatWhen, groupLabel, roundTitle } from '@/lib/format';
 import { Bracket, SectionHead, StandingsTable, TextLink, type BracketEntry, type BracketRound } from '@/ui';
 
 import { matchHref, middayOf, venueToday } from '../shared/format';
-import type { BracketMatchView, MatchView, TournamentView } from '../shared/types';
+import type { BracketMatchView, MatchView, TieView, TournamentView } from '../shared/types';
 import { ErrorState, Skeleton } from '../shared/ui';
 import { CategoryPicker, Message, Note, TournamentRefetch } from './shared';
 
@@ -23,13 +24,33 @@ function LeagueTable({ t }: { t: TournamentView }) {
   const q = useApiQuery('teams', 'getTable', { tournamentId: t.id });
   if (q.isPending) return <Skeleton rows={4} />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
+  type Row = (typeof q.data.rows)[number];
+  const toRows = (rows: readonly Row[]) =>
+    rows.map((r) => ({ rank: r.rank, team: r.team.name, played: r.played, won: r.won, lost: r.lost, pointDiff: r.pointDiff, points: r.tablePoints, qualifies: r.qualifies }));
+  const groups = q.data.groups ?? [];
+  const zones = (q.data.zones ?? []).filter((z) => z.cup !== 'main');
+  const perGroup = groups[0]?.rows.filter((r) => r.qualifies).length ?? 0;
+  const tail = zones.length
+    ? `${zones.map((z) => zoneLegend[z.cup](z.from, z.to)).join('. ')}.`
+    : groups.length > 0
+      ? perGroup > 0 ? play.tournament.leagueGroupTop(perGroup) : ''
+      : q.data.playoffTeamCount > 0 ? play.tournament.leagueTop(q.data.playoffTeamCount) : '';
+  const note = `${pointsLine(q.data.points, q.data.pointsPerWin)} ${tail}`.trim();
   return (
     <View testID="league-table">
-      <StandingsTable
-        title={play.tournament.leagueTable}
-        rows={q.data.rows.map((r) => ({ rank: r.rank, team: r.team.name, played: r.played, won: r.won, lost: r.lost, pointDiff: r.pointDiff, points: r.tablePoints, qualifies: r.qualifies }))}
-      />
-      <Note>{play.tournament.leagueNote(q.data.pointsPerWin, q.data.playoffTeamCount)}</Note>
+      {groups.length > 0 ? (
+        <View className="lg:flex-row lg:flex-wrap lg:gap-x-8">
+          {groups.map((g) => (
+            <View key={g.group} testID={`league-group-${g.group}`} className="mb-6 lg:w-[47%]">
+              <SectionHead title={groupName(g.group)} level={3} />
+              <StandingsTable title={groupName(g.group)} rows={toRows(g.rows)} />
+            </View>
+          ))}
+        </View>
+      ) : (
+        <StandingsTable title={play.tournament.leagueTable} rows={toRows(q.data.rows)} />
+      )}
+      <Note testID="league-note">{note}</Note>
     </View>
   );
 }
@@ -124,6 +145,44 @@ function side(m: BracketMatchView, s: 0 | 1, total: number, live: MatchView | un
   return { name, score, won: m.winner === s };
 }
 
+/** A round's heading from its ties: "Final" for one tie, else its kinds ("Qualifier, Eliminator"). */
+function planRoundName(ties: readonly TieView[]): string {
+  const titles = ties.map((x) => playoffTitle(x.bracketMatchId, x.stage));
+  if (titles.length === 1) return titles[0] ?? '';
+  return [...new Set(titles.map((x) => x.replace(/ \d+$/, '')))].join(', ');
+}
+
+/** Production: a league's playoffs as planned (Gold and Silver cups, group knockouts, page playoffs), from its ties. */
+function planRounds(ties: readonly TieView[], now: string): { cup: TieView['cup']; rounds: BracketRound[] }[] {
+  const cups = [...new Set(ties.map((x) => x.cup ?? 'main'))];
+  return cups.map((cup) => {
+    const mine = ties.filter((x) => (x.cup ?? 'main') === cup);
+    const roundNos = [...new Set(mine.map((x) => x.round))].sort((a, b) => a - b);
+    return {
+      cup,
+      rounds: roundNos.map((no) => {
+        const inRound = mine.filter((x) => x.round === no).sort((a, b) => (a.bracketMatchId ?? '').localeCompare(b.bracketMatchId ?? '', 'en', { numeric: true }));
+        return {
+          name: planRoundName(inRound),
+          matches: inRound.map((x) => {
+            const entry = (s: 0 | 1): BracketEntry => {
+              const team = s === 0 ? x.teamA : x.teamB;
+              const source = x.sources?.[s];
+              return {
+                name: team?.name ?? (source ? leagueSource(source) : '?'),
+                score: x.result ? String(x.result.matchesWon[s]) : undefined,
+                won: x.result?.winner === s,
+              };
+            };
+            const when = x.status === 'scheduled' ? formatWhen(x.startsAt, now, { court: x.court }) : null;
+            return { id: x.id, a: entry(0), b: entry(1), live: x.status === 'live', when: `${playoffTitle(x.bracketMatchId, x.stage)}: ${play.tournament.tieMatches(x.matchIds.length, when)}` };
+          }),
+        };
+      }),
+    };
+  });
+}
+
 /** PLAY-013: the knockout of a category, live boxes marked with their score, later rounds to the side. */
 export function BracketTab({ t, category, onCategory }: { t: TournamentView; category: string; onCategory: (id: string) => void }) {
   const router = useRouter();
@@ -144,8 +203,29 @@ export function BracketTab({ t, category, onCategory }: { t: TournamentView; cat
   }, [refetch, refetchLive, refetchTies, isLeague]);
   const now = middayOf(venueToday(t) ?? t.startsOn);
 
+  const planTies = (ties.data?.items ?? []).filter((x) => x.sources);
+  const firstMatchOf = new Map(planTies.map((x) => [x.id as string, x.matchIds[0] ?? null]));
+
   let body;
   if (!hasDraw) body = <Message text={play.tournament.bracketNotYet} />;
+  else if (planTies.length > 0)
+    body = (
+      <View>
+        {planRounds(planTies, now).map(({ cup, rounds }) => (
+          <View key={cup ?? 'main'} testID={`bracket-${cup ?? 'main'}`} className="mb-6">
+            <SectionHead title={cupName[cup ?? 'main']} level={3} />
+            <Bracket
+              testID={`bracket-cup-${cup ?? 'main'}`}
+              rounds={rounds}
+              onPressMatch={(id) => {
+                const matchId = firstMatchOf.get(id);
+                if (matchId) router.push(matchHref(matchId));
+              }}
+            />
+          </View>
+        ))}
+      </View>
+    );
   else if (q.isPending) body = <Skeleton rows={3} />;
   else if (q.isError) body = <ErrorState error={q.error} onRetry={onChange} />;
   else if (q.data.rounds.length === 0) body = <Message testID="no-knockout" text={play.tournament.noKnockout} />;

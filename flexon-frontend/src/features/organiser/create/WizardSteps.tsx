@@ -12,14 +12,19 @@ import {
   type TournamentType,
 } from '@/contract';
 import { familyCopy, formatCopy, formatsUi } from '@/copy/formats';
+import { leagueWizard as lw, planName, tableModeName } from '@/copy/league';
 import { oc } from '@/copy/organiser-create';
 import { timeoutsForTarget } from '@/lib/scoring';
 import { Button, Checkbox, Chip, DateField, Field, Icon, Seg, Select, Sheet, Text, cx } from '@/ui';
 
 import {
+  applyLeagueTemplate,
+  LEAGUE_TEMPLATES,
+  PLAYOFF_PLANS,
   setType,
   TIE_KEYS,
   type CategoryItem,
+  type TieItem,
   type Override,
   type WizardDraft,
   type WizardErrors,
@@ -524,6 +529,74 @@ function CategoryPanel({
   );
 }
 
+/** A small number field ("3"), as typed. */
+function SmallNumber({ label, value, onChange, error, testID }: { label: string; value: string; onChange: (v: string) => void; error?: string | undefined; testID: string }) {
+  return (
+    <View className="min-w-[120px] flex-1">
+      <Field testID={testID} label={label} value={value} onChangeText={onChange} error={error} inputMode="numeric" keyboardType="number-pad" maxLength={3} />
+    </View>
+  );
+}
+
+const TIER_OPTIONS: Record<1 | 2, string[]> = { 1: ['', 'A', 'B', 'C'], 2: ['', 'AB', 'BC', 'CC', 'BB', 'AA', 'AC'] };
+const tierLabel = (t: string) => (t ? t.split('').join(' + ') : lw.anyPlaces);
+
+/** Production: the matches of a tie, one row each: name, who plays, singles or doubles, the places' categories. */
+function TieEditor({ ties, tiered, onChange }: { ties: TieItem[]; tiered: boolean; onChange: (ties: TieItem[]) => void }) {
+  const set = (i: number, patch: Partial<TieItem>) => onChange(ties.map((t, k) => (k === i ? { ...t, ...patch } : t)));
+  const nextId = () => {
+    for (let n = ties.length + 1; ; n++) if (!ties.some((t) => t.id === `m${n}`)) return `m${n}`;
+  };
+  return (
+    <View className="gap-3" testID="tie-editor">
+      {ties.map((t, i) => (
+        <View key={t.id} className="gap-2 bg-surface p-3" testID={`tie-row-${i}`}>
+          <View className="flex-row items-end gap-2">
+            <View className="flex-1">
+              <Field testID={`tie-name-${i}`} label={lw.matchName(i + 1)} value={t.name} onChangeText={(name) => set(i, { name })} maxLength={60} />
+            </View>
+            <Button label={oc.photos.remove} icon="x" size="sm" variant="ghost" accessibilityLabel={lw.removeMatch(t.name)} onPress={() => onChange(ties.filter((_, k) => k !== i))} disabled={ties.length <= 1} testID={`tie-remove-${i}`} />
+          </View>
+          <View className="gap-2 md:flex-row">
+            <View className="md:flex-[2]">
+              <Select<TieItem['category']>
+                testID={`tie-kind-${i}`}
+                label={lw.kind}
+                value={t.category}
+                onChange={(category) => set(i, { category, ...(category === 'mixed' ? { players: 2 as const } : {}) })}
+                options={(['open', 'mens', 'womens', 'mixed', 'veteran'] as const).map((k) => ({ value: k, label: lw.kinds[k] }))}
+              />
+            </View>
+            <View className="gap-1.5 md:flex-1">
+              <Label text={lw.size} />
+              <Seg
+                testID={`tie-size-${i}`}
+                accessibilityLabel={lw.size}
+                value={String(t.players)}
+                onChange={(v) => set(i, { players: v === '1' ? 1 : 2, tiers: '' })}
+                options={[
+                  { value: '2', label: lw.doubles },
+                  ...(t.category === 'mixed' ? [] : [{ value: '1', label: lw.singles }]),
+                ]}
+              />
+            </View>
+            {tiered ? (
+              <View className="md:flex-1">
+                <Select<string> testID={`tie-tiers-${i}`} label={lw.places} value={t.tiers} onChange={(tiers) => set(i, { tiers })} options={TIER_OPTIONS[t.players].map((v) => ({ value: v, label: tierLabel(v) }))} />
+              </View>
+            ) : null}
+          </View>
+        </View>
+      ))}
+      {ties.length < 7 ? (
+        <View className="flex-row">
+          <Button label={lw.addMatch} icon="plus" size="sm" variant="outline" onPress={() => onChange([...ties, { id: nextId(), name: '', category: 'open', players: 2, tiers: '' }])} testID="tie-add" />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 function LeagueSettings({ draft, update, errors }: StepProps) {
   const league = draft.league;
   if (!league) return null;
@@ -531,8 +604,17 @@ function LeagueSettings({ draft, update, errors }: StepProps) {
   const set = (patch: Partial<typeof league>) =>
     update((x) => (x.league ? { ...x, league: { ...x.league, ...patch } } : x));
   const team = formatCopy[league.formatId];
+  const standardTies = (): TieItem[] => league.tieMatches.map((key) => ({ id: key, name: l.tieNames[key], category: key === 'md' || key === 'ms' ? 'mens' : key === 'xd' ? 'mixed' : 'womens', players: key === 'ms' || key === 'ws' ? 1 : 2, tiers: '' }));
   return (
     <View className="gap-4" testID="league-settings">
+      <Select<(typeof LEAGUE_TEMPLATES)[number]>
+        testID="league-template"
+        label={lw.template}
+        hint={lw.templateHint}
+        value={league.template}
+        onChange={(template) => update((x) => applyLeagueTemplate(x, template))}
+        options={LEAGUE_TEMPLATES.map((v) => ({ value: v, label: lw.templates[v].label, note: lw.templates[v].note }))}
+      />
       <Select<string>
         testID="league-format"
         label={formatsUi.teamFormat}
@@ -545,7 +627,7 @@ function LeagueSettings({ draft, update, errors }: StepProps) {
             x.league
               ? {
                   ...x,
-                  league: { ...x.league, formatId, ...(formatId === 'mlp_team' ? { tieMatches: ['wd', 'md', 'xd'] as typeof league.tieMatches } : {}) },
+                  league: { ...x.league, formatId, ...(formatId === 'mlp_team' ? { tieMatches: ['wd', 'md', 'xd'] as typeof league.tieMatches, customTies: null } : {}) },
                   format: { ...x.format, stage: formatId === 'team_custom' ? x.format.stage : 'rr_playoffs' },
                 }
               : x,
@@ -560,7 +642,7 @@ function LeagueSettings({ draft, update, errors }: StepProps) {
             label={l.teams}
             value={String(league.teamCount)}
             onChange={(v) => set({ teamCount: Number(v) })}
-            options={[4, 6, 8].map((n) => ({ value: String(n), label: l.teamsOption(n) }))}
+            options={[4, 6, 8, 10, 12, 14, 16, 20, 24, 32].map((n) => ({ value: String(n), label: l.teamsOption(n) }))}
           />
         </View>
         <View className="md:flex-1">
@@ -573,6 +655,9 @@ function LeagueSettings({ draft, update, errors }: StepProps) {
             inputMode="numeric"
             keyboardType="number-pad"
           />
+        </View>
+        <View className="md:flex-1">
+          <Field testID="league-player-fee" label={lw.playerFee} value={league.playerFee} onChangeText={(playerFee) => set({ playerFee })} error={errors['league.playerFee']} inputMode="numeric" keyboardType="number-pad" />
         </View>
       </View>
       <View className="flex-row gap-2.5">
@@ -599,35 +684,155 @@ function LeagueSettings({ draft, update, errors }: StepProps) {
           />
         </View>
       </View>
-      <View className="gap-1.5">
-        <Label text={l.tie} />
-        <View
-          role="group"
-          accessibilityLabel={l.tie}
-          className="flex-row flex-wrap gap-2"
-          testID="league-tie"
-        >
-          {TIE_KEYS.map((key) => {
-            const on = league.tieMatches.includes(key);
-            return (
-              <Chip
-                key={key}
-                testID={`tie-${key}`}
-                label={l.tieNames[key]}
-                selected={on}
-                tick
-                onPress={() =>
-                  set({
-                    tieMatches: on
-                      ? league.tieMatches.filter((x) => x !== key)
-                      : TIE_KEYS.filter((x) => x === key || league.tieMatches.includes(x)),
-                  })
-                }
-              />
-            );
-          })}
+      <View className="gap-2" testID="league-squad-rules">
+        <Label text={lw.squadRules} />
+        <Text variant="meta" tone="muted">
+          {lw.squadRulesHint}
+        </Text>
+        <View className="flex-row flex-wrap gap-2.5">
+          <SmallNumber testID="league-min-men" label={lw.minMen} value={league.minMen} onChange={(minMen) => set({ minMen })} error={errors['league.minMen']} />
+          <SmallNumber testID="league-min-women" label={lw.minWomen} value={league.minWomen} onChange={(minWomen) => set({ minWomen })} error={errors['league.minWomen']} />
+          <SmallNumber testID="league-min-vets" label={lw.minVeterans} value={league.minVeterans} onChange={(minVeterans) => set({ minVeterans })} error={errors['league.minVeterans']} />
+          <SmallNumber testID="league-vet-age" label={lw.veteranAge} value={league.veteranAge} onChange={(veteranAge) => set({ veteranAge })} />
         </View>
+        <Checkbox testID="league-tiered" label={lw.tiered} checked={league.tiered} onChange={(tiered) => set({ tiered })} />
+        {league.tiered ? (
+          <View className="flex-row flex-wrap gap-2.5">
+            <SmallNumber testID="league-tier-a" label={lw.tierCount('A')} value={league.tierA} onChange={(tierA) => set({ tierA })} error={errors['league.tierA']} />
+            <SmallNumber testID="league-tier-b" label={lw.tierCount('B')} value={league.tierB} onChange={(tierB) => set({ tierB })} error={errors['league.tierB']} />
+            <SmallNumber testID="league-tier-c" label={lw.tierCount('C')} value={league.tierC} onChange={(tierC) => set({ tierC })} error={errors['league.tierC']} />
+          </View>
+        ) : null}
+      </View>
+      <View className="gap-1.5">
+        <View className="flex-row flex-wrap items-center justify-between gap-2">
+          <Label text={l.tie} />
+          <Button
+            label={league.customTies ? lw.standard : lw.customise}
+            size="sm"
+            variant="ghost"
+            onPress={() => set({ customTies: league.customTies ? null : standardTies() })}
+            testID="league-tie-mode"
+          />
+        </View>
+        {league.customTies ? (
+          <TieEditor ties={league.customTies} tiered={league.tiered} onChange={(customTies) => set({ customTies })} />
+        ) : (
+          <View
+            role="group"
+            accessibilityLabel={l.tie}
+            className="flex-row flex-wrap gap-2"
+            testID="league-tie"
+          >
+            {TIE_KEYS.map((key) => {
+              const on = league.tieMatches.includes(key);
+              return (
+                <Chip
+                  key={key}
+                  testID={`tie-${key}`}
+                  label={l.tieNames[key]}
+                  selected={on}
+                  tick
+                  onPress={() =>
+                    set({
+                      tieMatches: on
+                        ? league.tieMatches.filter((x) => x !== key)
+                        : TIE_KEYS.filter((x) => x === key || league.tieMatches.includes(x)),
+                    })
+                  }
+                />
+              );
+            })}
+          </View>
+        )}
         <Note testID="league-tie-error" text={errors.tieMatches ?? null} tone="live" />
+      </View>
+      <View className="gap-1" testID="league-lineup-rules">
+        <Label text={lw.lineup} />
+        <Checkbox testID="league-one-match" label={lw.onePlayerOneMatch} checked={league.onePlayerOneMatch} onChange={(onePlayerOneMatch) => set({ onePlayerOneMatch })} />
+        <Checkbox testID="league-lineup-final" label={lw.lineupFinal} checked={league.lineupFinal} onChange={(lineupFinal) => set({ lineupFinal })} />
+        <View className="max-w-[360px]">
+          <Field testID="league-lineup-window" label={lw.lineupWindow} value={league.lineupWindow} onChangeText={(lineupWindow) => set({ lineupWindow })} error={errors['league.lineupWindow']} inputMode="numeric" keyboardType="number-pad" maxLength={3} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** Production: groups, table, playoffs, stage scoring and table points of a league (step 4). */
+function LeagueStructure({ draft, update }: Pick<StepProps, 'draft' | 'update'>) {
+  const league = draft.league;
+  if (!league) return null;
+  const set = (patch: Partial<typeof league>) => update((x) => (x.league ? { ...x, league: { ...x.league, ...patch } } : x));
+  const plan = league.playoffPlan ?? (draft.format.stage === 'rr_playoffs' ? 'seeded' : 'none');
+  const targets = ['', '11', '15', '21'];
+  return (
+    <View className="gap-4" testID="league-structure">
+      <Heading title={lw.structure} />
+      <View className="gap-1.5">
+        <Label text={lw.groups} />
+        <Seg testID="league-groups" accessibilityLabel={lw.groups} value={String(league.groupCount)} onChange={(v) => set({ groupCount: Number(v) })} options={[1, 2, 3, 4, 6, 8].map((n) => ({ value: String(n), label: String(n) }))} />
+      </View>
+      {league.groupCount > 1 ? (
+        <View className="gap-1.5">
+          <Label text={lw.tableMode} />
+          <Seg testID="league-table-mode" accessibilityLabel={lw.tableMode} value={league.tableMode} onChange={(tableMode) => set({ tableMode })} options={(['per_group', 'combined'] as const).map((v) => ({ value: v, label: tableModeName[v] }))} />
+        </View>
+      ) : null}
+      <Select<(typeof PLAYOFF_PLANS)[number]>
+        testID="league-playoffs"
+        label={lw.playoffs}
+        value={plan}
+        onChange={(playoffPlan) => update((x) => (x.league ? { ...x, league: { ...x.league, playoffPlan }, format: { ...x.format, stage: playoffPlan === 'none' ? 'rr' : 'rr_playoffs' } } : x))}
+        options={PLAYOFF_PLANS.map((v) => ({ value: v, label: planName[v], disabled: v === 'cross_groups' && ![2, 4, 8].includes(league.groupCount) }))}
+      />
+      {plan === 'seeded' ? (
+        <View className="flex-row">
+          <NumberSeg testID="league-playoff-teams" label={lw.playoffTeams} value={league.playoffTeams} options={[2, 4, 6, 8]} onChange={(playoffTeams) => set({ playoffTeams, playoffPlan: 'seeded' })} />
+        </View>
+      ) : null}
+      {plan !== 'none' ? (
+        <View className="gap-3">
+          <Checkbox testID="league-majority" label={lw.stopAtMajority} checked={league.stopAtMajority} onChange={(stopAtMajority) => set({ stopAtMajority })} />
+          <View className="gap-3 md:flex-row">
+            <View className="md:flex-1">
+              <Select<string> testID="league-semi-target" label={lw.semiTarget} value={league.semiTarget} onChange={(semiTarget) => set({ semiTarget })} options={targets.map((v) => ({ value: v, label: v || lw.sameTarget }))} />
+            </View>
+            <View className="md:flex-1">
+              <Select<string> testID="league-final-target" label={lw.finalTarget} value={league.finalTarget} onChange={(finalTarget) => set({ finalTarget })} options={targets.map((v) => ({ value: v, label: v || lw.sameTarget }))} />
+            </View>
+          </View>
+          <Checkbox testID="league-final-nocap" label={lw.finalNoCap} checked={league.finalNoCap} onChange={(finalNoCap) => set({ finalNoCap })} />
+        </View>
+      ) : null}
+      <View className="gap-1.5">
+        <Label text={lw.points} />
+        <Seg
+          testID="league-points-basis"
+          accessibilityLabel={lw.points}
+          value={league.pointsBasis ?? 'default'}
+          onChange={(v) => set({ pointsBasis: v === 'default' ? null : (v as 'tie' | 'match') })}
+          options={[
+            { value: 'default', label: lw.pointsDefault },
+            { value: 'match', label: lw.pointsBasis.match },
+          ]}
+        />
+      </View>
+      <View className="flex-row flex-wrap gap-2.5">
+        {league.pointsBasis === 'match' ? (
+          <>
+            <SmallNumber testID="league-match-win" label={lw.matchWin} value={league.matchWin} onChange={(matchWin) => set({ matchWin })} />
+            <SmallNumber testID="league-close-loss" label={lw.closeLoss} value={league.closeLoss} onChange={(closeLoss) => set({ closeLoss })} />
+            <SmallNumber testID="league-close-margin" label={lw.closeMargin} value={league.closeMargin} onChange={(closeMargin) => set({ closeMargin })} />
+          </>
+        ) : null}
+        <SmallNumber testID="league-sweep" label={lw.sweepBonus} value={league.sweepBonus} onChange={(sweepBonus) => set({ sweepBonus, pointsBasis: league.pointsBasis ?? 'tie' })} />
+        <SmallNumber testID="league-trump" label={lw.trump} value={league.trump} onChange={(trump) => set({ trump, pointsBasis: league.pointsBasis ?? 'tie' })} />
+        <SmallNumber testID="league-mixed-adv" label={lw.mixedAdvantage} value={league.mixedAdvantage} onChange={(mixedAdvantage) => set({ mixedAdvantage })} />
+      </View>
+      <View className="gap-1.5">
+        <Label text={lw.tieBreaks} />
+        <Seg testID="league-tiebreaks" accessibilityLabel={lw.tieBreaks} value={league.tieBreaks} onChange={(tieBreaks) => set({ tieBreaks })} options={(['official', 'matches_points'] as const).map((v) => ({ value: v, label: lw.tieBreakNames[v] }))} />
       </View>
     </View>
   );
@@ -791,16 +996,20 @@ export function StepFormat({ draft, update, errors }: StepProps) {
   const knockout = format.stage !== 'rr';
   return (
     <View className="gap-4" testID="step-format">
-      <View className="gap-1.5">
-        <Label text={f.stage} />
-        <Seg
-          testID="format-stage"
-          accessibilityLabel={f.stage}
-          value={format.stage}
-          onChange={(stage) => setFormat({ stage })}
-          options={stages.map((s) => ({ value: s, label: f.stages[s] }))}
-        />
-      </View>
+      {league ? (
+        <LeagueStructure draft={draft} update={update} />
+      ) : (
+        <View className="gap-1.5">
+          <Label text={f.stage} />
+          <Seg
+            testID="format-stage"
+            accessibilityLabel={f.stage}
+            value={format.stage}
+            onChange={(stage) => setFormat({ stage })}
+            options={stages.map((s) => ({ value: s, label: f.stages[s] }))}
+          />
+        </View>
+      )}
       {format.stage === 'groups' && !league ? (
         <View className="flex-row gap-3" testID="format-groups-row">
           <NumberSeg
@@ -862,8 +1071,13 @@ export function StepFormat({ draft, update, errors }: StepProps) {
         />
         {draft.golden ? (
           <Text testID="format-golden-note" variant="meta" tone="muted">
-            {f.goldenNote(rules.target - 1)}
+            {f.goldenNote(/^\d{1,2}$/.test(draft.goldenAt) ? Number(draft.goldenAt) : rules.target - 1)}
           </Text>
+        ) : null}
+        {draft.golden ? (
+          <View className="max-w-[260px]">
+            <Field testID="format-golden-at" label={lw.goldenAt} hint={lw.goldenAtHint(rules.target - 1)} value={draft.goldenAt} onChangeText={(goldenAt) => update((x) => ({ ...x, goldenAt }))} inputMode="numeric" keyboardType="number-pad" maxLength={2} />
+          </View>
         ) : null}
       </View>
       <View className="gap-1">
@@ -900,7 +1114,7 @@ export function StepFormat({ draft, update, errors }: StepProps) {
           testID="format-length"
           label={f.matchLength}
           value={format.matchMinutes}
-          options={[20, 30, 40]}
+          options={[15, 20, 30, 40]}
           onChange={(matchMinutes) => setFormat({ matchMinutes })}
         />
         <NumberSeg

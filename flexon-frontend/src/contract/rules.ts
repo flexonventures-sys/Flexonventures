@@ -62,6 +62,11 @@ export const ScoringRulesSchema = z.object({
    * game whatever the lead. 14 in a game to 15 is win by 1 from 14–14.
    */
   goldenPointAt: count.optional(),
+  /**
+   * Production (league handicap): the score each game starts at, `[side A, side B]`. A side given a 3-point
+   * start plays to `target` with the other side 3 behind: "the men's pair starts at -3". Absent: 0-0.
+   */
+  startPoints: PairSchema.optional(),
 });
 export type ScoringRules = z.infer<typeof ScoringRulesSchema>;
 export type ScoringRulesInput = z.input<typeof ScoringRulesSchema>;
@@ -492,6 +497,8 @@ export const StandingsOptionsSchema = z.object({
    * from a match (`outcome: 'withdrawn'`) is removed without being listed.
    */
   removed: z.array(z.string()).default([]),
+  /** Production: which tie-breaks follow table points (see `TieBreakPresetSchema`). Absent: official. */
+  tieBreaks: z.enum(['official', 'matches_points']).optional(),
 });
 export type StandingsOptions = z.input<typeof StandingsOptionsSchema>;
 
@@ -509,6 +516,9 @@ export const TieBreakSchema = z.enum([
   'head_to_head_point_difference',
   'next_highest_point_difference',
   'points_scored',
+  /** Production preset `matches_points`: more matches won inside ties, then fewer points conceded. */
+  'matches_won',
+  'fewer_points_against',
   'manual',
   'unresolved',
 ]);
@@ -545,6 +555,10 @@ export const LeagueTieSchema = z.object({
   sides: z.tuple([z.string().min(1), z.string().min(1)]),
   /** Results of the tie's matches; side A of each match is team A. */
   matches: z.array(MatchResultSchema),
+  /** Production: the tie match id of each result (same order), for per-match points and trumps. */
+  specIds: z.array(z.string()).optional(),
+  /** Production: the tie match each team played as its trump, or null. */
+  trumps: z.tuple([z.string().nullable(), z.string().nullable()]).optional(),
 });
 export type LeagueTie = z.infer<typeof LeagueTieSchema>;
 
@@ -556,6 +570,61 @@ export const TieResultSchema = z.object({
   winner: SideSchema.nullable(),
 });
 export type TieResult = z.infer<typeof TieResultSchema>;
+
+/**
+ * Production: how a league awards table points. `tie`: per tie won, drawn (lost scores 0). `match`: per match
+ * inside the tie: a win, a loss by `closeMargin` points or fewer, a heavier loss (0). Either way a team that
+ * wins every match of a tie adds `sweepBonus`, and a trump match won adds `trump`, lost takes `trump` away.
+ */
+export const LeaguePointsSchema = z.object({
+  basis: z.enum(['tie', 'match']),
+  tieWin: count.max(10).default(2),
+  tieDraw: count.max(10).default(1),
+  matchWin: count.max(10).default(3),
+  closeLoss: count.max(10).default(0),
+  closeMargin: count.max(20).default(2),
+  sweepBonus: count.max(10).default(0),
+  trump: count.max(10).default(0),
+});
+export type LeaguePoints = z.infer<typeof LeaguePointsSchema>;
+export type LeaguePointsInput = z.input<typeof LeaguePointsSchema>;
+
+/**
+ * Production: a league's playoffs. `seeded`: the top teams of the table, 1 v 4 and 2 v 3 (byes for the top
+ * seeds when the number is not a power of two). `cross_groups`: each group's top two, A1 v B2, B1 v A2,
+ * C1 v D2, D1 v C2, then the winners in that order. `page`: top four, Qualifier 1 (1 v 2), Eliminator (3 v 4),
+ * Qualifier 2 (loser of Q1 v winner of E), Final. `gold_silver`: Gold Cup for 1 to 6 (Q1 1 v 2, E1 3 v 5,
+ * E2 4 v 6, E3 winners of E1 and E2, Q2 loser of Q1 v winner of E3, Final), Silver Cup for 7 to 10
+ * (semi-finals 7 v 10, 8 v 9, final); the rest go out.
+ */
+export const PlayoffPlanSchema = z.enum(['seeded', 'cross_groups', 'page', 'gold_silver']);
+export type PlayoffPlan = z.infer<typeof PlayoffPlanSchema>;
+
+export const CupSchema = z.enum(['main', 'gold', 'silver']);
+export type Cup = z.infer<typeof CupSchema>;
+
+/** Stages of a league tie: production adds quarter-finals, qualifiers and eliminators. */
+export const LeagueStageSchema = z.enum(['round_robin', 'quarter_final', 'qualifier', 'eliminator', 'semi_final', 'final']);
+export type LeagueStage = z.infer<typeof LeagueStageSchema>;
+
+/** Who fills a side of a playoff tie: a place in the table (a group's, or the whole league's), or a tie's winner or loser. */
+export const TieSourceSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('rank'), rank: z.number().int().min(1), group: count.nullable() }),
+  z.object({ type: z.literal('winner'), key: z.string().min(1).max(20) }),
+  z.object({ type: z.literal('loser'), key: z.string().min(1).max(20) }),
+]);
+export type TieSource = z.infer<typeof TieSourceSchema>;
+
+/** One playoff tie of a plan: `key` names it ("QF1", "gold-Q2"), its sides come from `sources`. */
+export const PlayoffSpecSchema = z.object({
+  key: z.string().min(1).max(20),
+  cup: CupSchema,
+  stage: LeagueStageSchema,
+  /** 1-based round of the playoffs: ties of one round can be played at the same time. */
+  round: z.number().int().min(1),
+  sources: z.tuple([TieSourceSchema, TieSourceSchema]),
+});
+export type PlayoffSpec = z.infer<typeof PlayoffSpecSchema>;
 
 export const LeagueRowSchema = StandingRowSchema.extend({
   /** Ties drawn. */
@@ -826,20 +895,34 @@ export type ForfeitState = z.infer<typeof ForfeitStateSchema>;
 export const PlaysInSchema = z.enum(['mens', 'womens']);
 export type PlaysIn = z.infer<typeof PlaysInSchema>;
 
+/** Production (auction leagues): a player's category in the squad, A the strongest. */
+export const TierSchema = z.enum(['A', 'B', 'C']);
+export type Tier = z.infer<typeof TierSchema>;
+
 export const SquadPlayerSchema = z.object({
   id: z.string().min(1),
   playsIn: PlaysInSchema,
   /** False until the player has confirmed they are on the team (audit question 32). */
   eligible: z.boolean(),
+  /** Production: over the league's veteran age (marked by the organiser); veteran matches take only these. */
+  isVeteran: z.boolean().optional(),
+  /** Production: the player's auction category; tiered matches take players by it. */
+  tier: TierSchema.nullable().optional(),
 });
 export type SquadPlayer = z.infer<typeof SquadPlayerSchema>;
 
 /** One match of a league tie: men's doubles, women's doubles, mixed doubles, a singles ... */
 export const TieMatchSpecSchema = z.object({
   id: z.string().min(1),
-  category: z.enum(['mens', 'womens', 'mixed']),
+  /** Production adds `open` (any players: "any two") and `veteran` (only players marked veteran, any gender). */
+  category: z.enum(['mens', 'womens', 'mixed', 'open', 'veteran']),
   /** Players each team fields: 2 for doubles, 1 for singles. */
   players: z.union([z.literal(1), z.literal(2)]),
+  /**
+   * Production (tiered squads): the category of each place, e.g. `['A', 'B']` for an A/B pair. A player may
+   * fill a place of their own category or a stronger one (a B in an A place), never a weaker one.
+   */
+  tiers: z.array(TierSchema).min(1).max(2).optional(),
 });
 export type TieMatchSpec = z.infer<typeof TieMatchSpecSchema>;
 
@@ -861,8 +944,12 @@ export const LineupErrorCodeSchema = z.enum([
   'wrong_category',
   /** Mixed doubles needs one men's and one women's player. */
   'mixed_needs_man_and_woman',
-  /** More than one doubles or singles match, or more than one mixed match. */
+  /** More than one doubles or singles match, or more than one mixed match (one match in all when the league says so). */
   'too_many_matches',
+  /** A veteran match takes only players the organiser marked as veterans. */
+  'not_veteran',
+  /** A tiered place filled by a weaker category, or a player with no category. */
+  'wrong_tier',
 ]);
 export type LineupErrorCode = z.infer<typeof LineupErrorCodeSchema>;
 

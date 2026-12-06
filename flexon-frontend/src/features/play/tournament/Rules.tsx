@@ -1,6 +1,7 @@
 import { useRouter, type Href } from 'expo-router';
 import { View } from 'react-native';
 
+import { groupName, leagueRules, leagueUi, planNote, pointsLine } from '@/copy/league';
 import { play } from '@/copy/play';
 import { Text, TextLink } from '@/ui';
 
@@ -45,6 +46,46 @@ function scoringLines(categories: readonly CategoryView[]) {
   });
 }
 
+/** Production: a league's structure, points, squads, lineups and playoffs, read from its settings. */
+function leagueLines(t: TournamentView): { key: string; label: string; text: string }[] {
+  const l = t.league;
+  if (!l) return [];
+  const R = leagueRules;
+  const groups = l.groupCount ?? 1;
+  const s = l.squadRules;
+  const needs = s
+    ? [
+        ...(s.minMen ? [R.needMen(s.minMen)] : []),
+        ...(s.minWomen ? [R.needWomen(s.minWomen)] : []),
+        ...(s.minVeterans ? [R.needVeterans(s.minVeterans, s.veteranAge)] : []),
+        ...(s.tiers ? [R.needTiers(s.tiers.A, s.tiers.B, s.tiers.C)] : []),
+      ].join(', ')
+    : '';
+  const lineup = [
+    R.lineupLine(l.lineupWindowMinutes),
+    ...(l.lineupFinal ? [leagueUi.lineupFinal] : []),
+    ...(l.onePlayerOneMatch ? [leagueUi.onePlayerOneMatch] : []),
+    ...(l.points && l.points.trump > 0 ? [`${leagueUi.trump}: ${leagueUi.trumpHint}`] : []),
+  ].join(' ');
+  const playoffs = t.format.stage !== 'rr_playoffs' ? R.noPlayoffs : l.playoffPlan ? planNote[l.playoffPlan] : R.topSeeded(l.playoffTeamCount);
+  const stage = [
+    ...(l.semiFinalRules ? [leagueUi.stageRules('Semi-finals', l.semiFinalRules.target, l.semiFinalRules.goldenPointAt)] : []),
+    ...(l.finalRules ? [leagueUi.stageRules('Finals', l.finalRules.target, l.finalRules.goldenPointAt)] : []),
+    ...(l.stopAtMajority ? [leagueUi.majority] : []),
+  ].join(' ');
+  return [
+    { key: 'structure', label: R.structure, text: groups > 1 ? `${leagueUi.groupsLine(groups, l.tableMode ?? 'per_group')} ${Array.from({ length: groups }, (_, g) => groupName(g)).join(', ')}.` : R.oneTable },
+    { key: 'ties', label: R.ties, text: R.tieLine(l.tieMatches.map((m) => (m.tiers ? `${m.name} (${m.tiers.join('/')})` : m.name)).join(', ')) },
+    { key: 'points', label: R.points, text: pointsLine(l.points, t.format.pointsPerWin) },
+    { key: 'level', label: R.level, text: R.levelLine[l.tieBreaks ?? 'official'] },
+    { key: 'squads', label: R.squads, text: R.squadLine(l.squadMin, l.squadMax, needs) },
+    { key: 'lineups', label: R.lineups, text: lineup },
+    ...(l.mixedAdvantage ? [{ key: 'mixed', label: leagueUi.mixedAdvantage(l.mixedAdvantage).split(':')[0] ?? '', text: leagueUi.mixedAdvantage(l.mixedAdvantage) }] : []),
+    { key: 'playoffs', label: R.playoffs, text: playoffs },
+    ...(stage ? [{ key: 'stage', label: R.playoffRules, text: stage }] : []),
+  ];
+}
+
 /** PLAY-014: this tournament's own rules, read from its categories and format, with links into the guide. */
 export function Rules({ t }: { t: TournamentView }) {
   const router = useRouter();
@@ -58,7 +99,11 @@ export function Rules({ t }: { t: TournamentView }) {
       {lines.map((l) => (
         <RuleLine key={l.text + l.names} testID={`rule-${l.format}`} label={play.tournament.rulesFormats[l.format] ?? l.format} text={l.text} detail={l.names} />
       ))}
-      <RuleLine testID="rule-standings" label={play.tournament.standingsLabel} text={play.tournament.standingsRule(t.format.pointsPerWin)} />
+      {t.type === 'league' && t.league ? (
+        leagueLines(t).map((l) => <RuleLine key={l.key} testID={`rule-league-${l.key}`} label={l.label} text={l.text} />)
+      ) : (
+        <RuleLine testID="rule-standings" label={play.tournament.standingsLabel} text={play.tournament.standingsRule(t.format.pointsPerWin)} />
+      )}
       {t.format.stage === 'groups' ? <RuleLine label={play.tournament.knockoutLabel} text={play.tournament.knockoutRule} /> : null}
       {first ? <RuleLine label={play.tournament.timeoutsLabel} text={play.tournament.timeoutsRule(first.timeoutsPerGame, first.timeoutSeconds)} /> : null}
       <RuleLine testID="rule-late" label={play.tournament.lateLabel} text={play.tournament.lateRule(t.format.walkoverAfterMinutes)} />

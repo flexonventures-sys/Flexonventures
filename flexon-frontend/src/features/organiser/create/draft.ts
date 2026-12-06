@@ -25,6 +25,7 @@ import {
   type FieldState,
   type FormFieldKey,
   type Format,
+  type LeagueSettings,
   type LeagueTieMatch,
   type RegistrationForm,
   type ScoringRules,
@@ -81,6 +82,60 @@ const CategoryItemSchema = z.object({
 });
 export type CategoryItem = z.infer<typeof CategoryItemSchema>;
 
+/** Production: one match of a tie as the builder holds it; `tiers` is the places' categories ("AB", "CC", "B"), '' for none. */
+const TieItemSchema = z.object({
+  id: z.string().min(1).max(40),
+  name: z.string().max(60),
+  category: z.enum(['mens', 'womens', 'mixed', 'open', 'veteran']),
+  players: z.union([z.literal(1), z.literal(2)]),
+  tiers: z.string().max(2).default(''),
+});
+export type TieItem = z.infer<typeof TieItemSchema>;
+export const LEAGUE_TEMPLATES = ['custom', 'cups', 'tiers'] as const;
+export const PLAYOFF_PLANS = ['none', 'seeded', 'cross_groups', 'page', 'gold_silver'] as const;
+
+/**
+ * Production: complex team formats. Every field has a default, so a draft kept before they existed reads as a
+ * plain league. Numbers are as typed ('' for none) and checked on the way out.
+ */
+const leagueExtras = {
+  /** The template the organiser started from (fills the fields below; everything stays editable). */
+  template: z.enum(LEAGUE_TEMPLATES).default('custom'),
+  /** Null: the standard matches picked with chips (`tieMatches`). */
+  customTies: z.array(TieItemSchema).max(7).nullable().default(null),
+  playerFee: z.string().max(9).default(''),
+  minMen: z.string().max(2).default(''),
+  minWomen: z.string().max(2).default(''),
+  minVeterans: z.string().max(2).default(''),
+  veteranAge: z.string().max(2).default('50'),
+  tiered: z.boolean().default(false),
+  tierA: z.string().max(2).default(''),
+  tierB: z.string().max(2).default(''),
+  tierC: z.string().max(2).default(''),
+  groupCount: z.number().int().min(1).max(8).default(1),
+  tableMode: z.enum(['per_group', 'combined']).default('per_group'),
+  /** Null: as step 4's stage says (the top four play off, or none). */
+  playoffPlan: z.enum(PLAYOFF_PLANS).nullable().default(null),
+  playoffTeams: z.number().int().min(2).max(8).default(4),
+  /** Null: a tie won scores step 4's points per win. */
+  pointsBasis: z.enum(['tie', 'match']).nullable().default(null),
+  matchWin: z.string().max(2).default('3'),
+  closeLoss: z.string().max(2).default('0'),
+  closeMargin: z.string().max(2).default('2'),
+  sweepBonus: z.string().max(2).default('0'),
+  trump: z.string().max(2).default('0'),
+  mixedAdvantage: z.string().max(1).default('0'),
+  tieBreaks: z.enum(['official', 'matches_points']).default('official'),
+  onePlayerOneMatch: z.boolean().default(false),
+  lineupFinal: z.boolean().default(false),
+  lineupWindow: z.string().max(3).default('30'),
+  stopAtMajority: z.boolean().default(false),
+  /** '' plays the league's target. */
+  semiTarget: z.string().max(2).default(''),
+  finalTarget: z.string().max(2).default(''),
+  finalNoCap: z.boolean().default(false),
+};
+
 const LeagueItemSchema = z.object({
   teamCount: z.number().int().min(2).max(32),
   fee: z.string().max(9),
@@ -89,8 +144,12 @@ const LeagueItemSchema = z.object({
   tieMatches: z.array(TieKeySchema),
   /** Production: the team format from the Format Library. */
   formatId: z.enum(['mlp_team', 'team_custom', 'team_knockout']).default('team_custom'),
+  ...leagueExtras,
 });
 export type LeagueItem = z.infer<typeof LeagueItemSchema>;
+type LeagueExtras = Omit<LeagueItem, 'teamCount' | 'fee' | 'squadMin' | 'squadMax' | 'tieMatches' | 'formatId'>;
+/** The extras of a plain league. */
+export const plainLeague = (): LeagueExtras => z.object(leagueExtras).parse({});
 
 /** An own question as the wizard holds it (the contract's refinement is checked on adding). */
 const QuestionItemSchema = z.object({
@@ -148,6 +207,8 @@ export const WizardDraftSchema = z.object({
   rules: ScoringRulesSchema,
   /** D-23: golden point at one below the target, in place of win by 2. */
   golden: z.boolean(),
+  /** Production: the score each at which the golden point is played ("14" in a game to 11 capped at 15); '' for one below the target. */
+  goldenAt: z.string().max(2).default(''),
   thirdPlace: ThirdPlaceSchema,
   /** As typed, minutes. */
   restMinutes: z.string().max(4),
@@ -250,6 +311,7 @@ function defaultsFor(
         squadMax: '10',
         tieMatches: ['md', 'wd', 'xd'],
         formatId: 'team_custom',
+        ...plainLeague(),
       },
       format: {
         ...format,
@@ -311,6 +373,7 @@ export function createDraft(type: TournamentType, clientId: string, today: strin
     galleryIds: [],
     promoVideo: null,
     ...defaultsFor(type),
+    goldenAt: '',
     restMinutes: '10',
     form: defaultForm(type, today),
   };
@@ -371,7 +434,12 @@ export function validateStep(draft: WizardDraft, step: number): WizardErrors {
       if (!isWhole(l.squadMax) || wholeOf(l.squadMax) < 1) errors.squadMax = e.squad;
       if (!errors.squadMin && !errors.squadMax && wholeOf(l.squadMin) > wholeOf(l.squadMax))
         errors.squadMin = e.squadOrder;
-      if (l.tieMatches.length === 0) errors.tieMatches = e.tie;
+      if (l.customTies ? l.customTies.length === 0 : l.tieMatches.length === 0) errors.tieMatches = e.tie;
+      if (l.customTies?.some((t) => !t.name.trim())) errors.tieMatches = e.tieName;
+      for (const key of ['playerFee', 'minMen', 'minWomen', 'minVeterans', 'tierA', 'tierB', 'tierC'] as const) {
+        if (l[key].trim() && !isWhole(l[key])) errors[`league.${key}`] = e.whole;
+      }
+      if (!isWhole(l.lineupWindow) || wholeOf(l.lineupWindow) < 5 || wholeOf(l.lineupWindow) > 240) errors['league.lineupWindow'] = e.lineupWindow;
     } else {
       if (!draft.categories.some((c) => c.isOffered)) errors.categories = e.noCategory;
       for (const c of draft.categories) {
@@ -410,7 +478,7 @@ export function firstBadStep(draft: WizardDraft): number | null {
 
 /** A category's rules: the tournament's, with its own scoring, target and best of when it has them. */
 export function finalRules(
-  draft: Pick<WizardDraft, 'rules' | 'golden'>,
+  draft: Pick<WizardDraft, 'rules' | 'golden'> & { goldenAt?: string },
   override: Override | null,
 ): ScoringRules {
   const target = override?.target ?? draft.rules.target;
@@ -425,8 +493,14 @@ export function finalRules(
     target,
     timeoutsPerGame,
     winBy: 2,
-    ...(draft.golden ? { goldenPointAt: target - 1 } : {}),
+    ...(draft.golden ? { goldenPointAt: goldenFor(draft, target) } : {}),
   };
+}
+
+/** The golden point of a game to `target`: as typed for the tournament's own target, else one below it. */
+export function goldenFor(draft: Pick<WizardDraft, 'rules' | 'golden'> & { goldenAt?: string }, target: number): number {
+  const typed = /^\d{1,2}$/.test((draft.goldenAt ?? '').trim()) ? Number(draft.goldenAt) : NaN;
+  return target === draft.rules.target && typed >= target - 1 && typed <= target + 10 ? typed : target - 1;
 }
 
 /** An instant for a venue date and time: `2026-12-13`, `09:00` is 03:30 UTC. */
@@ -493,6 +567,203 @@ export function toForm(form: FormItem): FormInput {
   };
 }
 
+const optionalWhole = (text: string): number | null => (/^\d{1,6}$/.test(text.trim()) ? wholeOf(text) : null);
+const TIER_SETS: Record<string, ('A' | 'B' | 'C')[]> = { A: ['A'], B: ['B'], C: ['C'], AB: ['A', 'B'], AA: ['A', 'A'], BB: ['B', 'B'], BC: ['B', 'C'], CC: ['C', 'C'], AC: ['A', 'C'] };
+/** A builder tie match as the contract's: ids made safe, places only when the squads are tiered. */
+export const tieOf = (item: TieItem, tiered: boolean): LeagueTieMatch => {
+  const tiers = tiered ? TIER_SETS[item.tiers] : undefined;
+  return { id: item.id, name: item.name.trim() || item.id, category: item.category, players: item.players, ...(tiers && tiers.length === item.players ? { tiers } : {}) };
+};
+
+/**
+ * The league's settings: the plain ones, then each production field only when it differs from a plain league,
+ * so a plain league's payload is what it always was.
+ */
+function leagueSettings(draft: WizardDraft, league: LeagueItem, plan: (typeof PLAYOFF_PLANS)[number]): LeagueSettings {
+  const n = (text: string, fallback: number) => optionalWhole(text) ?? fallback;
+  const groups = league.groupCount;
+  const playoffTeamCount =
+    plan === 'none' ? 0 : plan === 'seeded' ? league.playoffTeams : plan === 'page' ? 4 : plan === 'cross_groups' ? Math.min(16, groups * 2) : 10;
+  const squadRules = {
+    minMen: n(league.minMen, 0),
+    minWomen: n(league.minWomen, 0),
+    minVeterans: n(league.minVeterans, 0),
+    veteranAge: optionalWhole(league.veteranAge),
+    tiers: league.tiered ? { A: n(league.tierA, 0), B: n(league.tierB, 0), C: n(league.tierC, 0) } : null,
+  };
+  const hasSquadRules = squadRules.minMen + squadRules.minWomen + squadRules.minVeterans > 0 || squadRules.tiers !== null;
+  const stageRules = (text: string, noCap: boolean) => {
+    const target = optionalWhole(text) ?? draft.rules.target;
+    return { target, goldenPointAt: noCap || !draft.golden ? null : goldenFor(draft, target) };
+  };
+  const trump = n(league.trump, 0);
+  const mixedAdvantage = n(league.mixedAdvantage, 0);
+  const playerFee = optionalWhole(league.playerFee);
+  return {
+    teamCount: league.teamCount,
+    squadMin: wholeOf(league.squadMin),
+    squadMax: wholeOf(league.squadMax),
+    tieMatches: league.customTies ? league.customTies.map((t) => tieOf(t, league.tiered)) : league.tieMatches.map(tieMatch),
+    lineupWindowMinutes: Math.min(240, Math.max(5, n(league.lineupWindow, 30))),
+    playoffTeamCount: Math.min(16, playoffTeamCount),
+    ...(groups > 1 ? { groupCount: groups, tableMode: league.tableMode } : {}),
+    ...(league.playoffPlan && plan !== 'none' ? { playoffPlan: plan } : {}),
+    ...(league.pointsBasis
+      ? {
+          points: {
+            basis: league.pointsBasis,
+            tieWin: draft.format.pointsPerWin,
+            tieDraw: 1,
+            matchWin: n(league.matchWin, 3),
+            closeLoss: n(league.closeLoss, 0),
+            closeMargin: n(league.closeMargin, 2),
+            sweepBonus: n(league.sweepBonus, 0),
+            trump,
+          },
+        }
+      : {}),
+    ...(league.tieBreaks === 'matches_points' ? { tieBreaks: 'matches_points' as const } : {}),
+    ...(league.onePlayerOneMatch ? { onePlayerOneMatch: true } : {}),
+    ...(league.lineupFinal ? { lineupFinal: true } : {}),
+    ...(league.stopAtMajority && plan !== 'none' ? { stopAtMajority: true } : {}),
+    ...(mixedAdvantage > 0 ? { mixedAdvantage: Math.min(5, mixedAdvantage) } : {}),
+    ...(league.semiTarget ? { semiFinalRules: stageRules(league.semiTarget, false) } : {}),
+    ...(league.finalTarget || league.finalNoCap ? { finalRules: stageRules(league.finalTarget, league.finalNoCap) } : {}),
+    ...(hasSquadRules ? { squadRules } : {}),
+    ...(playerFee !== null && playerFee > 0 ? { playerFeePaise: playerFee * 100 } : {}),
+  };
+}
+
+/** The builder's fields from stored league settings (a copied tournament). */
+function extrasFrom(settings: Partial<LeagueSettings>): LeagueExtras {
+  const plain = plainLeague();
+  const known = (m: Omit<LeagueTieMatch, 'name'>) => TIE_KEYS.some((k) => TIE[k].category === m.category && TIE[k].players === m.players) && !m.tiers;
+  const ties = settings.tieMatches ?? [];
+  const p = settings.points;
+  const str = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v));
+  return {
+    ...plain,
+    customTies: ties.length > 0 && !ties.every(known) ? ties.map((t) => ({ id: t.id, name: t.name, category: t.category, players: t.players, tiers: (t.tiers ?? []).join('') })) : null,
+    playerFee: settings.playerFeePaise ? String(Math.round(settings.playerFeePaise / 100)) : '',
+    minMen: str(settings.squadRules?.minMen || null),
+    minWomen: str(settings.squadRules?.minWomen || null),
+    minVeterans: str(settings.squadRules?.minVeterans || null),
+    veteranAge: str(settings.squadRules?.veteranAge ?? 50),
+    tiered: !!settings.squadRules?.tiers || ties.some((t) => t.tiers),
+    tierA: str(settings.squadRules?.tiers?.A),
+    tierB: str(settings.squadRules?.tiers?.B),
+    tierC: str(settings.squadRules?.tiers?.C),
+    groupCount: settings.groupCount ?? 1,
+    tableMode: settings.tableMode ?? 'per_group',
+    playoffPlan: settings.playoffPlan ?? null,
+    playoffTeams: Math.min(8, Math.max(2, settings.playoffTeamCount ?? 4)),
+    pointsBasis: p?.basis ?? null,
+    matchWin: str(p?.matchWin ?? 3),
+    closeLoss: str(p?.closeLoss ?? 0),
+    closeMargin: str(p?.closeMargin ?? 2),
+    sweepBonus: str(p?.sweepBonus ?? 0),
+    trump: str(p?.trump ?? 0),
+    mixedAdvantage: str(settings.mixedAdvantage ?? 0),
+    tieBreaks: settings.tieBreaks ?? 'official',
+    onePlayerOneMatch: settings.onePlayerOneMatch ?? false,
+    lineupFinal: settings.lineupFinal ?? false,
+    lineupWindow: str(settings.lineupWindowMinutes ?? 30),
+    stopAtMajority: settings.stopAtMajority ?? false,
+    semiTarget: str(settings.semiFinalRules?.target),
+    finalTarget: str(settings.finalRules?.target),
+    finalNoCap: settings.finalRules ? settings.finalRules.goldenPointAt === null : false,
+  };
+}
+
+/**
+ * Production: start a league from a template. `cups`: groups drawn by spin into one combined table, then Gold
+ * and Silver cups, five doubles a tie with ten different players. `tiers`: auction squads by category (A, B,
+ * C), groups each with its own table, group quarter-finals, per-match points with a trump. Everything stays
+ * editable afterwards; `custom` puts a plain league back.
+ */
+export function applyLeagueTemplate(draft: WizardDraft, template: (typeof LEAGUE_TEMPLATES)[number]): WizardDraft {
+  if (!draft.league) return draft;
+  const base = { ...draft.league, ...plainLeague(), template };
+  const t = oc.categories.league.templateTies;
+  if (template === 'custom') {
+    return { ...draft, league: { ...base, teamCount: 8, squadMin: '6', squadMax: '10', tieMatches: ['md', 'wd', 'xd'] }, format: { ...draft.format, stage: 'rr', matchMinutes: 40 }, golden: false, goldenAt: '' };
+  }
+  if (template === 'cups') {
+    return {
+      ...draft,
+      league: {
+        ...base,
+        teamCount: 12,
+        squadMin: '10',
+        squadMax: '12',
+        customTies: [
+          { id: 'open', name: t.open, category: 'open', players: 2, tiers: '' },
+          { id: 'md', name: t.md, category: 'mens', players: 2, tiers: '' },
+          { id: 'vet', name: t.vet, category: 'veteran', players: 2, tiers: '' },
+          { id: 'wd', name: t.wd, category: 'womens', players: 2, tiers: '' },
+          { id: 'xd', name: t.xd, category: 'mixed', players: 2, tiers: '' },
+        ],
+        minMen: '3',
+        minWomen: '3',
+        minVeterans: '2',
+        veteranAge: '50',
+        groupCount: 4,
+        tableMode: 'combined',
+        playoffPlan: 'gold_silver',
+        pointsBasis: 'tie',
+        sweepBonus: '1',
+        tieBreaks: 'matches_points',
+        onePlayerOneMatch: true,
+        lineupFinal: true,
+        lineupWindow: '15',
+        stopAtMajority: true,
+        finalNoCap: true,
+      },
+      format: { ...draft.format, stage: 'rr_playoffs', matchMinutes: 15, pointsPerWin: 2 },
+      rules: { ...draft.rules, target: 11, bestOf: 1, timeoutsPerGame: timeoutsForTarget(11) },
+      golden: true,
+      goldenAt: '14',
+    };
+  }
+  return {
+    ...draft,
+    league: {
+      ...base,
+      teamCount: 16,
+      squadMin: '9',
+      squadMax: '9',
+      customTies: [
+        { id: 'd1', name: t.d1, category: 'open', players: 2, tiers: 'AB' },
+        { id: 'd2', name: t.d2, category: 'open', players: 2, tiers: 'BC' },
+        { id: 'd3', name: t.d3, category: 'open', players: 2, tiers: 'BC' },
+        { id: 'd4', name: t.d4, category: 'open', players: 2, tiers: 'CC' },
+        { id: 's1', name: t.s1, category: 'open', players: 1, tiers: 'B' },
+      ],
+      tiered: true,
+      tierA: '1',
+      tierB: '4',
+      tierC: '4',
+      groupCount: 4,
+      tableMode: 'per_group',
+      playoffPlan: 'cross_groups',
+      pointsBasis: 'match',
+      matchWin: '3',
+      closeLoss: '1',
+      closeMargin: '2',
+      sweepBonus: '2',
+      trump: '2',
+      mixedAdvantage: '3',
+      onePlayerOneMatch: true,
+      semiTarget: '15',
+      finalTarget: '15',
+    },
+    format: { ...draft.format, stage: 'rr_playoffs', matchMinutes: 15 },
+    rules: { ...draft.rules, target: 11, bestOf: 1, timeoutsPerGame: timeoutsForTarget(11) },
+    golden: false,
+    goldenAt: '',
+  };
+}
+
 /** What `tournaments.create` takes. Call only when `validateStep(draft, 5)` is empty. */
 export function toPayload(draft: WizardDraft): TournamentDraft {
   const league = draft.type === 'league' ? draft.league : null;
@@ -502,8 +773,9 @@ export function toPayload(draft: WizardDraft): TournamentDraft {
     thirdPlace: draft.format.stage === 'rr' ? ('none' as const) : draft.thirdPlace,
     minRestMinutes: Number.isFinite(rest) ? Math.min(MAX_REST, Math.max(0, rest)) : 10,
   };
+  const plan = league ? (league.playoffPlan ?? (playoffs ? 'seeded' : 'none')) : 'none';
   const format: Format = league
-    ? { ...draft.format, ...extras, groupCount: 1, qualifiersPerGroup: playoffs ? 4 : 1 }
+    ? { ...draft.format, ...extras, stage: league.playoffPlan ? (plan === 'none' ? 'rr' : 'rr_playoffs') : draft.format.stage, groupCount: 1, qualifiersPerGroup: plan !== 'none' ? 4 : 1 }
     : { ...draft.format, ...extras };
   const categories: TournamentDraft['categories'] = league
     ? [
@@ -545,16 +817,7 @@ export function toPayload(draft: WizardDraft): TournamentDraft {
     venueName: draft.venueName.trim(),
     courtCount: draft.courtCount,
     format,
-    league: league
-      ? {
-          teamCount: league.teamCount,
-          squadMin: wholeOf(league.squadMin),
-          squadMax: wholeOf(league.squadMax),
-          tieMatches: league.tieMatches.map(tieMatch),
-          lineupWindowMinutes: 30,
-          playoffTeamCount: playoffs ? 4 : 0,
-        }
-      : null,
+    league: league ? leagueSettings(draft, league, plan) : null,
     categories,
     form: toForm(draft.form),
     coverPhotoId: draft.coverPhotoId,
@@ -587,12 +850,12 @@ type Source = {
   venue: { name: string };
   courtCount: number;
   format: Format;
-  league: {
+  league: (Partial<LeagueSettings> & {
     teamCount: number;
     squadMin: number;
     squadMax: number;
-    tieMatches: readonly Omit<LeagueTieMatch, 'name'>[];
-  } | null;
+    tieMatches: readonly (Omit<LeagueTieMatch, 'name'> & { name?: string })[];
+  }) | null;
   extraRules: readonly { label: string; text: string }[];
   categories: readonly (Pick<
     Category,
@@ -680,6 +943,7 @@ export function draftFromTournament(
             squadMax: String(source.league.squadMax),
             tieMatches: source.league.tieMatches.flatMap((m) => tieKey(m) ?? []),
             formatId: (['mlp_team', 'team_custom', 'team_knockout'] as const).find((f) => f === source.categories[0]?.formatId) ?? 'team_custom',
+            ...extrasFrom({ ...source.league, tieMatches: source.league.tieMatches.map((m) => ({ ...m, name: m.name ?? m.id })) }),
           }
         : base.league,
     form: { ...item, controls: { ...item.controls, opensOn: '', closesOn: '' } },

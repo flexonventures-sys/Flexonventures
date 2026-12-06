@@ -163,6 +163,12 @@ export const run = {
     invite: { sent: 'Invite sent', confirmed: 'Confirmed' },
     inLineup: 'In the next lineup',
     confirmRemove: (name: string) => `Remove ${name}? A submitted lineup with this player becomes incomplete and the owner is alerted.`,
+    addTitle: 'Add a player to the squad',
+    addName: 'Player name',
+    addMobile: 'Mobile',
+    addSubmit: 'Add player',
+    addNeeds: 'Enter the player’s name and a 10-digit mobile.',
+    added: (name: string) => `${name} added; the WhatsApp invite is sent`,
   },
 
   draw: {

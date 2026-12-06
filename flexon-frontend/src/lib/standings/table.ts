@@ -10,6 +10,8 @@ export interface Contest {
   points: Pair;
   /** The side that withdrew from the event in this contest (23.B), if any. */
   withdrew?: Side | null;
+  /** Production: table points each side earned here, when the league does not give them per win. */
+  tablePoints?: Pair;
 }
 
 export interface Tally {
@@ -111,7 +113,7 @@ export function buildTable(
   contests: readonly Contest[],
   options: StandingsOptions,
 ): Ranked[] {
-  const { pointsPerWin = 2, pointsPerDraw = 1, qualifiers = 2, manualOrder = [], removed = [] } = options;
+  const { pointsPerWin = 2, pointsPerDraw = 1, qualifiers = 2, manualOrder = [], removed = [], tieBreaks = 'official' } = options;
   const known = new Set(ids);
   const out = new Set(removed.filter((id) => known.has(id)));
   for (const contest of contests) {
@@ -136,13 +138,16 @@ export function buildTable(
       row.gamesAgainst += contest.games[other];
       row.pointsFor += contest.points[side];
       row.pointsAgainst += contest.points[other];
+      if (contest.tablePoints) row.tablePoints += contest.tablePoints[side];
+      else row.tablePoints += contest.winner === null ? pointsPerDraw : contest.winner === side ? pointsPerWin : 0;
     });
   }
   for (const row of tallies.values()) {
     row.matchDiff = row.matchesFor - row.matchesAgainst;
     row.gameDiff = row.gamesFor - row.gamesAgainst;
     row.pointDiff = row.pointsFor - row.pointsAgainst;
-    row.tablePoints = row.won * pointsPerWin + row.drawn * pointsPerDraw;
+    // A trump lost can take a team below zero; the table shows no less than nothing.
+    row.tablePoints = Math.max(0, row.tablePoints);
   }
 
   /** Sums, for each entry, `score` over its contests against the entries `against` names. */
@@ -170,13 +175,20 @@ export function buildTable(
     return (id: string) => (tallies.get(id) as Tally).tablePoints === next;
   };
 
-  const criteria: readonly Criterion<Tally>[] = [
+  const official: readonly Criterion<Tally>[] = [
     ['head_to_head', (group) => against(record, among(group))],
     ['point_difference', () => (row) => row.pointDiff],
     ['head_to_head_point_difference', (group) => against(margin, among(group))],
     ['next_highest_point_difference', (group) => against(margin, nextHighest(group))],
     ['points_scored', () => (row) => row.pointsFor],
   ];
+  // Production preset: matches won inside ties, point difference, fewer points conceded; then the organiser's decider.
+  const matchesPoints: readonly Criterion<Tally>[] = [
+    ['matches_won', () => (row) => row.matchesFor],
+    ['point_difference', () => (row) => row.pointDiff],
+    ['fewer_points_against', () => (row) => -row.pointsAgainst],
+  ];
+  const criteria = tieBreaks === 'matches_points' ? matchesPoints : official;
 
   const byPoints = new Map<number, Tally[]>();
   for (const row of tallies.values()) {
