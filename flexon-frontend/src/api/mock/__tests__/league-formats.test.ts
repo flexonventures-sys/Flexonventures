@@ -2,12 +2,12 @@
  * Production: two complex team leagues built and played end to end through the API, as the organiser console
  * and the owner view drive it.
  *
- * - "Dink" style: 12 teams of 10 (3 men, 3 women, 2 veterans at least), a spun draw into 4 groups of 3, one
+ * - Cups style: 12 teams of 10 (3 men, 3 women, 2 veterans at least), a spun draw into 4 groups of 3, one
  *   combined table (win 2, 5-0 sweep +1; league points, matches won, point difference, fewer points against),
  *   then a Gold Cup for places 1 to 6 (Q1, E1, E2, E3, Q2, Final) and a Silver Cup for 7 to 10. Five doubles a
  *   tie (open, men's, veteran, women's, mixed), ten different players, lineups final once submitted, knockout
  *   ties over at three matches, finals with no golden point.
- * - "Monsoon" style: 16 auction teams of 9 (1 A, 4 B, 4 C), 4 groups of 4 drawn at random and played in blocks
+ * - Category style: 16 auction teams of 9 (1 A, 4 B, 4 C), 4 groups of 4 drawn at random and played in blocks
  *   (A and B first), a table for each group, group quarter-finals A1 v B2 ..., per-match points (win 3, close
  *   loss 1, sweep +2), a trump match (±2), a mixed pair against a men's pair starting 3 up, semi-finals and
  *   final to 15.
@@ -138,7 +138,7 @@ describe('complex team leagues, built and played through the API', () => {
       api.tournaments.create(
         draft({
           clientId: 'wizard-dink-01',
-          name: 'Dink League test',
+          name: 'Cups league test',
           type: 'league',
           startsOn: '2026-11-07',
           endsOn: '2026-11-08',

@@ -114,8 +114,8 @@ export const leagueWizard = {
   template: 'Start from',
   templates: {
     custom: { label: 'A plain league', note: 'Everyone plays everyone; set it up yourself' },
-    cups: { label: 'Groups, one table, Gold and Silver cups', note: '12 teams, 5 doubles a tie, 10 different players' },
-    tiers: { label: 'Auction squads (A, B, C), group knockouts', note: '16 teams of 9, per-match points, trump' },
+    cups: { label: 'Groups, one table, Gold and Silver cups', note: 'Mixed squads, five doubles a tie, places split into two cups' },
+    tiers: { label: 'Category squads (A, B, C), group knockouts', note: 'Squads graded by category, a table per group, quarter-finals' },
   },
   templateHint: 'A template fills every field below; change anything afterwards.',
   playerFee: 'Fee per player (₹, optional)',
