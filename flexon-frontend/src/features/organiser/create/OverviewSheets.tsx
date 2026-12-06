@@ -6,6 +6,7 @@ import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { ApiFailure, useApiMutation, useApiQuery, type OutputOf } from '@/api/hooks';
+import { PARTNER_FORMAT_IDS, type FormatId } from '@/contract';
 import { oc } from '@/copy/organiser-create';
 import { formatDate } from '@/lib/format';
 import { Button, Chip, DateField, Field, Icon, Seg, Select, Sheet, Text } from '@/ui';
@@ -14,8 +15,8 @@ import { useFormErrors } from '../errors';
 
 import { ageOf, ceilingOf } from './draft';
 import { Note } from './parts';
-import { PhotosEditor } from './PhotosEditor';
-import { EligibilityFields } from './WizardSteps';
+import { PhotosEditor, PromoVideoEditor } from './PhotosEditor';
+import { CategoryFormatFields, EligibilityFields } from './WizardSteps';
 
 type TournamentView = OutputOf<'tournaments', 'get'>;
 const failText = (e: unknown) => (e instanceof ApiFailure ? e.message : oc.states.error);
@@ -331,6 +332,21 @@ export function PhotosSheet({
               }
             }}
           />
+          <PromoVideoEditor
+            testID="edit-promo-video"
+            value={t.promoVideo}
+            poster={t.coverPhoto?.url}
+            onChange={async (promoVideo) => {
+              setError(null);
+              try {
+                await update.mutateAsync({ tournamentId: t.id, patch: { promoVideo } });
+                return true;
+              } catch (e) {
+                setError(failText(e));
+                return false;
+              }
+            }}
+          />
           <Note text={error} tone="live" />
         </View>
       ) : null}
@@ -618,6 +634,11 @@ type CategoryRow = {
   ceiling: string;
   minAge: string;
   maxAge: string;
+  discipline: TournamentView['categories'][number]['discipline'];
+  eligibility: TournamentView['categories'][number]['eligibility'];
+  feeUnit: TournamentView['categories'][number]['feeUnit'];
+  formatId: FormatId | null;
+  rounds: string;
   base: TournamentView['categories'][number] | null;
 };
 
@@ -625,6 +646,11 @@ const rowOf = (c: TournamentView['categories'][number]): CategoryRow => ({
   id: c.id,
   key: c.id,
   name: c.name,
+  discipline: c.discipline,
+  eligibility: c.eligibility,
+  feeUnit: c.feeUnit,
+  formatId: c.formatId ?? null,
+  rounds: c.formatRounds ? String(c.formatRounds) : '',
   limit: String(c.maxEntries),
   fee: String(Math.round(c.feePaise / 100)),
   ceiling: c.ratingCeiling ? c.ratingCeiling.toFixed(2) : '',
@@ -673,15 +699,21 @@ function CategoriesForm({ t, onDone }: { t: TournamentView; onDone: (message: st
           return {
             ...(c.id ? { id: c.id } : {}),
             name: c.name.trim(),
-            discipline: base.discipline,
-            eligibility: base.eligibility,
+            discipline: c.discipline,
+            eligibility: c.eligibility,
             maxEntries: Number(c.limit),
             feePaise: Number(c.fee) * 100,
-            feeUnit: base.feeUnit,
+            feeUnit: c.feeUnit,
             isOffered: c.base?.isOffered ?? true,
-            rules: base.rules,
+            // Singles or doubles, and partner formats, decide the match format; the rest of the scoring stays.
+            rules: {
+              ...base.rules,
+              format: (c.formatId && PARTNER_FORMAT_IDS.includes(c.formatId)) || c.discipline !== 'singles' ? ('doubles' as const) : ('singles' as const),
+            },
             ratingCeiling: ceilingOf(c.ceiling) ?? null,
             ageGroup: minAge === null && maxAge === null ? null : { minAge, maxAge },
+            formatId: c.discipline === 'team' ? (base.formatId ?? null) : c.formatId,
+            formatRounds: /^\d+$/.test(c.rounds.trim()) && Number(c.rounds) >= 1 ? Math.min(30, Number(c.rounds)) : null,
           };
         }),
       });
@@ -730,7 +762,10 @@ function CategoriesForm({ t, onDone }: { t: TournamentView; onDone: (message: st
             </Cell>
           </Row>
           {(c.base ?? first)?.discipline === 'team' ? null : (
-            <EligibilityFields c={c} errors={errors} onChange={(patch) => set(c.key, patch)} />
+            <>
+              <CategoryFormatFields c={c} onChange={(patch) => set(c.key, patch as Partial<CategoryRow>)} />
+              <EligibilityFields c={c} errors={errors} onChange={(patch) => set(c.key, patch)} />
+            </>
           )}
         </View>
       ))}

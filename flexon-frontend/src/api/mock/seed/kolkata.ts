@@ -79,6 +79,7 @@ export function seedKolkata(b: Builder): void {
     champions: [],
     coverPhotoId: null,
     galleryIds: [],
+    promoVideo: null,
     publishedAt: clock.at(-45, '10:00'),
     schedulePublishedAt: clock.at(-6, '18:00'),
     resultsPublishedAt: null,

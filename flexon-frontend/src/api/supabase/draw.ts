@@ -70,4 +70,11 @@ export const draw = {
   setKnockoutSide: () => {
     throw new NotImplemented('draw.setKnockoutSide');
   },
+  /**
+   * Production runs it in the FLEXON backend (`/api/v1/rpc`, the rounds engine `src/lib/draw/rounds.ts`): inserts the
+   * round's `matches` rows; writes `audit_log` (`draw_edit`). Access: organiser role. Realtime: `tournament:{tournamentId}`.
+   */
+  nextRound: () => {
+    throw new NotImplemented('draw.nextRound');
+  },
 } satisfies DrawApi;

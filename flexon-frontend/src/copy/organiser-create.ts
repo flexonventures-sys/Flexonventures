@@ -136,6 +136,18 @@ export const oc = {
     },
     editTitle: 'Photos',
     done: 'Done',
+    video: 'Promo video',
+    videoIntro: 'Plays muted in the tournament header on FLEXON PLAY, and the tile shows a video badge. MP4, WebM or MOV up to 200 MB.',
+    noVideo: 'No promo video yet: the header shows the cover photo.',
+    addVideo: 'Add promo video',
+    videoLabel: 'Promo video',
+    videoUploading: 'Uploading the video',
+    videoErrors: {
+      unsupported_type: 'That file is not a video we can use. Choose an MP4, WebM or MOV file.',
+      too_large: 'That video is over 200 MB. Choose a shorter or smaller one.',
+      unavailable: 'Promo videos upload on the live FLEXON site.',
+      network: 'The video could not be uploaded. Check the connection and try again.',
+    },
   },
 
   categories: {

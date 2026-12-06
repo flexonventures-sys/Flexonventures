@@ -69,8 +69,13 @@ routes.sort((a, b) => Number(a.source.includes(":")) - Number(b.source.includes(
 // The export's Content-Security-Policy (script hashes of its inline scripts), for its pages only. The live adapter
 // talks to this origin alone, so the placeholder Supabase project goes.
 const headers = readFileSync(join(dist, ".nginx", "security-headers.conf"), "utf8");
+// Promo videos go straight from the browser to FLEXON's file storage (too big for a function), so connect-src
+// names the storage origin: FX_STORAGE_ORIGIN, or the Supabase URL in .env.local.
+const envLocal = existsSync(join(root, ".env.local")) ? readFileSync(join(root, ".env.local"), "utf8") : "";
+const storage = process.env.FX_STORAGE_ORIGIN || envLocal.match(/^NEXT_PUBLIC_SUPABASE_URL=(https:\/\/[a-z0-9]+\.supabase\.co)/m)?.[1] || "";
 const csp = (headers.match(/Content-Security-Policy "([^"]+)"/)?.[1] ?? "")
-  .replace(/\s*(https|wss):\/\/YOUR-PROJECT\.supabase\.co/g, "");
+  .replace(/\s*(https|wss):\/\/YOUR-PROJECT\.supabase\.co/g, "")
+  .replace("connect-src 'self'", `connect-src 'self'${storage ? ` ${storage}` : ""}`);
 writeFileSync(join(root, "lib", "fx", "routes.json"), JSON.stringify({ csp, routes }, null, 1) + "\n");
 writeFileSync(manifestFile, JSON.stringify(copied.sort()) + "\n");
 console.log(`sync-fx: ${copied.length} files, ${routes.length} routes (adapter ${build.adapter})`);

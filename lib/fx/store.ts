@@ -59,8 +59,21 @@ async function rowsSince(rev: number) {
   }
 }
 
+/** A burst of calls (a page asks for ten things at once) shares one revision check for this long. */
+const FRESH_MS = 400;
+let freshCheck: { at: number; promise: Promise<Cache> } | null = null;
+
+/** The store at the newest revision, shared by calls that arrive together. */
+function current(): Promise<Cache> {
+  if (freshCheck && Date.now() - freshCheck.at < FRESH_MS) return freshCheck.promise;
+  const promise = load();
+  freshCheck = { at: Date.now(), promise };
+  promise.catch(() => { freshCheck = null; });
+  return promise;
+}
+
 /** The store at the newest revision: from memory, caught up with what other servers committed since. */
-async function current(): Promise<Cache> {
+async function load(): Promise<Cache> {
   hooks();
   const rev = await metaRev();
   if (cache && cache.rev === rev) return cache;
@@ -98,6 +111,28 @@ async function bootstrap(): Promise<Cache> {
   return cache;
 }
 
+/** FLEXON's file storage (supabase/migrations/20261206000001_fx_media.sql), served at /media (next.config.ts). */
+export const MEDIA_BUCKET = "fx-media";
+const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
+/**
+ * Moves every photo still held as a data URL into file storage and keeps only its URL in the store, so a page
+ * of photos is a few short paths, not megabytes of text. Idempotent: the file name is the photo's id.
+ */
+async function externaliseMedia(store: Db): Promise<void> {
+  const data = store.mediaData as Record<string, string>;
+  for (const [id, value] of Object.entries(data)) {
+    if (!value.startsWith("data:")) continue;
+    const mime = value.slice(5, value.indexOf(";"));
+    const file = `${id}.${EXT[mime] ?? "bin"}`;
+    const bytes = Buffer.from(value.slice(value.indexOf(",") + 1), "base64");
+    const { error } = await db().storage.from(MEDIA_BUCKET).upload(file, bytes, { contentType: mime, upsert: true, cacheControl: "31536000" });
+    if (error) { console.error(`media ${id} stays inline:`, error.message); continue; }
+    data[id] = `${FX_ORIGIN}/media/${file}`;
+  }
+}
+const hasInlineMedia = (store: Db) => Object.values(store.mediaData as Record<string, string>).some((v) => v.startsWith("data:"));
+
 let queue: Promise<unknown> = Promise.resolve();
 /** One call at a time on this server; across servers, fx_commit's revision check orders them. */
 function serial<T>(run: () => Promise<T>): Promise<T> {
@@ -109,7 +144,14 @@ function serial<T>(run: () => Promise<T>): Promise<T> {
 export interface Call { method: string; input: unknown; sessionKey: string | null; origin: string }
 
 /** Runs one call of the web app and commits what it changed. */
-export function call(req: Call, before?: (store: Db) => Promise<Call> | Call): Promise<CallOutcome> {
+export async function call(req: Call, before?: (store: Db) => Promise<Call> | Call): Promise<CallOutcome> {
+  // Reads run side by side on the shared store; only one that changed something (the clock's own work, a
+  // session sliding on) goes on to the one-at-a-time commit below.
+  if (engine.methodKind(req.method) === 'read' && !before) {
+    const base = await current();
+    const outcome = engine.runCall({ db: base.db }, req);
+    if (!outcome.changed) return outcome;
+  }
   return serial(async () => {
     for (let attempt = 0; attempt < 6; attempt++) {
       const base = await current();
@@ -117,6 +159,15 @@ export function call(req: Call, before?: (store: Db) => Promise<Call> | Call): P
       const holder = { db: base.db };
       const outcome = engine.runCall(holder, prepared);
       if (!outcome.changed) return outcome;
+      if (hasInlineMedia(holder.db)) {
+        await externaliseMedia(holder.db);
+        // The answer was made before the move: it names the photo by its new URL.
+        if (prepared.method === "media.upload" && outcome.result.ok) {
+          const ref = outcome.result.data as { id?: string; url?: string };
+          const stored = ref.id ? (holder.db.mediaData as Record<string, string>)[ref.id] : undefined;
+          if (stored && !stored.startsWith("data:")) ref.url = stored;
+        }
+      }
       const cells = engine.toCells(holder.db);
       const set: Record<string, unknown> = {};
       const texts = new Map(base.texts);
@@ -129,8 +180,9 @@ export function call(req: Call, before?: (store: Db) => Promise<Call> | Call): P
       if (Object.keys(set).length === 0 && del.length === 0 && outcome.events.length === 0) return outcome;
       const { data, error } = await db().rpc("fx_commit", { p_expected: base.rev, p_set: set, p_del: del, p_events: outcome.events });
       if (error) throw error;
-      if (Number(data) === -1) { cache = null; continue; }
+      if (Number(data) === -1) { cache = null; freshCheck = null; continue; }
       cache = { db: holder.db, rev: Number(data), texts };
+      freshCheck = null;
       return outcome;
     }
     return { result: { ok: false, error: { code: "internal", message: "The server was busy: try again" } }, changed: false, events: [], sessionKey: req.sessionKey, deliveries: [] };

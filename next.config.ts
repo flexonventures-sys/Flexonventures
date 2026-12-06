@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 import fx from "./lib/fx/routes.json";
 
+// Photos and promo videos live in FLEXON's file storage (bucket fx-media); pages load them same-origin at /media.
+const storage = (process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "").replace(/\/$/, "");
+const media = storage ? [{ source: "/media/:path*", destination: `${storage}/storage/v1/object/public/fx-media/:path*` }] : [];
+
 // One domain (handover L-01). The FLEXON web app (flexon-frontend's static export, synced into public/ by
 // scripts/sync-fx.mjs) is the whole front end: the FLEXON home /, FLEXON PLAY /play, the organiser view /organiser,
 // the referee view /ref and the team owner view /owner. Its backend is /api/v1 (lib/fx). The pages are served
@@ -19,7 +23,7 @@ const config: NextConfig = {
   // The repo also holds flexon-frontend/package-lock.json: trace from this app, not a parent folder.
   outputFileTracingRoot: process.cwd(),
   async rewrites() {
-    return { beforeFiles: fx.routes, afterFiles: [], fallback: [] };
+    return { beforeFiles: [...media, ...fx.routes], afterFiles: [], fallback: [] };
   },
   async redirects() {
     return [
@@ -39,6 +43,7 @@ const config: NextConfig = {
       { source: "/_expo/static/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       { source: "/assets/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       { source: "/sw.js", headers: noStore },
+      { source: "/media/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       { source: "/organiser/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }] },
       { source: "/ref/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
       { source: "/owner/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },

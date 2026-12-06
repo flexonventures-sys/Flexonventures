@@ -19,6 +19,7 @@ export { Empty, type EmptyProps } from './Empty';
 export { Field, OtpInput, PhoneInput, codeFrom, formatIndianMobile, type FieldProps, type OtpInputProps, type PhoneInputProps } from './Field';
 export { Hero, type HeroAction, type HeroProps } from './Hero';
 export { KV, type KVItem, type KVProps } from './KV';
+export { LoopVideo, type LoopVideoProps } from './LoopVideo';
 export { MomentumStrip, type MomentumRally, type MomentumStripProps } from './MomentumStrip';
 export { ConnectionPill, OfflineStrip, type ConnectionPillProps, type OfflineStripProps } from './OfflineStrip';
 export { QrCode, qrModules, qrPath, type QrCodeProps } from './QrCode';

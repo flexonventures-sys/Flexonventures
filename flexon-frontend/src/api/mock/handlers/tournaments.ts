@@ -122,6 +122,7 @@ export const tournaments: Handlers<'tournaments'> = {
       champions: [],
       coverPhotoId: null,
       galleryIds: [],
+      promoVideo: input.promoVideo ?? null,
       publishedAt: ctx.at,
       schedulePublishedAt: null,
       resultsPublishedAt: null,
@@ -169,6 +170,7 @@ export const tournaments: Handlers<'tournaments'> = {
       venue: { ...tournament.venue, name: patch.venueName ?? tournament.venue.name },
     } satisfies Partial<Tournament>);
     setTournamentPhotos(ctx, tournament, patch, 'patch.');
+    if (patch.promoVideo !== undefined) tournament.promoVideo = patch.promoVideo;
     audit(ctx, 'tournament_edit', { tournamentId: tournament.id, before, after: { name: tournament.name, venueName: tournament.venue.name, startsOn: tournament.startsOn, endsOn: tournament.endsOn, courtCount: tournament.courtCount, format: tournament.format } });
     // ORG-076: new dates (a postponement) reach everyone entered and every follower.
     if (before.startsOn !== tournament.startsOn || before.endsOn !== tournament.endsOn) {
@@ -197,6 +199,10 @@ export const tournaments: Handlers<'tournaments'> = {
       // A category's scoring is free until it has a result.
       if (current && JSON.stringify(rules) !== JSON.stringify(current.rules) && db.matches.some((m) => m.categoryId === current.id && !notStarted(m))) {
         fail('conflict', `${current.name} has results: its scoring can no longer change`, 'categories');
+      }
+      // A category's format is free until its draw is made.
+      if (current && (draft.formatId ?? null) !== (current.formatId ?? null) && db.draws.some((d) => d.categoryId === current.id)) {
+        fail('conflict', `${current.name} has a draw: its format can no longer change`, 'categories');
       }
       return CategorySchema.parse({ ...draft, id: current?.id ?? `${tournament.id}-c${(made += 1)}`, tournamentId: tournament.id, isOffered: draft.isOffered ?? current?.isOffered ?? true, rules });
     });

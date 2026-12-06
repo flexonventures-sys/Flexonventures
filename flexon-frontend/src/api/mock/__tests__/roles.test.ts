@@ -153,6 +153,7 @@ function inputsFor(role: RoleName, made: Made): Record<string, unknown> {
     'draw.setManualOrder': { categoryId: 'kol26-md', entryIds: [] },
     'draw.getBracket': { categoryId: 'kol26-md' },
     'draw.setKnockoutSide': { categoryId: 'kol26-xd35', bracketMatchId: 'r1m1', side: 0, entryId: 'kol26-e025' },
+    'draw.nextRound': { categoryId: 'kol26-md' },
     'schedule.getDraft': { tournamentId: 'diwali' },
     'schedule.build': { tournamentId: 'diwali', firstMatchTime: '09:00', matchMinutes: 30 },
     'schedule.moveSlot': { tournamentId: 'diwali', fixtureId: 'diwali-md35:g1r1m1', ...{ startsAt: SLOT.scheduledAt, court: 1 } },

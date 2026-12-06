@@ -7,9 +7,11 @@ import { useMemo, useState } from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 
 import { ApiFailure, useApiInfiniteQuery, useApiMutation, useApiQuery } from '@/api/hooks';
+import { categoryStage, formatInfo } from '@/contract';
+import { formatCopy, formatsUi } from '@/copy/formats';
 import { run } from '@/copy/organiser-run';
 import { breakpoints } from '@/theme';
-import { Button, Seg, Tag, Text, cx } from '@/ui';
+import { Button, Seg, StandingsTable, Tag, Text, cx } from '@/ui';
 
 import { KnockoutBoard, type SlotRef } from './Knockout';
 import { LeagueDraw } from './League';
@@ -77,7 +79,7 @@ function Knockout({ tournament, category, draw, koEditing, show }: { tournament:
   const setSide = useApiMutation('draw', 'setKnockoutSide');
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState<SlotRef | null>(null);
-  const ko = tournament.format.stage === 'ko';
+  const ko = categoryStage(tournament.format.stage, category.formatId) === 'ko';
   const confirmed = draw.status === 'confirmed';
   if (bracket.isPending) return <Loading rows={2} />;
   if (bracket.isError) return <Failed error={bracket.error} onRetry={() => void bracket.refetch()} />;
@@ -177,7 +179,10 @@ function CategoryDraw({ tournament, category, locked, show }: { tournament: Tour
   const generate = useApiMutation('draw', 'generate');
   const swap = useApiMutation('draw', 'swap');
   const confirm = useApiMutation('draw', 'confirm');
-  const ko = tournament.format.stage === 'ko';
+  const stage = categoryStage(tournament.format.stage, category.formatId);
+  const ko = stage === 'ko';
+  const rounds = stage === 'rounds';
+  const own = category.formatId ? formatInfo(category.formatId) : null;
   const draw = drawQ.data ?? null;
   const [groups, setGroups] = useState<Count | null>(null);
   const [through, setThrough] = useState<Count | null>(null);
@@ -190,9 +195,9 @@ function CategoryDraw({ tournament, category, locked, show }: { tournament: Tour
   if (drawQ.isPending) return <Loading rows={3} />;
   if (drawQ.isError) return <Failed error={drawQ.error} onRetry={() => void drawQ.refetch()} />;
   const confirmed = draw?.status === 'confirmed';
-  const g: Count = groups ?? (draw?.groupCount as Count | undefined) ?? (tournament.format.groupCount as Count);
-  const q: Count = through ?? (draw?.qualifiersPerGroup as Count | undefined) ?? (tournament.format.qualifiersPerGroup === 4 ? 2 : (tournament.format.qualifiersPerGroup as Count));
-  const tp: Third = third ?? draw?.thirdPlace ?? 'none';
+  const g: Count = groups ?? (draw?.groupCount as Count | undefined) ?? own?.groupCount ?? (tournament.format.groupCount as Count);
+  const q: Count = through ?? (draw?.qualifiersPerGroup as Count | undefined) ?? own?.qualifiersPerGroup ?? (tournament.format.qualifiersPerGroup === 4 ? 2 : (tournament.format.qualifiersPerGroup as Count));
+  const tp: Third = third ?? draw?.thirdPlace ?? own?.thirdPlace ?? 'none';
 
   const doGenerate = () => {
     setError(null);
@@ -200,8 +205,8 @@ function CategoryDraw({ tournament, category, locked, show }: { tournament: Tour
     setSelected(null);
     setSwapped([]);
     generate.mutate(
-      { categoryId: category.id, groupCount: ko ? 1 : g, qualifiersPerGroup: ko ? 1 : q, thirdPlace: tp },
-      { onSuccess: (d) => show(run.draw.generated(ko ? run.draw.knockout : run.draw.groupsN(d.groupCount))), onError: (e) => setError(reasonOf(e)) },
+      { categoryId: category.id, groupCount: ko || rounds ? 1 : g, qualifiersPerGroup: ko || rounds ? 1 : q, thirdPlace: tp },
+      { onSuccess: (d) => show(run.draw.generated(ko ? run.draw.knockout : rounds ? formatsUi.seedOrder : run.draw.groupsN(d.groupCount))), onError: (e) => setError(reasonOf(e)) },
     );
   };
   const pick = (cell: Cell) => {
@@ -221,8 +226,14 @@ function CategoryDraw({ tournament, category, locked, show }: { tournament: Tour
     <View className="mt-5" testID={`draw-${category.id}`}>
       <View className="mb-4 flex-row flex-wrap items-center gap-2">
         <Tag label={confirmed ? run.draw.confirmed : draw ? run.draw.draft : run.draw.notGenerated} tone={confirmed ? 'ok' : 'line'} testID="draw-status" />
+        {category.formatId ? <Tag label={formatCopy[category.formatId].name} tone="line" testID="draw-format" /> : null}
       </View>
-      {confirmed ? null : (
+      {category.formatId ? (
+        <Text variant="body-sm" tone="muted" className="mb-4 max-w-[72ch]">
+          {formatCopy[category.formatId].detail}
+        </Text>
+      ) : null}
+      {confirmed || rounds ? null : (
         <View className="gap-4 lg:flex-row">
           {ko ? null : (
             <>
@@ -286,14 +297,74 @@ function CategoryDraw({ tournament, category, locked, show }: { tournament: Tour
       ) : null}
       <View className="mt-4">
         {draw ? (
-          ko ? null : (
+          ko || (rounds && confirmed) ? null : (
             <Groups draw={draw} seeds={seeds} through={confirmed ? 0 : draw.qualifiersPerGroup} editing={editing} selected={selected} swapped={swapped} onPick={pick} />
           )
         ) : (
           <Note testID="draw-empty">{ko ? run.draw.notYetKo : run.draw.notYet}</Note>
         )}
       </View>
-      {draw ? <Knockout tournament={tournament} category={category} draw={draw} koEditing={editing} show={show} /> : null}
+      {draw && !rounds ? <Knockout tournament={tournament} category={category} draw={draw} koEditing={editing} show={show} /> : null}
+      {draw && rounds && confirmed ? <RoundsPanel tournament={tournament} category={category} show={show} /> : null}
+    </View>
+  );
+}
+
+/** A round-by-round format after its draw: the rounds so far, Make round N, and the table. */
+function RoundsPanel({ tournament, category, show }: { tournament: TournamentView; category: CategoryView; show: Show }) {
+  const matches = useAll(useApiInfiniteQuery('matches', 'list', { tournamentId: tournament.id, categoryId: category.id, limit: 100 }));
+  const standings = useApiQuery('draw', 'getStandings', { categoryId: category.id });
+  const next = useApiMutation('draw', 'nextRound');
+  const [sitting, setSitting] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const made = Math.max(0, ...matches.map((m) => (m.round.kind === 'round' ? (m.round.number ?? 0) : 0)));
+  const total = category.formatRounds ?? (category.formatId ? formatInfo(category.formatId).rounds : null) ?? null;
+  const open = matches.filter((m) => m.round.kind === 'round' && m.status !== 'completed').length;
+  const published = tournament.schedulePublishedAt !== null;
+  const rows = standings.data?.groups[0]?.rows ?? [];
+  return (
+    <View className="mt-6" testID="rounds-panel">
+      <View className="mb-1 flex-row flex-wrap items-center justify-between gap-2">
+        <Text variant="section" heading={3}>
+          {formatsUi.roundsTitle}
+        </Text>
+        {made > 0 ? <Tag label={formatsUi.roundOf(made, total)} tone="line" testID="rounds-made" /> : null}
+      </View>
+      <Text variant="body-sm" tone="muted" className="mb-3 max-w-[72ch]">
+        {formatsUi.roundsIntro}
+      </Text>
+      {!published ? <Note className="mb-3">{formatsUi.needsSchedule}</Note> : made === 0 ? <Note className="mb-3">{formatsUi.none}</Note> : null}
+      <View className="flex-row flex-wrap gap-2">
+        <Button
+          label={formatsUi.makeRound(made + 1)}
+          variant="primary"
+          loading={next.isPending}
+          disabled={!published || open > 0 || (total !== null && made >= total)}
+          onPress={() => {
+            setError(null);
+            next.mutate(
+              { categoryId: category.id },
+              { onSuccess: (r) => (setSitting(r.byes), show(formatsUi.made(r.round, r.matchCount))), onError: (e) => setError(reasonOf(e)) },
+            );
+          }}
+          testID="rounds-next"
+        />
+      </View>
+      {sitting.length > 0 ? <Note className="mt-3">{formatsUi.sitting(sitting.join(', '))}</Note> : null}
+      {error ? (
+        <Text role="alert" variant="label" tone="live" className="mt-3" testID="rounds-error">
+          {error}
+        </Text>
+      ) : null}
+      {rows.length > 0 ? (
+        <View className="mt-5">
+          <StandingsTable
+            title={formatsUi.table}
+            testID="rounds-table"
+            rows={rows.map((r) => ({ rank: r.rank, team: r.name, played: r.played, won: r.won, lost: r.lost, pointDiff: r.pointDiff, points: r.tablePoints }))}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }

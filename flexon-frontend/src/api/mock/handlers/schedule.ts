@@ -6,7 +6,7 @@ import type { ScheduleFixture } from '../../../contract/rules';
 import { groupFixtures } from '../../../lib/draw';
 import { buildSchedule, findClashes, moveSlot } from '../../../lib/schedule';
 import { type Ctx, alertUsers, audit, emit, fail, need, ownerOf, tournamentFollowers, tournamentOf, usersOfEntry } from '../ctx';
-import { allMatches, bracketOf, drawOf, roundOfSlot, syncBracket } from '../domain/tables';
+import { allMatches, bracketOf, drawOf, roundOfSlot, stageOf, syncBracket } from '../domain/tables';
 import { addDays, daysBetween, iso, venueInstant } from '../time';
 import { entryNameById, isDrawDone } from '../views';
 
@@ -40,7 +40,10 @@ function fixturesOf(ctx: Ctx, tournament: Tournament): Fixture[] {
     const draw = drawOf(db, category.id);
     if (!draw || draw.status !== 'confirmed') continue;
     const id = (key: string) => `${category.id}:${key}`;
-    const groups = tournament.format.stage === 'ko' ? [] : groupFixtures(draw.groups);
+    const stage = stageOf(tournament, category);
+    // A round-by-round format's matches are made a round at a time (draw.nextRound), not here.
+    if (stage === 'rounds') continue;
+    const groups = stage === 'ko' ? [] : groupFixtures(draw.groups);
     for (const fixture of groups) {
       const [a, b] = fixture.sides;
       fixtures.push({ id: id(fixture.id), participants: [a, b, ...playersOf(a), ...playersOf(b)], after: [], category, round: { kind: 'group', group: fixture.group, number: null }, stage: fixture.round, sides: [side(a, null), side(b, null)], bracketMatchId: null });

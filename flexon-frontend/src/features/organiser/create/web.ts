@@ -9,12 +9,12 @@ import { qrModules } from '@/ui';
 const isWeb = () => Platform.OS === 'web' && typeof document !== 'undefined';
 
 /** Opens the browser's file chooser for images; resolves with the files chosen (none when cancelled). */
-export function pickFiles(multiple: boolean): Promise<File[]> {
+export function pickFiles(multiple: boolean, accept = 'image/jpeg,image/png,image/webp'): Promise<File[]> {
   if (!isWeb()) return Promise.resolve([]);
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = 'image/jpeg,image/png,image/webp';
+    input.accept = accept;
     input.multiple = multiple;
     input.style.display = 'none';
     input.addEventListener('change', () => {

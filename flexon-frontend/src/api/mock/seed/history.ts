@@ -117,6 +117,7 @@ function seedCompleted(b: Builder, spec: { id: string; name: string; firstDay: n
     }),
     coverPhotoId: null,
     galleryIds: [],
+    promoVideo: null,
     publishedAt: clock.at(spec.firstDay - 45, '10:00'),
     schedulePublishedAt: clock.at(spec.firstDay - 6, '18:00'),
     resultsPublishedAt: clock.at(lastDay, '18:00'),

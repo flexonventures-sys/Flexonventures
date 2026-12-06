@@ -1,12 +1,12 @@
 /** Draws, group tables and brackets, one for each category (SYS-016 to SYS-018). */
 import type { z } from 'zod';
 
-import { type BracketMatchViewSchema, type Category, type Draw, DrawSchema, TIE_BREAK_ORDER, type Tournament, channels } from '../../../contract';
+import { type BracketMatchViewSchema, type Category, type Draw, DrawSchema, MatchSchema, TIE_BREAK_ORDER, type Tournament, channels, formatInfo } from '../../../contract';
 import type { BracketMatch } from '../../../contract/rules';
-import { makeGroups, swapEntries } from '../../../lib/draw';
+import { PARTNER_FORMATS, makeGroups, nextRound, swapEntries } from '../../../lib/draw';
 import { type Ctx, audit, categoryOf, emit, entryOf, fail, isOnCourt, isOrganiser, need, nextNumber } from '../ctx';
 import { voidMatch } from '../domain/play';
-import { EMPTY_BRACKET, bracketOf, downstreamOf, drawOf, groupTables, playoffTies, roundOfSlot, syncBracket } from '../domain/tables';
+import { EMPTY_BRACKET, bracketOf, downstreamOf, drawOf, groupTables, playedRounds, playoffTies, roundOfSlot, stageOf, syncBracket } from '../domain/tables';
 import { entryNameById, phaseOf } from '../views';
 
 import type { Handlers } from './types';
@@ -82,12 +82,20 @@ export const draw: Handlers<'draw'> = {
     if (entered.length < 2) fail('invalid_state', 'A draw needs at least two confirmed entries', undefined, { entries: entered.length });
     const order = db.runtime.seeds[category.id];
     const seedOf = (entry: (typeof entered)[number]) => (order ? order.indexOf(entry.id) + 1 || undefined : (entry.seed ?? undefined));
-    // A pure knockout is one list in seeding order; the bracket is made from it.
-    const groupCount = tournament.format.stage === 'ko' ? 1 : input.groupCount;
+    // A pure knockout is one list in seeding order; the bracket is made from it. A round-by-round format is one
+    // list too: its rounds are paired from the results.
+    const stage = stageOf(tournament, category);
+    const groupCount = stage === 'ko' || stage === 'rounds' ? 1 : input.groupCount;
     if (entered.length < groupCount * 2) fail('invalid_state', 'There are not enough entries for that many groups', undefined, { entries: entered.length });
-    const groups = makeGroups(entered.map((e) => ({ id: e.id, seed: seedOf(e) })), groupCount, nextNumber(db, 'draw') * 104729);
+    const seeded = entered.map((e) => ({ id: e.id, seed: seedOf(e) }));
+    // Round-by-round formats keep the seeding order: the first round is paired from it.
+    const groups =
+      stage === 'rounds'
+        ? [[...seeded].sort((a, b) => (a.seed ?? Infinity) - (b.seed ?? Infinity)).map((e) => e.id)]
+        : makeGroups(seeded, groupCount, nextNumber(db, 'draw') * 104729);
     // G-16: the tournament's format sets third place for a draw that does not say.
-    const thirdPlace = input.thirdPlace ?? tournament.format.thirdPlace;
+    const own = category.formatId ? formatInfo(category.formatId).thirdPlace : undefined;
+    const thirdPlace = stage === 'ko' || stage === 'groups' ? (own ?? input.thirdPlace ?? tournament.format.thirdPlace) : undefined;
     const made = DrawSchema.parse({ tournamentId: tournament.id, categoryId: category.id, groupCount, qualifiersPerGroup: input.qualifiersPerGroup, groups, manualOrder: [], status: 'draft', ...(thirdPlace ? { thirdPlace } : {}), generatedAt: ctx.at, confirmedAt: null });
     db.draws = [...db.draws.filter((d) => d.categoryId !== category.id), made];
     audit(ctx, 'draw_edit', { tournamentId: tournament.id, after: { category: category.name, groups: groupCount } });
@@ -175,5 +183,64 @@ export const draw: Handlers<'draw'> = {
     emit(ctx, channels.tournament(tournament.id), { type: 'schedule', tournamentId: tournament.id });
     emit(ctx, channels.tournament(tournament.id), { type: 'standings', tournamentId: tournament.id, categoryId: category.id });
     return bracketView(ctx, tournament, category);
+  },
+
+  nextRound: (input, ctx) => {
+    const { db } = ctx;
+    const { tournament, category } = categoryOf(db, input.categoryId);
+    if (stageOf(tournament, category) !== 'rounds' || !category.formatId) fail('invalid_state', 'This category is not played round by round');
+    const found = drawOf(db, category.id);
+    if (found?.status !== 'confirmed') fail('invalid_state', 'Confirm the draw first');
+    if (tournament.schedulePublishedAt === null) fail('invalid_state', 'Publish the schedule first');
+    const format = category.formatId;
+    const entries = found.groups.flat().filter((id) => db.entries.find((e) => e.id === id)?.status === 'confirmed');
+    const plan = nextRound({ format, entries, played: playedRounds(db, category), rounds: category.formatRounds ?? formatInfo(format).rounds ?? null, seed: nextNumber(db, 'draw') * 7919 });
+    if (!plan.ok) {
+      const why = { pending: 'Finish every match of this round first', complete: 'Every round of this format is played', too_few: PARTNER_FORMATS.includes(format) ? 'This format needs at least four players' : 'A round needs at least two entries' }[plan.reason];
+      fail('invalid_state', why, undefined, { reason: plan.reason });
+    }
+    const partner = PARTNER_FORMATS.includes(format);
+    const entryById = (id: string) => need(db.entries.find((e) => e.id === id), `entry ${id}`);
+    const rules = partner ? { ...category.rules, format: 'doubles' as const } : category.rules;
+    // Each wave fills the courts; the round starts now (to the next 5 minutes) or when the last round's matches end.
+    const minutes = tournament.format.matchMinutes;
+    const step = 5 * 60_000;
+    const lastStart = Math.max(0, ...db.matches.filter((m) => m.categoryId === category.id).map((m) => Date.parse(m.scheduledAt)));
+    const start = Math.max(Math.ceil(ctx.now / step) * step, lastStart ? lastStart + minutes * 60_000 : 0);
+    const courts = Math.max(1, tournament.courtCount);
+    let number = db.matches.filter((m) => m.tournamentId === tournament.id).length;
+    plan.matches.forEach((sides, i) => {
+      const side = (ids: string[]) => {
+        const picked = ids.map(entryById);
+        return { entryId: (picked[0] as (typeof picked)[number]).id, playerIds: picked.flatMap((e) => e.playerIds).slice(0, 2), source: null };
+      };
+      db.matches.push(
+        MatchSchema.parse({
+          id: `${tournament.id}-m${String((number += 1)).padStart(3, '0')}`,
+          tournamentId: tournament.id,
+          categoryId: category.id,
+          tieId: null,
+          tieMatchId: null,
+          round: { kind: 'round', group: null, number: plan.round },
+          bracketMatchId: null,
+          court: (i % courts) + 1,
+          scheduledAt: new Date(start + Math.floor(i / courts) * minutes * 60_000).toISOString(),
+          status: 'scheduled',
+          sides: [side(sides[0]), side(sides[1])],
+          rules,
+          firstServer: 0,
+          calledAt: null,
+          startedAt: null,
+          completedAt: null,
+          result: null,
+          movedFrom: null,
+          corrections: [],
+        }),
+      );
+    });
+    audit(ctx, 'draw_edit', { tournamentId: tournament.id, after: { category: category.name, round: plan.round, matches: plan.matches.length } });
+    emit(ctx, channels.tournament(tournament.id), { type: 'schedule', tournamentId: tournament.id });
+    emit(ctx, channels.tournament(tournament.id), { type: 'standings', tournamentId: tournament.id, categoryId: category.id });
+    return { categoryId: category.id, round: plan.round, matchCount: plan.matches.length, byes: plan.byes.map((id) => entryNameById(db, id) ?? id) };
   },
 };

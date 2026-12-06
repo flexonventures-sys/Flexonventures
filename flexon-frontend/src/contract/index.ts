@@ -11,6 +11,7 @@ export * from './errors';
 export * from './round';
 export * from './form';
 export * from './media';
+export * from './formats';
 export * from './tournament';
 export * from './player';
 export * from './entry';

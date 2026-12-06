@@ -2,7 +2,16 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import type { MediaRef, TournamentType } from '@/contract';
+import {
+  CATEGORY_FORMATS,
+  PARTNER_FORMAT_IDS,
+  TEAM_FORMATS,
+  formatInfo,
+  type FormatId,
+  type MediaRef,
+  type TournamentType,
+} from '@/contract';
+import { familyCopy, formatCopy, formatsUi } from '@/copy/formats';
 import { oc } from '@/copy/organiser-create';
 import { timeoutsForTarget } from '@/lib/scoring';
 import { Button, Checkbox, Chip, DateField, Field, Icon, Seg, Select, Sheet, Text, cx } from '@/ui';
@@ -18,7 +27,7 @@ import {
 import { useFormErrors } from '../errors';
 
 import { Heading, Note, Panel } from './parts';
-import { PhotosEditor } from './PhotosEditor';
+import { PhotosEditor, PromoVideoEditor } from './PhotosEditor';
 
 export type StepProps = {
   draft: WizardDraft;
@@ -183,6 +192,14 @@ export function StepDetails({
           return true;
         }}
       />
+      <PromoVideoEditor
+        value={draft.promoVideo}
+        poster={photos.find((p) => p.id === draft.coverPhotoId)?.url}
+        onChange={(promoVideo) => {
+          update((x) => ({ ...x, promoVideo }));
+          return true;
+        }}
+      />
     </View>
   );
 }
@@ -321,6 +338,85 @@ export function EligibilityFields({
   );
 }
 
+/** Production: the category's format from the Format Library, its rounds, and singles or doubles. */
+export function CategoryFormatFields({
+  c,
+  onChange,
+}: {
+  c: Pick<CategoryItem, 'key' | 'name' | 'discipline' | 'eligibility' | 'feeUnit' | 'formatId' | 'rounds'>;
+  onChange: (patch: Partial<CategoryItem>) => void;
+}) {
+  const info = c.formatId ? formatInfo(c.formatId) : null;
+  const partner = !!c.formatId && PARTNER_FORMAT_IDS.includes(c.formatId);
+  const options = [
+    { value: 'tournament', label: formatsUi.tournament, note: formatsUi.tournamentNote },
+    ...CATEGORY_FORMATS.map((f) => ({
+      value: f.id,
+      label: formatCopy[f.id].name,
+      note: `${familyCopy[f.family]}. ${formatCopy[f.id].detail}`,
+    })),
+  ];
+  return (
+    <View className="gap-3" testID={`cat-${c.key}-format-fields`}>
+      <Select<string>
+        testID={`cat-${c.key}-format`}
+        label={formatsUi.label}
+        hint={info ? formatCopy[info.id].detail : formatsUi.hint}
+        value={c.formatId ?? 'tournament'}
+        onChange={(v) => {
+          const formatId = v === 'tournament' ? null : (v as FormatId);
+          // Partner formats take single players: each entry is one player, matches are doubles.
+          const solo = !!formatId && PARTNER_FORMAT_IDS.includes(formatId);
+          onChange({
+            formatId,
+            rounds: '',
+            ...(solo ? { discipline: 'singles', feeUnit: 'player', eligibility: c.eligibility === 'mixed' ? 'open' : c.eligibility } : {}),
+          });
+        }}
+        options={options}
+      />
+      {info?.stage === 'rounds' ? (
+        <Field
+          testID={`cat-${c.key}-rounds`}
+          label={formatsUi.rounds}
+          hint={formatsUi.roundsHint}
+          placeholder={info.rounds ? String(info.rounds) : formatsUi.roundsUntil}
+          value={c.rounds}
+          onChangeText={(rounds) => onChange({ rounds: rounds.replace(/\D/g, '').slice(0, 2) })}
+          inputMode="numeric"
+          keyboardType="number-pad"
+          maxLength={2}
+        />
+      ) : null}
+      {partner ? (
+        <Text variant="meta" tone="muted" testID={`cat-${c.key}-solo`}>
+          {formatsUi.playersEnter}
+        </Text>
+      ) : (
+        <View className="gap-1.5">
+          <Label text={formatsUi.plays} />
+          <Seg
+            testID={`cat-${c.key}-plays`}
+            accessibilityLabel={`${formatsUi.plays}, ${c.name}`}
+            value={c.discipline === 'singles' ? 'singles' : 'doubles'}
+            onChange={(v) =>
+              onChange(
+                v === 'singles'
+                  ? { discipline: 'singles', feeUnit: 'player', eligibility: c.eligibility === 'mixed' ? 'open' : c.eligibility }
+                  : { discipline: c.eligibility === 'mixed' ? 'mixed' : 'doubles', feeUnit: 'pair' },
+              )
+            }
+            options={[
+              { value: 'singles', label: formatsUi.singles },
+              { value: 'doubles', label: formatsUi.doubles },
+            ]}
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
 function CategoryPanel({
   c,
   errors,
@@ -416,6 +512,7 @@ function CategoryPanel({
               ).map((v) => ({ value: v, label: oc.categories.eligibility[v] }))}
             />
           </View>
+          <CategoryFormatFields c={c} onChange={(patch) => onChange({ ...c, ...patch })} />
           <EligibilityFields
             c={c}
             errors={errors}
@@ -433,8 +530,29 @@ function LeagueSettings({ draft, update, errors }: StepProps) {
   const l = oc.categories.league;
   const set = (patch: Partial<typeof league>) =>
     update((x) => (x.league ? { ...x, league: { ...x.league, ...patch } } : x));
+  const team = formatCopy[league.formatId];
   return (
     <View className="gap-4" testID="league-settings">
+      <Select<string>
+        testID="league-format"
+        label={formatsUi.teamFormat}
+        hint={team.detail}
+        value={league.formatId}
+        onChange={(v) => {
+          const formatId = v as typeof league.formatId;
+          // MLP-style: women's, men's and mixed doubles, then playoffs; a team knockout ends in playoff ties.
+          update((x) =>
+            x.league
+              ? {
+                  ...x,
+                  league: { ...x.league, formatId, ...(formatId === 'mlp_team' ? { tieMatches: ['wd', 'md', 'xd'] as typeof league.tieMatches } : {}) },
+                  format: { ...x.format, stage: formatId === 'team_custom' ? x.format.stage : 'rr_playoffs' },
+                }
+              : x,
+          );
+        }}
+        options={TEAM_FORMATS.map((f) => ({ value: f.id, label: formatCopy[f.id].name, note: formatCopy[f.id].detail }))}
+      />
       <View className="gap-4 md:flex-row">
         <View className="md:flex-1">
           <Select
@@ -588,7 +706,10 @@ export function StepCategories(props: StepProps) {
                 isOffered: true,
                 override: null,
                 discipline: doubles ? 'doubles' : 'singles',
+                feeUnit: doubles ? 'pair' : 'player',
                 eligibility: first.eligibility,
+                formatId: null,
+                rounds: '',
               };
               update((x) => ({ ...x, categories: [...x.categories, added] }));
             }

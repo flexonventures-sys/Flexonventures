@@ -50,6 +50,8 @@ export function roundName(round: Round): string {
       return 'Final';
     case 'tie':
       return round.number ? `Round ${round.number}` : 'Tie';
+    case 'round':
+      return round.number ? `Round ${round.number}` : 'Round';
     default:
       return 'Knockout';
   }
@@ -113,6 +115,7 @@ export function tileProps(t: TournamentView, onPress: () => void, onEnter: () =>
     stamp: t.status === 'live' && t.day ? { dayOfEvent: String(t.day.number) } : { day: day ?? '', month: month ?? '' },
     art: t.status === 'live' ? 'perspective' : t.type === 'league' ? 'close' : 'full',
     cover: t.coverPhoto?.url,
+    video: t.promoVideo?.url,
     places: open && t.places.max > 0 ? t.places.taken / t.places.max : undefined,
     placesLabel: open ? placesLine(t) : t.status === 'live' && t.day ? play.day.ofEvent(t.day.number, t.day.of) : undefined,
     cta: lowest ? { label: lowest.offer === 'waitlist' ? play.tournaments.waitlist : play.tournaments.enter(fee(lowest.feeFromPaise, lowest.feeUnit)), onPress: onEnter } : undefined,

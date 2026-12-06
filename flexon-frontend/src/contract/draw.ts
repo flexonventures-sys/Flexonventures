@@ -32,6 +32,18 @@ export const DrawViewSchema = DrawSchema.extend({
   names: z.record(EntryIdSchema, z.string()),
 });
 
+/**
+ * Production: a round of a round-by-round format (Swiss, King of the Court, Americano ...) made from the results so
+ * far, as matches on the courts. `byes` are the display names of those who sit this round out.
+ */
+export const NextRoundSchema = z.object({
+  categoryId: CategoryIdSchema,
+  round: z.number().int().min(1),
+  matchCount: z.number().int().min(1),
+  byes: z.array(z.string()),
+});
+export type NextRound = z.infer<typeof NextRoundSchema>;
+
 export const GenerateDrawInputSchema = DrawSchema.pick({ categoryId: true, groupCount: true, qualifiersPerGroup: true, thirdPlace: true });
 /** Seed 1 first. Entries left out are drawn at random. */
 export const SetSeedsInputSchema = z.object({ categoryId: CategoryIdSchema, entryIds: z.array(EntryIdSchema) });

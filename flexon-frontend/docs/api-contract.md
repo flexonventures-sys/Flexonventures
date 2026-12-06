@@ -4,7 +4,7 @@
 
 Every view of the web app reads and writes through one typed client, `ApiClient` (`src/api/client.ts`), with two adapters: the mock (in memory, seeded with the Kolkata data) and Supabase (a stub: every method signed and documented, none written yet). This file lists every method and realtime channel with its request and response shapes. The Zod schemas in `src/contract` are the source of truth; this file is generated from them, and a test fails when it is out of date.
 
-159 methods in 18 namespaces, 1 mock-only method, 7 realtime channel families, 359 schemas, 35 error codes.
+160 methods in 18 namespaces, 1 mock-only method, 7 realtime channel families, 362 schemas, 35 error codes.
 
 ## Conventions
 
@@ -363,6 +363,7 @@ Every view of the web app reads and writes through one typed client, `ApiClient`
 | `draw.setManualOrder` | write | organiser | SetManualOrderInput | Standings |  |
 | `draw.getBracket` | read | anyone | CategoryRefInput | BracketView |  |
 | `draw.setKnockoutSide` | write | organiser | SetKnockoutSideInput | BracketView | `invalid_state` |
+| `draw.nextRound` | write | organiser | CategoryRefInput | NextRound | `invalid_state` |
 
 - **`draw.get`** A category's draw, or null before one is made. Others see it once it is confirmed.
   - Backend: Tables: `draws`, `entries`. Access: RLS select for anyone where `status = 'confirmed'`; drafts for the organiser role. Realtime: `tournament:{tournamentId}` (`draw`).
@@ -382,6 +383,8 @@ Every view of the web app reads and writes through one typed client, `ApiClient`
   - Backend: Edge Function: `bracket` (the draw engine's bracket joined with `matches` or, for a league, `ties`). Access: anyone, once the draw is confirmed. Realtime: `tournament:{tournamentId}` (`draw`, `match`).
 - **`draw.setKnockoutSide`** Puts an entry into a knockout slot by hand; a result that depended on the slot no longer stands. Organiser only.
   - Backend: Edge Function: `set-knockout-side` (the draw engine's `setSlot`) updates the side of the `matches` row, clears results downstream; writes `audit_log` (`draw_edit`). Access: organiser role (`is_organiser()`). Realtime: `tournament:{tournamentId}` (`draw`).
+- **`draw.nextRound`** Makes the next round of a round-by-round format (Swiss, King of the Court, Americano ...) from the confirmed results, as matches on the courts. Refused while a match of the last round is unfinished, and once the format is decided. Organiser only.
+  - Backend: Production runs it in the FLEXON backend (`/api/v1/rpc`, the rounds engine `src/lib/draw/rounds.ts`): inserts the round's `matches` rows; writes `audit_log` (`draw_edit`). Access: organiser role. Realtime: `tournament:{tournamentId}`.
 
 ### schedule
 
@@ -728,6 +731,7 @@ Whether a role may call a method at all. "yes" still means the row rule in the m
 | `draw.setManualOrder` | no | no | no | no | yes |
 | `draw.getBracket` | yes | yes | yes | yes | yes |
 | `draw.setKnockoutSide` | no | no | no | no | yes |
+| `draw.nextRound` | no | no | no | no | yes |
 | `schedule.getDraft` | no | no | no | no | yes |
 | `schedule.build` | no | no | no | no | yes |
 | `schedule.moveSlot` | no | no | no | no | yes |
@@ -1034,7 +1038,7 @@ string
 ```ts
 {
   teamId: TeamId;
-  owner: { name: string; mobile: Phone };
+  owner: { name: string; mobile: Phone; email?: Email | null };
 }
 ```
 
@@ -1201,6 +1205,8 @@ string
   rules?: ScoringRules;
   ratingCeiling?: number | null;
   ageGroup?: AgeGroup | null;
+  formatId?: FormatId | null;
+  formatRounds?: number | null;
 }
 ```
 
@@ -1234,6 +1240,8 @@ string
   rules: ScoringRules;
   ratingCeiling?: number | null;
   ageGroup?: AgeGroup | null;
+  formatId?: FormatId | null;
+  formatRounds?: number | null;
 }
 ```
 
@@ -1253,6 +1261,8 @@ string
   rules: ScoringRules;
   ratingCeiling?: number | null;
   ageGroup?: AgeGroup | null;
+  formatId?: FormatId | null;
+  formatRounds?: number | null;
   places: Places;
   offer: EntryOffer;
   hasDraw: boolean;
@@ -1508,7 +1518,7 @@ number
 {
   tournamentId: TournamentId;
   name: string;
-  owner: { name: string; mobile: Phone } | null;
+  owner: { name: string; mobile: Phone; email?: Email | null } | null;
 }
 ```
 
@@ -1954,6 +1964,12 @@ string
   type: TournamentType;
   tournamentCount: number;
 }
+```
+
+#### `FormatId`
+
+```ts
+'single_elim' | 'double_elim' | 'compass' | 'consolation' | 'round_robin' | 'pools_single_elim' | 'pools_double_elim' | 'pools_medal' | 'rr_double_elim_flights' | 'swiss' | 'king_court' | 'shootout' | 'ladder' | 'rotating' | 'americano' | 'mexicano' | 'scramble' | 'mlp_team' | 'team_custom' | 'team_knockout' | 'box_league' | 'flex_league'
 ```
 
 #### `Format`
@@ -2457,6 +2473,17 @@ string
 }
 ```
 
+#### `NextRound`
+
+```ts
+{
+  categoryId: CategoryId;
+  round: number;
+  matchCount: number;
+  byes: string[];
+}
+```
+
 #### `NextTie`
 
 ```ts
@@ -2897,6 +2924,16 @@ string
 }
 ```
 
+#### `PromoVideo`
+
+```ts
+{
+  url: string;
+  mime: 'video/mp4' | 'video/webm' | 'video/quicktime';
+  bytes: number;
+}
+```
+
 #### `PublishedSchedule`
 
 ```ts
@@ -3144,7 +3181,7 @@ string
 
 ```ts
 {
-  kind: 'group' | 'knockout' | 'quarter_final' | 'semi_final' | 'final' | 'tie';
+  kind: 'group' | 'knockout' | 'quarter_final' | 'semi_final' | 'final' | 'tie' | 'round';
   group: number | null;
   number: number | null;
 }
@@ -3155,7 +3192,7 @@ string
 ```ts
 {
   tournamentId: TournamentId;
-  categories: ({ name: string; discipline: Discipline; eligibility: Eligibility; maxEntries: number; feePaise: Paise; feeUnit: FeeUnit; isOffered?: boolean; rules?: ScoringRules; ratingCeiling?: number | null; ageGroup?: AgeGroup | null; id?: CategoryId })[];
+  categories: ({ name: string; discipline: Discipline; eligibility: Eligibility; maxEntries: number; feePaise: Paise; feeUnit: FeeUnit; isOffered?: boolean; rules?: ScoringRules; ratingCeiling?: number | null; ageGroup?: AgeGroup | null; formatId?: FormatId | null; formatRounds?: number | null; id?: CategoryId })[];
 }
 ```
 
@@ -3490,6 +3527,7 @@ string
   userId: UserId | null;
   name: string;
   mobile: Phone;
+  email?: Email | null;
 }
 ```
 
@@ -3537,7 +3575,7 @@ string
   entryId: EntryId;
   name: string;
   crest: Crest;
-  owner: { userId: UserId | null; name: string; mobile: Phone | null } | null;
+  owner: { userId: UserId | null; name: string; mobile: Phone | null; email?: Email | null } | null;
   isAccessOn: boolean;
   squad: ({ playerId: PlayerId; playsIn: PlaysIn; inviteStatus: 'sent' | 'confirmed'; invitedAt: Instant; confirmedAt: Instant | null; name: string; photoUrl: Url | null; mobile: Phone | null; isInNextLineup: boolean })[];
   createdAt: Instant;
@@ -3695,6 +3733,7 @@ string
   form: RegistrationForm;
   coverPhotoId?: MediaId | null;
   galleryIds?: MediaId[];
+  promoVideo?: PromoVideo | null;
 }
 ```
 
@@ -3743,7 +3782,7 @@ string
 ```ts
 {
   tournamentId: TournamentId;
-  patch: { name?: string; startsOn?: LocalDate; endsOn?: LocalDate; venueName?: string; courtCount?: number; format?: Format; league?: LeagueSettings | null; coverPhotoId?: MediaId | null; galleryIds?: MediaId[]; extraRules?: { label: string; text: string }[] };
+  patch: { name?: string; startsOn?: LocalDate; endsOn?: LocalDate; venueName?: string; courtCount?: number; format?: Format; league?: LeagueSettings | null; coverPhotoId?: MediaId | null; galleryIds?: MediaId[]; promoVideo?: PromoVideo | null; extraRules?: { label: string; text: string }[] };
 }
 ```
 
@@ -3775,6 +3814,7 @@ string
   champions: Champion[];
   coverPhotoId: MediaId | null;
   galleryIds: MediaId[];
+  promoVideo?: PromoVideo | null (default null);
   publishedAt: Instant | null;
   schedulePublishedAt: Instant | null;
   resultsPublishedAt: Instant | null;
@@ -3826,6 +3866,7 @@ string
   categories: CategoryView[];
   extraRules: { label: string; text: string }[];
   champions: ChampionView[];
+  promoVideo?: PromoVideo | null (default null);
   publishedAt: Instant | null;
   schedulePublishedAt: Instant | null;
   resultsPublishedAt: Instant | null;

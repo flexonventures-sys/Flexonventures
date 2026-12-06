@@ -11,7 +11,8 @@ import { Text } from './Text';
 
 export type AppBarVariant = 'home' | 'play' | 'organiser' | 'owner';
 
-export type AppBarUser = { name: string; tone?: AvatarTone };
+/** `photoUrl`: the person's own photo in place of the initials (a player's profile photo). */
+export type AppBarUser = { name: string; tone?: AvatarTone; photoUrl?: string | null };
 
 export type AppBarProps = {
   variant: AppBarVariant;
@@ -104,6 +105,7 @@ export function AppBar({
               name={user.name}
               tone={user.tone ?? (variant === 'organiser' ? 'black' : 'green')}
               size="sm"
+              photoUrl={user.photoUrl}
             />
           </Pressable>
         ) : null
@@ -142,7 +144,7 @@ export function AppBar({
               onPress={onAccount}
               className="h-11 w-11 items-center justify-center rounded-full"
             >
-              <Avatar name={user.name} tone={user.tone ?? 'green'} size="sm" />
+              <Avatar name={user.name} tone={user.tone ?? 'green'} size="sm" photoUrl={user.photoUrl} />
             </Pressable>
           ) : onLogin ? (
             <Button label={kit.appBar.logIn} variant="outline-light" size="sm" align="center" onPress={onLogin} testID={testID ? `${testID}-login` : undefined} />

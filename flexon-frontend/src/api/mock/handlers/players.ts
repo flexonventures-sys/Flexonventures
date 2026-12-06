@@ -64,7 +64,7 @@ function moveMobile(ctx: Ctx, player: Player, contact: PlayerContact, mobile: st
   if (contact.email) notify(ctx, { kind: 'login_changed', channel: 'email', to: contact.email });
 }
 
-const REACHED = { final: 'final', semi_final: 'semi_final', quarter_final: 'quarter_final', knockout: 'group', group: 'group', tie: 'group' } as const;
+const REACHED = { final: 'final', semi_final: 'semi_final', quarter_final: 'quarter_final', knockout: 'group', group: 'group', tie: 'group', round: 'group' } as const;
 const DEPTH = ['group', 'quarter_final', 'semi_final', 'final'] as const;
 
 export const players: Handlers<'players'> = {

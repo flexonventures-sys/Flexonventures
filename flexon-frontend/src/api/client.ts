@@ -75,6 +75,7 @@ import {
   ForfeitInputSchema,
   FormatCountSchema,
   GenerateDrawInputSchema,
+  NextRoundSchema,
   GstInvoiceSchema,
   HeartbeatInputSchema,
   LeagueTableSchema,
@@ -592,6 +593,8 @@ export const apiSpec = {
     getBracket: read(CategoryRefInputSchema, BracketViewSchema, anyone),
     /** Puts an entry into a knockout slot by hand; a result that depended on the slot no longer stands. Organiser only. */
     setKnockoutSide: write(SetKnockoutSideInputSchema, BracketViewSchema, organiser, ['invalid_state']),
+    /** Makes the next round of a round-by-round format (Swiss, King of the Court, Americano ...) from the confirmed results, as matches on the courts. Refused while a match of the last round is unfinished, and once the format is decided. Organiser only. */
+    nextRound: write(CategoryRefInputSchema, NextRoundSchema, organiser, ['invalid_state']),
   },
 
   schedule: {

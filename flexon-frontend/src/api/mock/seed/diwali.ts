@@ -47,6 +47,7 @@ export function seedDiwali(b: Builder): void {
     champions: [],
     coverPhotoId: null,
     galleryIds: [],
+    promoVideo: null,
     publishedAt: clock.at(-16, '11:00'),
     schedulePublishedAt: null,
     resultsPublishedAt: null,

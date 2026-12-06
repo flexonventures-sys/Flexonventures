@@ -4,6 +4,7 @@ import { CourtPerspective } from './art/CourtPerspective';
 import { CourtTopDown } from './art/CourtTopDown';
 import { Button } from './Button';
 import { cx } from './cx';
+import { LoopVideo } from './LoopVideo';
 import { PressScale } from './motion/PressScale';
 import { ProgressBar } from './ProgressBar';
 import { Tag, type TagTone } from './Tag';
@@ -23,6 +24,8 @@ export type TournamentTileProps = {
   art?: TileArt;
   /** The tournament's cover photo (D-25), cropped to fill; the court art shows when there is none. */
   cover?: string;
+  /** The tournament's promo video (production): plays muted over the cover, with a video tag. */
+  video?: string;
   /** 0 to 1 places taken. */
   places?: number;
   /** The line under the places bar (or the status line when there is no bar). */
@@ -73,6 +76,7 @@ export function TournamentTile({
   stamp,
   art = 'full',
   cover,
+  video,
   places,
   placesLabel,
   cta,
@@ -98,8 +102,10 @@ export function TournamentTile({
           ) : (
             <CourtTopDown crop={art} />
           )}
-          <View className="absolute left-2.5 top-2.5 z-10">
+          {video ? <LoopVideo src={video} poster={cover} label={`${name} promo video`} testID={testID ? `${testID}-video` : undefined} /> : null}
+          <View className="absolute left-2.5 top-2.5 z-10 flex-row gap-1.5">
             <Tag label={status.label} tone={status.tone} raised />
+            {video ? <Tag label="Video" tone="white" raised /> : null}
           </View>
           <Stamp stamp={stamp} />
         </View>

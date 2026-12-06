@@ -2,12 +2,21 @@ import { useRouter } from 'expo-router';
 import { Pressable, View } from 'react-native';
 
 import { useApiQuery } from '@/api/hooks';
+import { formatCopy } from '@/copy/formats';
 import { play } from '@/copy/play';
 import { formatDateRange } from '@/lib/format';
 import { Avatar, KV, SectionHead, Text, TextLink, cx } from '@/ui';
 
 import { fee, matchHref, playerHref } from '../shared/format';
 import type { TournamentView } from '../shared/types';
+
+/** The tournament's format, or its categories' own formats from the Format Library. */
+function formatsLine(t: TournamentView): string {
+  const own = [...new Set(t.categories.filter((c) => c.isOffered && c.formatId).map((c) => c.formatId as NonNullable<typeof c.formatId>))];
+  if (own.length === 1 && own[0]) return formatCopy[own[0]].name;
+  if (own.length > 1) return `${own.length} formats`;
+  return play.tournament.formats[t.format.stage];
+}
 
 function Facts({ t }: { t: TournamentView }) {
   const league = t.type === 'league';
@@ -27,7 +36,7 @@ function Facts({ t }: { t: TournamentView }) {
         <KV
           items={[
             { label: play.tournament.facts.courts, value: String(t.courtCount) },
-            { label: play.tournament.facts.format, value: play.tournament.formats[t.format.stage] },
+            { label: play.tournament.facts.format, value: formatsLine(t) },
           ]}
         />
       </View>
@@ -46,6 +55,11 @@ function Categories({ t }: { t: TournamentView }) {
           <View key={c.id} testID={`category-${c.id}`} className="min-h-[56px] flex-row items-center justify-between gap-3 border-b border-line py-2">
             <View className="min-w-0 flex-shrink">
               <Text variant="body-strong">{c.name}</Text>
+              {c.formatId ? (
+                <Text variant="meta" tone="muted" testID={`category-${c.id}-format`}>
+                  {formatCopy[c.formatId].name}
+                </Text>
+              ) : null}
               {open ? (
                 <Text variant="meta" tone={c.places.isFull ? 'live' : 'muted'}>
                   {c.places.isFull ? play.places.full : play.tournament.categoryPlaces(c.places.left, c.places.max)}

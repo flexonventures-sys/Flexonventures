@@ -170,6 +170,8 @@ export function roundText(round: Round): string {
       return 'Final';
     case 'tie':
       return round.number ? `Round ${round.number}` : 'Tie';
+    case 'round':
+      return round.number ? `Round ${round.number}` : 'Round';
     default:
       return 'Knockout';
   }

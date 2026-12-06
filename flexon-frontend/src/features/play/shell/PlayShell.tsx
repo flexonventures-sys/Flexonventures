@@ -50,6 +50,8 @@ export function PlayShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { session } = useSession();
+  // The player's own photo in the top bar, once they upload one in Me.
+  const me = useApiQuery('players', 'getMe', undefined, { enabled: session?.role === 'player' });
   const isPlayer = session?.role === 'player';
   const update = useAppUpdate();
   const [updateLater, setUpdateLater] = useState(false);
@@ -92,7 +94,7 @@ export function PlayShell({ children }: { children: ReactNode }) {
         variant="play"
         testID="play-appbar"
         unread={isPlayer ? (unread.data?.unread ?? 0) : 0}
-        user={session ? { name: session.displayName } : undefined}
+        user={session ? { name: session.displayName, photoUrl: session.role === 'player' ? (me.data?.player.photoUrl ?? null) : null } : undefined}
         onHome={() => router.navigate('/play')}
         onBell={() => router.navigate('/play/alerts')}
         onLogin={() => router.navigate('/play/login')}

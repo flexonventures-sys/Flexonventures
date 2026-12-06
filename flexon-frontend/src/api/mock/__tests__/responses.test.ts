@@ -177,6 +177,19 @@ describe('the mock adapter: every response', () => {
     const doomed = await must(api.tournaments.create(draft({ clientId: 'wizard-0002', name: 'Rained Off Cup' })));
     expect((await must(api.tournaments.cancel({ tournamentId: doomed.id, reason: 'Monsoon' }))).status).toBe('cancelled');
 
+    // A round-by-round format (Format Library): Swiss rounds made one at a time from the results.
+    const swissDraft = draft({ clientId: 'wizard-swiss-01', name: 'Swiss Night' });
+    const swiss = await must(api.tournaments.create({ ...swissDraft, categories: swissDraft.categories.map((c) => ({ ...c, formatId: 'swiss' as const, formatRounds: 2 })) }));
+    const swissCategory = swiss.categories[0]?.id ?? '';
+    for (const [a, am, b, bm] of [['Kabir Das', '+919876500021', 'Neel Das', '+919876500022'], ['Ishan Roy', '+919876500023', 'Arjun Roy', '+919876500024']]) await must(api.entries.addAtDesk({ tournamentId: swiss.id, categoryId: swissCategory, players: [{ name: a ?? '', mobile: am ?? '' }, { name: b ?? '', mobile: bm ?? '' }], teamName: null, isPaidAtDesk: true }));
+    await must(api.tournaments.setEntriesClosed({ tournamentId: swiss.id, isClosed: true }));
+    expect((await must(api.draw.generate({ categoryId: swissCategory, groupCount: 1, qualifiersPerGroup: 1 }))).groups).toHaveLength(1);
+    await must(api.draw.confirm({ categoryId: swissCategory }));
+    expect((await must(api.schedule.build({ tournamentId: swiss.id, firstMatchTime: '09:00', matchMinutes: 30 }))).slots).toHaveLength(0);
+    await must(api.schedule.publish({ tournamentId: swiss.id }));
+    expect(await must(api.draw.nextRound({ categoryId: swissCategory }))).toMatchObject({ round: 1, matchCount: 1, byes: [] });
+    expect((await api.draw.nextRound({ categoryId: swissCategory })).ok).toBe(false);
+
     // Match control on the Kolkata Open.
     const preview = await must(api.matches.previewMove({ matchId: 'm110', scheduledAt: '2026-09-30T12:00:00.000Z', court: 4 }));
     expect(preview).toMatchObject({ isChange: true, clash: null, tie: null });
@@ -334,6 +347,6 @@ describe('the mock adapter: every response', () => {
 
     expect(misfits).toEqual([]);
     expect([...specs.keys()].filter((id) => !succeeded.has(id))).toEqual([]);
-    expect(specs.size).toBe(160);
+    expect(specs.size).toBe(161);
   });
 });

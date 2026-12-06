@@ -13,9 +13,10 @@ import {
   useApiMutation,
   type CropRect,
 } from '@/api/hooks';
-import { GALLERY_MAX, MEDIA_MAX_BYTES, MediaMimeSchema, type MediaRef } from '@/contract';
+import { PROMO_VIDEO_MIMES, uploadPromoVideo } from '@/api/promo-video';
+import { GALLERY_MAX, MEDIA_MAX_BYTES, MediaMimeSchema, type MediaRef, type PromoVideo } from '@/contract';
 import { oc } from '@/copy/organiser-create';
-import { Button, Icon, Seg, Sheet, Text, cx } from '@/ui';
+import { Button, Icon, LoopVideo, Seg, Sheet, Text, cx } from '@/ui';
 
 import { Note } from './parts';
 import { imageSize, pickFiles } from './web';
@@ -444,6 +445,87 @@ export function PhotosEditor({
         onCancel={() => setPicked(null)}
         onConfirm={(crop) => void confirmCover(crop)}
       />
+    </View>
+  );
+}
+
+/**
+ * Production: the tournament's promo video, under the photos. It plays muted in the tournament header on FLEXON
+ * PLAY and the tile carries a video tag. Uploaded straight to file storage; removing it clears the tournament's link.
+ */
+export function PromoVideoEditor({
+  value,
+  poster,
+  onChange,
+  testID = 'promo-video',
+}: {
+  value: PromoVideo | null;
+  poster?: string;
+  onChange: (next: PromoVideo | null) => Promise<boolean> | boolean;
+  testID?: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const choose = async () => {
+    setError(null);
+    const [file] = await pickFiles(false, PROMO_VIDEO_MIMES.join(','));
+    if (!file) return;
+    setBusy(true);
+    const result = await uploadPromoVideo(file);
+    setBusy(false);
+    if (!result.ok) return setError(oc.photos.videoErrors[result.code]);
+    await onChange(result.video);
+  };
+  return (
+    <View testID={testID} className="mt-5">
+      <Text variant="label-strong" className="mb-1.5 text-[13px]">
+        {oc.photos.video}
+      </Text>
+      <Text variant="body-sm" tone="muted" className="mb-3 max-w-[64ch]">
+        {oc.photos.videoIntro}
+      </Text>
+      {value ? (
+        <View className="gap-2.5 md:flex-row md:items-end">
+          <View className="relative aspect-video w-full overflow-hidden bg-sunken md:w-[320px]">
+            <LoopVideo src={value.url} poster={poster} label={oc.photos.videoLabel} controls testID={`${testID}-player`} />
+          </View>
+          <View className="flex-row gap-2">
+            <Button
+              testID={`${testID}-change`}
+              label={oc.photos.change}
+              variant="secondary"
+              size="sm"
+              loading={busy}
+              onPress={() => void choose()}
+            />
+            <Button
+              testID={`${testID}-remove`}
+              label={oc.photos.remove}
+              variant="ghost"
+              size="sm"
+              onPress={() => void onChange(null)}
+            />
+          </View>
+        </View>
+      ) : (
+        <View className="gap-2.5">
+          <Text variant="meta" tone="muted">
+            {oc.photos.noVideo}
+          </Text>
+          <View className="flex-row">
+            <Button
+              testID={`${testID}-add`}
+              label={busy ? oc.photos.videoUploading : oc.photos.addVideo}
+              icon="plus"
+              variant="secondary"
+              size="sm"
+              loading={busy}
+              onPress={() => void choose()}
+            />
+          </View>
+        </View>
+      )}
+      <Note testID={`${testID}-error`} text={error} tone="live" />
     </View>
   );
 }

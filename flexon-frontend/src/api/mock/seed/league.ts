@@ -69,6 +69,7 @@ export function seedLeague(b: Builder): void {
     champions: [],
     coverPhotoId: null,
     galleryIds: [],
+    promoVideo: null,
     publishedAt: clock.at(-46, '12:00'),
     schedulePublishedAt: clock.at(-5, '18:30'),
     resultsPublishedAt: null,

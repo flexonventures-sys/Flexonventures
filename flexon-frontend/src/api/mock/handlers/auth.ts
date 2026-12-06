@@ -175,7 +175,7 @@ export const auth: Handlers<'auth'> & { demoCodeHint: Handler<(typeof mockOnlySp
         ? db.contacts
             .filter((c) => c.email?.toLowerCase() === destination)
             .map((c) => ownerTeams(db, { id: '', mobile: null, playerId: c.playerId }))
-            .reduce((all, t) => ({ teamIds: [...all.teamIds, ...t.teamIds], pausedTeamIds: [...all.pausedTeamIds, ...t.pausedTeamIds] }), { teamIds: [] as string[], pausedTeamIds: [] as string[] })
+            .reduce((all, t) => ({ teamIds: [...all.teamIds, ...t.teamIds], pausedTeamIds: [...all.pausedTeamIds, ...t.pausedTeamIds] }), ownerTeams(db, { id: '', mobile: null, email: destination }))
         : ownerTeams(db, { id: '', mobile: input.mobile });
     const isOwner = owned.teamIds.length + owned.pausedTeamIds.length > 0;
     const isOrganiserEmail = input.channel === 'email' && db.organisers.some((o) => o.email.toLowerCase() === destination);

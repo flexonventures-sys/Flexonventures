@@ -82,15 +82,17 @@ function AddTeamSheet({ tournamentId, onClose, show }: { tournamentId: string; o
 function AssignOwnerSheet({ team, onClose, show }: { team: TeamView; onClose: () => void; show: Show }) {
   const [name, setName] = useState('');
   const [digits, setDigits] = useState('');
-  const [errors, setErrors, clearError] = useFormErrors<'name' | 'mobile' | 'form'>();
+  const [email, setEmail] = useState('');
+  const [errors, setErrors, clearError] = useFormErrors<'name' | 'mobile' | 'email' | 'form'>();
   const assign = useApiMutation('teams', 'assignOwner');
   const submit = () => {
     const mobile = mobileOf(digits);
-    const next = { name: name.trim() ? undefined : run.addEntry.nameNeeded, mobile: mobile ? undefined : run.addEntry.mobileNeeded };
+    const mail = email.trim();
+    const next = { name: name.trim() ? undefined : run.addEntry.nameNeeded, mobile: mobile ? undefined : run.addEntry.mobileNeeded, email: !mail || /^[^s@]+@[^s@]+.[^s@]+$/.test(mail) ? undefined : run.assignOwner.emailInvalid };
     setErrors(next);
-    if (next.name || next.mobile || !mobile) return;
+    if (next.name || next.mobile || next.email || !mobile) return;
     assign.mutate(
-      { teamId: team.id, owner: { name: name.trim(), mobile } },
+      { teamId: team.id, owner: { name: name.trim(), mobile, email: mail || null } },
       {
         onSuccess: (t) => {
           show(run.assignOwner.done(t.owner?.name ?? name.trim(), t.name));
@@ -122,6 +124,21 @@ function AssignOwnerSheet({ team, onClose, show }: { team: TeamView; onClose: ()
             clearError('mobile', 'form');
           }}
           error={errors.mobile} testID="assign-owner-mobile" />
+        <Field
+          label={run.assignOwner.email}
+          value={email}
+          onChangeText={(v) => {
+            setEmail(v);
+            clearError('email', 'form');
+          }}
+          hint={run.assignOwner.emailHint}
+          error={errors.email}
+          inputMode="email"
+          keyboardType="email-address"
+          autoComplete="email"
+          autoCapitalize="none"
+          autoCorrect={false}
+          testID="assign-owner-email" />
       </View>
       <Text variant="body-sm" tone="muted" className="mt-3">
         {run.assignOwner.hint}

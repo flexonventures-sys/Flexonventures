@@ -4,7 +4,7 @@ import { Image, ScrollView, View } from 'react-native';
 import { useApiQuery } from '@/api/hooks';
 import { play } from '@/copy/play';
 import { formatDate, formatDateRange } from '@/lib/format';
-import { CourtTopDown, Tabs, Tag, Text, useHydrated, webStyle, type TabItem } from '@/ui';
+import { CourtTopDown, LoopVideo, Tabs, Tag, Text, useHydrated, webStyle, type TabItem } from '@/ui';
 
 import { formatTime, tileStatus } from './shared/format';
 import type { TournamentView } from './shared/types';
@@ -33,11 +33,12 @@ function Header({ t }: { t: TournamentView }) {
   const [day, month] = formatDate(t.startsOn).split(' ');
   return (
     <View testID="tournament-header">
-      <View className="relative h-[132px] overflow-hidden bg-court-deep md:h-[168px]">
+      <View className={t.promoVideo ? 'relative h-[200px] overflow-hidden bg-court-deep md:h-[300px] lg:h-[360px]' : 'relative h-[132px] overflow-hidden bg-court-deep md:h-[168px]'}>
         {t.coverPhoto ? (
           <Image testID="tournament-cover" source={{ uri: t.coverPhoto.url }} resizeMode="cover" className="absolute inset-0 h-full w-full" accessibilityIgnoresInvertColors />
         ) : null}
-        {t.coverPhoto ? (
+        {t.promoVideo ? <LoopVideo testID="tournament-video" src={t.promoVideo.url} poster={t.coverPhoto?.url} label={`${t.name} promo video`} /> : null}
+        {t.coverPhoto || t.promoVideo ? (
           // Keeps the date stamp readable over any photo.
           <View aria-hidden pointerEvents="none" className="absolute inset-0" style={webStyle({ backgroundImage: 'linear-gradient(to bottom, transparent 35%, rgb(var(--color-slab) / 0.72))' })} />
         ) : (

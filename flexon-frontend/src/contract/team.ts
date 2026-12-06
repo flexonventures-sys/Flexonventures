@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { InstantSchema, PhoneSchema, UrlSchema } from './common';
+import { InstantSchema, PhoneSchema, UrlSchema, EmailSchema } from './common';
 import { CourtNumberSchema, EntryIdSchema, MatchIdSchema, MediaIdSchema, PlayerIdSchema, TeamIdSchema, TieIdSchema, TournamentIdSchema, UserIdSchema } from './ids';
 import { MatchStatusSchema } from './match';
 import {
@@ -31,6 +31,8 @@ export const TeamOwnerSchema = z.object({
   userId: UserIdSchema.nullable(),
   name: z.string().min(1).max(80),
   mobile: PhoneSchema,
+  /** Production: the owner's email, so they can log in by email code and get the invite by email. */
+  email: EmailSchema.nullable().optional(),
 });
 
 export const TeamSchema = z.object({
@@ -168,7 +170,7 @@ export const LeagueTableSchema = z.object({
   rows: z.array(LeagueRowSchema.extend({ team: TeamRefSchema })),
 });
 
-const OwnerInputSchema = TeamOwnerSchema.pick({ name: true, mobile: true });
+const OwnerInputSchema = TeamOwnerSchema.pick({ name: true, mobile: true, email: true });
 export const CreateTeamInputSchema = z.object({
   tournamentId: TournamentIdSchema,
   name: TeamSchema.shape.name,

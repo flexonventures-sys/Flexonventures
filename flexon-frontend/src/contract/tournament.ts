@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { InstantSchema, LocalDateSchema, LocalTimeSchema, PaiseSchema, SportKeySchema, TimeZoneSchema, TournamentStatusSchema } from './common';
 import { EntryStateSchema } from './entry';
+import { FormatIdSchema } from './formats';
 import { RegistrationFormSchema } from './form';
 import {
   CategoryIdSchema,
@@ -79,6 +80,10 @@ export const CategorySchema = z.object({
   ratingCeiling: z.number().min(2).max(6).nullable().optional(),
   /** G-22: who may enter by age. Absent or null: any age. */
   ageGroup: AgeGroupSchema.nullable().optional(),
+  /** Production: this category's format from the Format Library. Absent or null: the tournament's stage. */
+  formatId: FormatIdSchema.nullable().optional(),
+  /** A round-by-round format's number of rounds. Absent or null: the format's own. */
+  formatRounds: z.number().int().min(1).max(30).nullable().optional(),
 });
 export type Category = z.infer<typeof CategorySchema>;
 
@@ -151,6 +156,17 @@ export const ChampionViewSchema = ChampionSchema.extend({
 });
 
 /**
+ * Production: the tournament's promo video, a file in FLEXON's own storage (`/media/...`), shown in its header on
+ * FLEXON PLAY in place of the cover photo. At most 200 MB.
+ */
+export const PromoVideoSchema = z.object({
+  url: z.string().regex(/^\/media\/[A-Za-z0-9._-]+$/, 'A video uploaded to FLEXON'),
+  mime: z.enum(['video/mp4', 'video/webm', 'video/quicktime']),
+  bytes: z.number().int().min(1).max(200 * 1024 * 1024),
+});
+export type PromoVideo = z.infer<typeof PromoVideoSchema>;
+
+/**
  * The stored tournament. Dates are calendar days at the venue; every instant elsewhere is UTC and is shown
  * in `venue.timeZone`. The scoring and standings lines of the Rules tab are derived; `extraRules` is free text.
  */
@@ -173,6 +189,7 @@ export const TournamentSchema = z.object({
   coverPhotoId: MediaIdSchema.nullable(),
   /** D-25: venue, courts, past editions and match-day photos, in the organiser's order. */
   galleryIds: z.array(MediaIdSchema).max(GALLERY_MAX),
+  promoVideo: PromoVideoSchema.nullable().default(null),
   publishedAt: InstantSchema.nullable(),
   schedulePublishedAt: InstantSchema.nullable(),
   resultsPublishedAt: InstantSchema.nullable(),
@@ -289,6 +306,8 @@ export const TournamentDraftSchema = z.object({
   /** D-25: photos uploaded in the wizard with the draft's `clientId` as their owner. */
   coverPhotoId: TournamentSchema.shape.coverPhotoId.optional(),
   galleryIds: TournamentSchema.shape.galleryIds.optional(),
+  /** Production: the promo video uploaded for the draft (null removes it). */
+  promoVideo: PromoVideoSchema.nullable().optional(),
 });
 export type TournamentDraft = z.infer<typeof TournamentDraftSchema>;
 

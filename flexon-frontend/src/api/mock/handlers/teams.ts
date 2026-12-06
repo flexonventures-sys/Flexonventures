@@ -152,7 +152,7 @@ export const teams: Handlers<'teams'> = {
     const before = team.owner ? { name: team.owner.name } : null;
     team.owner = { userId: ctx.db.users.find((u) => u.mobile === input.owner.mobile)?.id ?? null, ...input.owner };
     team.isAccessOn = true;
-    notify(ctx, { kind: 'owner_invite', channel: 'whatsapp', to: input.owner.mobile, teamId: team.id });
+    notify(ctx, input.owner.email ? { kind: 'owner_invite', channel: 'email', to: input.owner.email, teamId: team.id } : { kind: 'owner_invite', channel: 'whatsapp', to: input.owner.mobile, teamId: team.id });
     audit(ctx, 'owner_assign', { tournamentId: team.tournamentId, teamId: team.id, before, after: { name: input.owner.name } });
     emit(ctx, channels.team(team.id), { type: 'access', teamId: team.id, isAccessOn: true });
     squadChanged(ctx, team);

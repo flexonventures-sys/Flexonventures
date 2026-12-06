@@ -17,6 +17,9 @@ export const storedPhoto = (id: MediaId): string => `${STORED}${id}`;
 const urls = new Map<string, { data: string; url: string }>();
 /** A `blob:` URL for the bytes on the web, made once a tab; the data URL itself where there are no object URLs (tests, native). */
 function urlOf(id: string, data: string): string {
+  // Production keeps the bytes in file storage and the store holds their public URL; on the server an object URL
+  // would only exist inside that process, so a stored URL or data URL goes out as it is.
+  if (!data.startsWith('data:') || globalThis.__FX_HASH_PIN__) return data;
   const known = urls.get(id);
   if (known?.data === data) return known.url;
   if (known?.url.startsWith('blob:')) URL.revokeObjectURL(known.url);

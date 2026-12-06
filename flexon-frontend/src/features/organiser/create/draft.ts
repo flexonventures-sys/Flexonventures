@@ -8,9 +8,12 @@ import { z } from 'zod';
 import {
   DisciplineSchema,
   EligibilitySchema,
+  FormatIdSchema,
+  PARTNER_FORMAT_IDS,
   FeeUnitSchema,
   FormatSchema,
   FormFieldSchema,
+  PromoVideoSchema,
   RefundPolicySchema,
   ScoringRulesSchema,
   TournamentDraftSchema,
@@ -71,6 +74,10 @@ const CategoryItemSchema = z.object({
   /** ORG-077: the age group in full years, as typed ('' for no bound). */
   minAge: z.string().max(3).default(''),
   maxAge: z.string().max(3).default(''),
+  /** Production: the category's own format from the Format Library; null plays the tournament's (step 4). */
+  formatId: FormatIdSchema.nullable().default(null),
+  /** A round-by-round format's rounds, as typed ('' for the format's own). */
+  rounds: z.string().max(3).default(''),
 });
 export type CategoryItem = z.infer<typeof CategoryItemSchema>;
 
@@ -80,6 +87,8 @@ const LeagueItemSchema = z.object({
   squadMin: z.string().max(3),
   squadMax: z.string().max(3),
   tieMatches: z.array(TieKeySchema),
+  /** Production: the team format from the Format Library. */
+  formatId: z.enum(['mlp_team', 'team_custom', 'team_knockout']).default('team_custom'),
 });
 export type LeagueItem = z.infer<typeof LeagueItemSchema>;
 
@@ -130,6 +139,8 @@ export const WizardDraftSchema = z.object({
   courtCount: z.number().int().min(1).max(24),
   coverPhotoId: z.string().nullable(),
   galleryIds: z.array(z.string()),
+  /** Production: the promo video uploaded to file storage. Drafts kept before it existed read as none. */
+  promoVideo: PromoVideoSchema.nullable().default(null),
   categories: z.array(CategoryItemSchema),
   league: LeagueItemSchema.nullable(),
   format: FormatSchema,
@@ -200,6 +211,8 @@ const category = (
   ceiling: '',
   minAge: '',
   maxAge: '',
+  formatId: null,
+  rounds: '',
 });
 
 function defaultsFor(
@@ -236,6 +249,7 @@ function defaultsFor(
         squadMin: '6',
         squadMax: '10',
         tieMatches: ['md', 'wd', 'xd'],
+        formatId: 'team_custom',
       },
       format: {
         ...format,
@@ -295,6 +309,7 @@ export function createDraft(type: TournamentType, clientId: string, today: strin
     courtCount: 4,
     coverPhotoId: null,
     galleryIds: [],
+    promoVideo: null,
     ...defaultsFor(type),
     restMinutes: '10',
     form: defaultForm(type, today),
@@ -501,6 +516,7 @@ export function toPayload(draft: WizardDraft): TournamentDraft {
           feeUnit: 'team',
           isOffered: true,
           rules: finalRules(draft, null),
+          formatId: league.formatId,
         },
       ]
     : draft.categories
@@ -513,9 +529,12 @@ export function toPayload(draft: WizardDraft): TournamentDraft {
           feePaise: wholeOf(c.fee) * 100,
           feeUnit: c.feeUnit,
           isOffered: true,
-          rules: finalRules(draft, c.override),
+          // Players who change partners every round play doubles matches.
+          rules: { ...finalRules(draft, c.override), ...(c.formatId && PARTNER_FORMAT_IDS.includes(c.formatId) ? { format: 'doubles' as const } : { format: c.discipline === 'singles' ? ('singles' as const) : ('doubles' as const) }) },
           ratingCeiling: ceilingOf(c.ceiling) ?? null,
           ageGroup: ageGroupOf(c),
+          formatId: c.formatId,
+          formatRounds: /^\d+$/.test(c.rounds.trim()) && Number(c.rounds) >= 1 ? Math.min(30, Number(c.rounds)) : null,
         }));
   return {
     clientId: draft.clientId,
@@ -540,6 +559,7 @@ export function toPayload(draft: WizardDraft): TournamentDraft {
     form: toForm(draft.form),
     coverPhotoId: draft.coverPhotoId,
     galleryIds: draft.galleryIds,
+    promoVideo: draft.promoVideo,
   };
 }
 
@@ -585,7 +605,7 @@ type Source = {
     | 'isOffered'
     | 'rules'
   > &
-    Partial<Pick<Category, 'ratingCeiling' | 'ageGroup'>>)[];
+    Partial<Pick<Category, 'ratingCeiling' | 'ageGroup' | 'formatId' | 'formatRounds'>>)[];
 };
 
 /**
@@ -648,6 +668,8 @@ export function draftFromTournament(
             ceiling: c.ratingCeiling ? c.ratingCeiling.toFixed(2) : '',
             minAge: c.ageGroup?.minAge ? String(c.ageGroup.minAge) : '',
             maxAge: c.ageGroup?.maxAge ? String(c.ageGroup.maxAge) : '',
+            formatId: c.formatId ?? null,
+            rounds: c.formatRounds ? String(c.formatRounds) : '',
           })),
     league:
       source.type === 'league' && source.league
@@ -657,6 +679,7 @@ export function draftFromTournament(
             squadMin: String(source.league.squadMin),
             squadMax: String(source.league.squadMax),
             tieMatches: source.league.tieMatches.flatMap((m) => tieKey(m) ?? []),
+            formatId: (['mlp_team', 'team_custom', 'team_knockout'] as const).find((f) => f === source.categories[0]?.formatId) ?? 'team_custom',
           }
         : base.league,
     form: { ...item, controls: { ...item.controls, opensOn: '', closesOn: '' } },

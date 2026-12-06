@@ -4,6 +4,7 @@
 import { NextResponse } from "next/server";
 import { call, codeRequest, stripOrigin } from "@/lib/fx/store";
 import { deliver, emailCodeIsRight } from "@/lib/fx/deliver";
+import { ownerInviteEmail, sendEmail } from "@/lib/fx/email";
 import { clientIp, rateLimit } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +37,14 @@ export async function POST(req: Request) {
   try {
     const outcome = await call({ method, input, sessionKey, origin: ip });
     if (outcome.deliveries.length) await deliver(outcome.deliveries);
+    // A team owner with an email gets the invite by email (WhatsApp waits for Meta verification).
+    if ((method === "teams.assignOwner" || method === "teams.create") && outcome.result.ok) {
+      const owner = (input as { owner?: { name?: string; email?: string | null } } | undefined)?.owner;
+      const team = (outcome.result.data as { name?: string }).name ?? "your team";
+      if (owner?.email && !/\.(test|invalid|example|localhost)$/i.test(owner.email) && process.env.FX_NO_DELIVERY !== "1") {
+        await sendEmail(owner.email, ownerInviteEmail(owner.name ?? "there", team)).catch((err) => console.error("owner invite email failed:", (err as Error).message));
+      }
+    }
     const res = new NextResponse(stripOrigin(JSON.stringify(outcome.result)), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
     if (outcome.sessionKey !== sessionKey) {
       if (outcome.sessionKey) res.cookies.set(COOKIE, outcome.sessionKey, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });

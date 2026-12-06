@@ -271,3 +271,10 @@ export function initialDb(organisers: { email: string; name: string }[], now = D
 }
 
 export const NAMESPACES = Object.keys(apiSpec) as ApiNamespace[];
+
+/** Whether a method reads or writes (`apiSpec`); unknown methods count as writes. */
+export function methodKind(method: string): 'read' | 'write' {
+  const [namespace = '', name = ''] = method.split('.');
+  const spec = (apiSpec as unknown as Record<string, Record<string, MethodSpec | undefined>>)[namespace]?.[name];
+  return spec?.kind === 'read' ? 'read' : 'write';
+}

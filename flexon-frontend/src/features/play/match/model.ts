@@ -27,6 +27,8 @@ export function roundText(round: Round): string {
       return roundCopy.final;
     case 'tie':
       return roundCopy.tie(round.number);
+    case 'round':
+      return round.number === null ? 'Round' : `Round ${round.number}`;
   }
 }
 

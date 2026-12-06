@@ -2,9 +2,9 @@
  * Group tables, league tables and brackets, all computed from confirmed results by the engines (C-15, C-30),
  * and the one place that moves winners on: `syncBracket` writes what the bracket says into the stored matches.
  */
-import { type Category, type Draw, type Match, type Round, type Side, type Tie, type Tournament, channels } from '../../../contract';
+import { type Category, type CategoryStage, type Draw, type Match, type Round, type Side, type Tie, type Tournament, channels, formatInfo } from '../../../contract';
 import type { Bracket, BracketMatch, LeagueRow, StandingRow, StandingsMatch } from '../../../contract/rules';
-import { advance, groupKnockout, placeQualifiers, seededKnockout, setSlot } from '../../../lib/draw';
+import { PARTNER_FORMATS, type PlayedRound, advance, groupKnockout, placeQualifiers, roundsStandings, seededKnockout, setSlot } from '../../../lib/draw';
 import { leagueStandings, standings, tieResult } from '../../../lib/standings';
 
 import { type Ctx, categoryOf, emit, notStarted } from '../ctx';
@@ -12,6 +12,53 @@ import type { Db } from '../db';
 import { resultsOfTie } from '../views';
 
 export const EMPTY_BRACKET: Bracket = { rounds: [], thirdPlace: null };
+
+/** The stage a category plays: its format from the Format Library, else the tournament's stage. */
+export function stageOf(tournament: Tournament, category: Category): CategoryStage {
+  if (category.formatId) return formatInfo(category.formatId).stage;
+  return tournament.format.stage === 'rr_playoffs' ? 'groups' : tournament.format.stage;
+}
+
+/** A round-by-round category's matches as the rounds engine reads them: each side as entry ids. */
+export function playedRounds(db: Db, category: Category): PlayedRound[] {
+  const partner = !!category.formatId && PARTNER_FORMATS.includes(category.formatId);
+  const entries = db.entries.filter((e) => e.categoryId === category.id && e.status !== 'rejected');
+  const entriesOf = (side: Match['sides'][number]): string[] =>
+    partner ? side.playerIds.flatMap((p) => entries.find((e) => e.playerIds.includes(p))?.id ?? []) : side.entryId ? [side.entryId] : [];
+  const matches = db.matches.filter((m) => m.categoryId === category.id && m.round.kind === 'round').sort((a, b) => (a.id < b.id ? -1 : 1));
+  const index = new Map<number, number>();
+  return matches.map((m) => {
+    const round = m.round.number ?? 1;
+    const at = index.get(round) ?? 0;
+    index.set(round, at + 1);
+    const sum = (side: 0 | 1) => (m.result?.games ?? []).reduce((total, game) => total + game[side], 0);
+    return {
+      round,
+      index: at,
+      sides: [entriesOf(m.sides[0]), entriesOf(m.sides[1])],
+      winner: m.status === 'completed' && m.result ? m.result.winner : null,
+      points: [sum(0), sum(1)],
+      games: m.result ? [m.result.gamesWon[0], m.result.gamesWon[1]] : [0, 0],
+    };
+  });
+}
+
+/** The one table of a round-by-round category, in the shape of a group table. */
+export function roundsTable(db: Db, tournament: Tournament, category: Category, draw: Draw): GroupTable {
+  const entryIds = draw.groups.flat();
+  const rows = roundsStandings(category.formatId ?? 'swiss', entryIds, playedRounds(db, category)).map(
+    (row): StandingRow => ({
+      ...row,
+      gameDiff: row.gamesFor - row.gamesAgainst,
+      pointDiff: row.pointsFor - row.pointsAgainst,
+      tablePoints: row.won * tournament.format.pointsPerWin,
+      qualifies: false,
+      decidedBy: null,
+      removed: isWithdrawn(db, row.id),
+    }),
+  );
+  return { group: 0, isComplete: false, rows };
+}
 
 export const drawOf = (db: Db, categoryId: string): Draw | undefined => db.draws.find((d) => d.categoryId === categoryId);
 export const knockoutMatches = (db: Db, categoryId: string): Match[] => db.matches.filter((m) => m.categoryId === categoryId && m.bracketMatchId !== null);
@@ -32,6 +79,8 @@ export interface GroupTable {
 }
 
 export function groupTables(db: Db, tournament: Tournament, draw: Draw): GroupTable[] {
+  const category = tournament.categories.find((c) => c.id === draw.categoryId);
+  if (category && stageOf(tournament, category) === 'rounds') return [roundsTable(db, tournament, category, draw)];
   return draw.groups.map((entryIds, group) => {
     const played = finished(groupMatches(db, draw.categoryId, group)).filter((m) => m.sides.every((id) => entryIds.some((e) => e === id)));
     return {
@@ -86,11 +135,12 @@ export function bracketOf(db: Db, tournament: Tournament, category: Category): B
     return bracket;
   }
   const draw = drawOf(db, category.id);
-  if (!draw || tournament.format.stage === 'rr') return EMPTY_BRACKET;
+  const stage = stageOf(tournament, category);
+  if (!draw || stage === 'rr' || stage === 'rounds') return EMPTY_BRACKET;
   let bracket: Bracket;
   // G-16: a third-place match or a consolation bracket (15.B.2), as the draw was made.
   const options = { thirdPlace: draw.thirdPlace ?? 'none' };
-  if (tournament.format.stage === 'ko') bracket = seededKnockout(draw.groups.flat(), options);
+  if (stage === 'ko') bracket = seededKnockout(draw.groups.flat(), options);
   else {
     const tables = groupTables(db, tournament, draw);
     const rankings = tables.map((t) => (t.isComplete ? t.rows.map((row) => row.id) : []));

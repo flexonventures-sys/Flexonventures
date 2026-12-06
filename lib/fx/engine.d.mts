@@ -10,3 +10,4 @@ export function hears(channel: string, session: Session | null): boolean;
 export function sessionOf(db: Db, key: string | null, now?: number): Session | null;
 export function toCells(db: Db): Map<string, unknown>;
 export function initialDb(organisers: { email: string; name: string }[], now?: number): Db;
+export function methodKind(method: string): 'read' | 'write';
