@@ -183,7 +183,7 @@ export const leagueRules = {
   noPlayoffs: 'No playoffs: the table decides.',
   topSeeded: (n: number) => `The top ${n} of the table, best against worst; the winners meet in the final.`,
   squads: 'Squads',
-  squadLine: (min: number, max: number, needs: string) => `${min} to ${max} players${needs ? `: ${needs}` : ''}.`,
+  squadLine: (min: number, max: number, needs: string) => `${min === max ? min : `${min} to ${max}`} players${needs ? `: ${needs}` : ''}.`,
   needMen: (n: number) => `at least ${n} men`,
   needWomen: (n: number) => `at least ${n} women`,
   needVeterans: (n: number, age: number | null) => `at least ${n} veterans${age ? ` (${age} or over)` : ''}`,

@@ -354,7 +354,7 @@ export const oc = {
     category: (name: string, limit: string, fee: string) => `${name}, ${limit}, ${fee}`,
     league: (teams: number, fee: string, min: number, max: number) => [
       `${teams} teams, ${fee} per team`,
-      `Teams of ${min} to ${max} players`,
+      min === max ? `Teams of ${min} players` : `Teams of ${min} to ${max} players`,
     ],
     tie: (names: string) => `Each tie: ${names}`,
     form: (fields: number, opens: string, closes: string) =>

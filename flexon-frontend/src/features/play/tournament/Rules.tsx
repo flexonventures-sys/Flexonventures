@@ -75,7 +75,7 @@ function leagueLines(t: TournamentView): { key: string; label: string; text: str
   ].join(' ');
   return [
     { key: 'structure', label: R.structure, text: groups > 1 ? `${leagueUi.groupsLine(groups, l.tableMode ?? 'per_group')} ${Array.from({ length: groups }, (_, g) => groupName(g)).join(', ')}.` : R.oneTable },
-    { key: 'ties', label: R.ties, text: R.tieLine(l.tieMatches.map((m) => (m.tiers ? `${m.name} (${m.tiers.join('/')})` : m.name)).join(', ')) },
+    { key: 'ties', label: R.ties, text: R.tieLine(l.tieMatches.map((m) => (m.tiers && !m.name.includes(m.tiers.join('/')) ? `${m.name} (${m.tiers.join('/')})` : m.name)).join(', ')) },
     { key: 'points', label: R.points, text: pointsLine(l.points, t.format.pointsPerWin) },
     { key: 'level', label: R.level, text: R.levelLine[l.tieBreaks ?? 'official'] },
     { key: 'squads', label: R.squads, text: R.squadLine(l.squadMin, l.squadMax, needs) },

@@ -86,7 +86,7 @@ function ReviewRow({
 function leagueLines(payload: ReturnType<typeof toPayload>): string[] {
   const l = payload.league;
   if (!l) return [];
-  const lines = [oc.review.tie(l.tieMatches.map((m) => (m.tiers ? `${m.name} (${m.tiers.join('/')})` : m.name)).join(', '))];
+  const lines = [oc.review.tie(l.tieMatches.map((m) => (m.tiers && !m.name.includes(m.tiers.join('/')) ? `${m.name} (${m.tiers.join('/')})` : m.name)).join(', '))];
   const groups = l.groupCount ?? 1;
   if (groups > 1) lines.push(`${leagueUi.groupsLine(groups, l.tableMode ?? 'per_group')} ${Array.from({ length: groups }, (_, g) => groupName(g)).join(', ')}`);
   else lines.push(tableModeName.combined);
