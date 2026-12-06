@@ -349,11 +349,11 @@ export function CategoryFormatFields({
   const info = c.formatId ? formatInfo(c.formatId) : null;
   const partner = !!c.formatId && PARTNER_FORMAT_IDS.includes(c.formatId);
   const options = [
-    { value: 'tournament', label: formatsUi.tournament, note: formatsUi.tournamentNote },
+    { value: 'tournament', label: formatsUi.tournament },
     ...CATEGORY_FORMATS.map((f) => ({
       value: f.id,
       label: formatCopy[f.id].name,
-      note: `${familyCopy[f.family]}. ${formatCopy[f.id].detail}`,
+      note: familyCopy[f.family],
     })),
   ];
   return (
@@ -551,7 +551,7 @@ function LeagueSettings({ draft, update, errors }: StepProps) {
               : x,
           );
         }}
-        options={TEAM_FORMATS.map((f) => ({ value: f.id, label: formatCopy[f.id].name, note: formatCopy[f.id].detail }))}
+        options={TEAM_FORMATS.map((f) => ({ value: f.id, label: formatCopy[f.id].name }))}
       />
       <View className="gap-4 md:flex-row">
         <View className="md:flex-1">
