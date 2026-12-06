@@ -9,7 +9,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 
 import { ApiFailure, useApiMutation, useApiQuery } from '@/api/hooks';
 import { LeaguePointsSchema } from '@/contract';
-import { groupName, leagueUi, planName, pointsLine, squadIssueLine, tableModeName } from '@/copy/league';
+import { groupName, leagueRules, leagueUi, planName, pointsLine, tableModeName } from '@/copy/league';
 import { oc } from '@/copy/organiser-create';
 import { formatDate, formatDateRange } from '@/lib/format';
 import { Button, Icon, Sheet, Steps, Text, TextLink, TournamentTile, cx } from '@/ui';
@@ -95,12 +95,12 @@ function leagueLines(payload: ReturnType<typeof toPayload>): string[] {
   const s = l.squadRules;
   if (s) {
     const needs = [
-      ...(s.minMen ? [squadIssueLine({ code: 'men', tier: null, need: s.minMen, have: 0 }).replace(/: .*$/, '')] : []),
-      ...(s.minWomen ? [squadIssueLine({ code: 'women', tier: null, need: s.minWomen, have: 0 }).replace(/: .*$/, '')] : []),
-      ...(s.minVeterans ? [`${squadIssueLine({ code: 'veterans', tier: null, need: s.minVeterans, have: 0 }).replace(/: .*$/, '')}${s.veteranAge ? ` (${s.veteranAge}+)` : ''}`] : []),
-      ...(s.tiers ? [(['A', 'B', 'C'] as const).map((t) => `${s.tiers?.[t] ?? 0} ${t}`).join(', ')] : []),
+      ...(s.minMen ? [leagueRules.needMen(s.minMen)] : []),
+      ...(s.minWomen ? [leagueRules.needWomen(s.minWomen)] : []),
+      ...(s.minVeterans ? [leagueRules.needVeterans(s.minVeterans, s.veteranAge ?? null)] : []),
+      ...(s.tiers ? [leagueRules.needTiers(s.tiers.A, s.tiers.B, s.tiers.C)] : []),
     ];
-    if (needs.length) lines.push(`${leagueUi.squadRules}: ${needs.join('; ')}`);
+    if (needs.length) lines.push(`${leagueUi.squadRules}: ${needs.join(', ')}`);
   }
   const rules = [
     ...(l.onePlayerOneMatch ? [leagueUi.onePlayerOneMatch] : []),
@@ -195,7 +195,7 @@ function StepReview({ draft, go }: { draft: WizardDraft; go: (step: number) => v
           stageText(draft.format, draft.type),
           ...rules,
           oc.summary.timeouts(draft.rules.timeoutsPerGame),
-          oc.summary.standings(draft.format.pointsPerWin),
+          draft.type === 'league' && draft.league ? `${leagueRules.level}: ${leagueRules.levelLine[draft.league.tieBreaks]}` : oc.summary.standings(draft.format.pointsPerWin),
           ...extra,
         ]}
         onEdit={() => go(3)}
