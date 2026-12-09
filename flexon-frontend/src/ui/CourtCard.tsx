@@ -5,7 +5,6 @@ import { kit } from '@/copy/en';
 import { motion, useReducedMotion } from '@/theme';
 
 import { Icon } from './art/Icon';
-import { Button } from './Button';
 import { cx } from './cx';
 import { AnimatedView } from './motion/animated';
 import { cssEasing } from './motion/easing';
@@ -48,6 +47,29 @@ export type CourtCardProps = {
   testID?: string;
 };
 
+const looks = {
+  lead: { box: 'bg-ball active:opacity-80', text: 'text-on-ball', line: '' },
+  page: { box: 'active:bg-sunken', text: 'text-text', line: 'border-line' },
+  slab: { box: 'active:bg-slab-2', text: 'text-on-slab', line: 'border-slab-line' },
+} as const;
+
+/** One cell of a court card's action bar. */
+function CardAction({ label, spoken, look, divided = false, onPress }: { label: string; spoken: string; look: keyof typeof looks; divided?: boolean; onPress?: () => void }) {
+  const l = looks[look];
+  return (
+    <Pressable
+      role="button"
+      accessibilityLabel={spoken}
+      onPress={onPress}
+      className={cx('focus-inset min-h-[48px] flex-1 items-center justify-center px-2', l.box, divided && cx('border-l', l.line))}
+    >
+      <Text variant="label-strong" tone="inherit" className={cx('text-center', l.text)}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 /**
  * A court on the organiser's board. Live: black card with score lines, meta and
  * Score and Manage. Free: light card with the next match and Start match.
@@ -84,12 +106,12 @@ export function CourtCard({
       accessibilityLabel={`${title}, ${statusLabel ?? (free ? kit.status.free : kit.status.live)}`}
       className={cx(
         'relative min-w-0 flex-1 rounded-tile',
-        free ? 'bg-surface' : 'border border-slab-edge bg-slab',
+        free ? 'bg-surface shadow-card' : 'border border-slab-edge bg-slab',
         state === 'problem' && 'border-2 border-warn-slab',
       )}
     >
-      <View className="flex-row items-center justify-between gap-1.5 px-2.5 pb-1.5 pt-[11px]">
-        <Text variant="card" heading={3} tone={free ? 'default' : 'on-slab'} className="text-[25px] leading-[25px] lg:text-[30px] lg:leading-[30px]">
+      <View className="items-start gap-y-1 px-2.5 pb-1.5 pt-3 md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-x-2">
+        <Text variant="card" heading={3} tone={free ? 'default' : 'on-slab'} className="text-display-court lg:text-display-court-lg">
           {title}
         </Text>
         {statusLabel ? (
@@ -104,30 +126,30 @@ export function CourtCard({
         {free && next ? (
           <>
             <View className="mb-1.5 mt-0.5 flex-row items-baseline gap-1.5">
-              <Text variant="label" tone="muted" className="text-[12px]">
+              <Text variant="label" tone="muted" className="text-2xs">
                 {kit.court.next}
               </Text>
-              <Text variant="display-lg" className="text-[30px] leading-[30px]">
+              <Text variant="num-lg" className="text-display-court-lg">
                 {next.time}
               </Text>
             </View>
-            <Text variant="body" className="text-[14px] leading-[20px]">
+            <Text variant="body" className="text-base">
               {`${next.a}\n${next.b}`}
             </Text>
           </>
         ) : score ? (
           <ScoreLines {...score} size="board" onSlab />
         ) : null}
-        <Text variant="meta" tone={free ? 'muted' : 'on-slab-muted'} className="mt-[7px] text-[12px] leading-[17px] lg:text-[13px]">
+        <Text variant="meta" tone={free ? 'muted' : 'on-slab-muted'} className="mt-2 text-2xs leading-[17px] lg:text-xs">
           {category}
           {'\n'}
           {kit.court.referee}{' '}
-          <Text variant="meta-strong" tone={free ? 'default' : 'on-slab'} className="font-sans-semibold text-[12px] lg:text-[13px]">
+          <Text variant="meta-strong" tone={free ? 'default' : 'on-slab'} className="font-sans-semibold text-2xs lg:text-xs">
             {referee}
           </Text>
           {free ? null : (
             <>
-              <Text variant="meta" tone={refereeOnline ? 'ok-slab' : 'warn-slab'} className="text-[12px] lg:text-[13px]">
+              <Text variant="meta" tone={refereeOnline ? 'ok-slab' : 'warn-slab'} className="text-2xs lg:text-xs">
                 {refereeOnline ? ' \u25CF\u00A0' : ' \u25CB\u00A0'}
               </Text>
               {refereeOnline ? kit.status.online.toLowerCase() : kit.status.offline.toLowerCase()}
@@ -143,7 +165,7 @@ export function CourtCard({
         {state === 'problem' && problem ? (
           <View className="mt-2 flex-row items-start gap-1.5">
             <Icon name="warn" size={15} tone="warn-slab" />
-            <Text variant="meta-strong" tone="warn-slab" className="min-w-0 flex-1 text-[12px] leading-[16px]">
+            <Text variant="meta-strong" tone="warn-slab" className="min-w-0 flex-1 text-2xs">
               {problem}
             </Text>
           </View>
@@ -151,37 +173,16 @@ export function CourtCard({
       </View>
       {free ? (
         onStart || onManage ? (
-          // Side by side when both labels fit; on a narrow card Manage wraps under Start, so no label is cut.
-          <View className="flex-row flex-wrap gap-2 px-3 pb-3">
-            {onStart ? (
-              <View className="grow">
-                <Button label={startLabel} accessibilityLabel={`${startLabel}, ${title}`} variant="yellow" size="sm" fullWidth onPress={onStart} />
-              </View>
-            ) : null}
-            {onManage ? (
-              <View className={onStart ? 'grow' : 'min-w-0 flex-1'}>
-                <Button label={kit.court.manage} accessibilityLabel={`${kit.court.manage}, ${title}`} variant="outline" size="sm" fullWidth onPress={onManage} />
-              </View>
-            ) : null}
+          // The card's foot is its action bar: Start on the lead colour, Manage beside it. Labels wrap, never cut.
+          <View className="flex-row border-t border-line">
+            {onStart ? <CardAction label={startLabel} spoken={`${startLabel}, ${title}`} look="lead" onPress={onStart} /> : null}
+            {onManage ? <CardAction label={kit.court.manage} spoken={`${kit.court.manage}, ${title}`} look="page" divided={Boolean(onStart)} onPress={onManage} /> : null}
           </View>
         ) : null
       ) : (
         <View className="flex-row border-t border-slab-line">
-          <Pressable role="button" accessibilityLabel={`${kit.court.score}, ${title}`} onPress={onScore} className="min-h-[46px] flex-1 items-center justify-center active:bg-slab-2">
-            <Text variant="label-strong" tone="on-slab" className="text-[13.5px]">
-              {kit.court.score}
-            </Text>
-          </Pressable>
-          <Pressable
-            role="button"
-            accessibilityLabel={`${kit.court.manage}, ${title}`}
-            onPress={onManage}
-            className="min-h-[46px] flex-1 items-center justify-center border-l border-slab-line active:bg-slab-2"
-          >
-            <Text variant="label-strong" tone="on-slab" className="text-[13.5px]">
-              {kit.court.manage}
-            </Text>
-          </Pressable>
+          <CardAction label={kit.court.score} spoken={`${kit.court.score}, ${title}`} look="slab" onPress={onScore} />
+          <CardAction label={kit.court.manage} spoken={`${kit.court.manage}, ${title}`} look="slab" divided onPress={onManage} />
         </View>
       )}
       {flashKey > 0 && !reduced ? (

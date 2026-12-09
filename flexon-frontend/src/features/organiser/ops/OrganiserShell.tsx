@@ -112,12 +112,15 @@ function Framed({ children }: { children: ReactNode }) {
       <View className="flex-1 flex-row">
         <SideRail
           testID="organiser-siderail"
+          tone="slab"
           items={items}
           activeKey={tabOf(pathname)}
           onChange={go}
           footer={first ? orgOps.shell.railFooter(first.name, first.day ? `Day ${first.day.number} of ${first.day.of}` : '') : undefined}
         />
-        <View className="min-w-0 flex-1">{children}</View>
+        <View role="main" className="min-w-0 flex-1">
+          {children}
+        </View>
       </View>
       <TabBar testID="organiser-tabbar" items={items} activeKey={tabOf(pathname)} onChange={go} />
       <CommandPalette

@@ -9,7 +9,8 @@ import { useNotificationPermission } from '../notifications';
 import type { TournamentView } from '../shared/types';
 
 /** PLAY-015: the Follow control and its sheet: the whole tournament or chosen categories, Save, Unfollow. */
-export function FollowControl({ t }: { t: TournamentView }) {
+/** `onSlab`: on the tournament's green band, as a light outline. */
+export function FollowControl({ t, onSlab = false }: { t: TournamentView; onSlab?: boolean }) {
   const { followOf, follow, unfollow } = useFollows();
   const current = followOf(t.id);
   const permission = useNotificationPermission();
@@ -72,7 +73,7 @@ export function FollowControl({ t }: { t: TournamentView }) {
         testID="follow-tournament"
         label={current ? play.tournament.following : play.tournament.follow}
         icon={current ? 'tick' : 'bell'}
-        variant="secondary"
+        variant={onSlab ? 'outline-light' : 'secondary'}
         size="sm"
         selected={Boolean(current)}
         onPress={openSheet}

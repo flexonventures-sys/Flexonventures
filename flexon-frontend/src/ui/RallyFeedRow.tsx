@@ -40,22 +40,22 @@ function RallyFeedRowView({ call, text, outcome, time, kind = 'rally', isNew = f
       testID={testID}
       accessible
       accessibilityLabel={`${call}. ${text}${outcome ? ` ${outcome}.` : text.endsWith('.') ? '' : '.'} ${time}`}
-      className={cx('flex-row items-baseline gap-2.5 border-b border-line-soft py-[11px]', game && '-mx-4 bg-surface px-4 md:-mx-6 md:px-6')}
+      className={cx('flex-row items-baseline gap-2.5 border-b border-line-soft py-3', game && '-mx-4 bg-surface px-4 md:-mx-6 md:px-6')}
       style={isNew && !reduced ? { animationName: drop, animationDuration: motion.duration.medium, animationTimingFunction: cssEasing.out } : undefined}
     >
-      <Text variant="display-md" className="w-[66px] text-[22px] leading-[22px] tracking-[0.9px]">
+      <Text variant="num-md" testID="feed-call" className="w-[86px] text-display-card leading-[22px] tracking-[0.9px]">
         {call}
       </Text>
-      <Text variant="body" className={cx('min-w-0 flex-1 text-[14.5px]', game && 'font-sans-bold')}>
+      <Text variant="body" className={cx('min-w-0 flex-1 text-base', game && 'font-sans-bold')}>
         {text}
         {outcome ? (
-          <Text variant="body" tone="muted" className="text-[14.5px]">
+          <Text variant="body" tone="muted" className="text-base">
             {` ${outcome}`}
           </Text>
         ) : null}
       </Text>
       <View>
-        <Text variant="meta" tone="muted" numeric className="text-[12.5px]">
+        <Text variant="meta" tone="muted" numeric>
           {time}
         </Text>
       </View>

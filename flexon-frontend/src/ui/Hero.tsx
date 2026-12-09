@@ -2,15 +2,18 @@ import { useState } from 'react';
 import { Platform, useWindowDimensions, View } from 'react-native';
 
 import { kit } from '@/copy/en';
-import { breakpoints, hero as heroType, heroFontSize } from '@/theme';
+import { breakpoints, hero as heroType, heroFontSize, kitStyle } from '@/theme';
 
 import { Ball, BallTexture } from './art/Ball';
 import { CourtPerspective } from './art/CourtPerspective';
+import { Pattern } from './brand/Pattern';
+import { Photo } from './brand/Photo';
 import { Button } from './Button';
 import { cx } from './cx';
 import { PressScale } from './motion/PressScale';
-import { LivePill } from './Tag';
+import { LivePill, LiveStatus } from './Tag';
 import { Text } from './Text';
+import { steppedTop } from './slant';
 
 // Web sizes as CSS (no measuring, right in the static export); native computes the same numbers.
 const web = {
@@ -52,7 +55,71 @@ export type HeroProps = {
  * edge. Static by design (D-19): no brand moment, no rally animation; the Live
  * pill's dot is the only thing that moves.
  */
-export function Hero({ lines, title, kicker, live = true, body, primary, secondary, liveLink, testID }: HeroProps) {
+/** The hero in the active style: the court (Original+) or the photograph under the stepped green panel (FlexOn). */
+export function Hero(props: HeroProps) {
+  return kitStyle.hero === 'photo' ? <PhotoHero {...props} /> : <CourtHero {...props} />;
+}
+
+const HERO_PHOTO = require('../../assets/images/brand/hero.webp') as number;
+// The headline's size as CSS (right in the static export); native reads `heroFontSize`.
+const photoH1 = 'text-[clamp(40px,11.8vw,64px)] lg:text-[clamp(58px,4.6vw,80px)] leading-[0.9]';
+
+/**
+ * The photo hero: the picture, then the green panel whose top steps down at the brand angle, with the stripes
+ * pattern, Live now, the day line, the headline in one line, the body and the actions (lime first). On a laptop
+ * the picture fills the right and the panel sits at the bottom left. Static: the live dot is the only thing that
+ * moves.
+ */
+function PhotoHero({ title, kicker, live = true, body, primary, secondary, liveLink, testID }: HeroProps) {
+  const { width: vw } = useWindowDimensions();
+  const isWeb = Platform.OS === 'web';
+  const step = vw >= breakpoints.lg ? kitStyle.step.wide : kitStyle.step.phone;
+  const fontSize = heroFontSize(vw);
+  const nativeH1 = isWeb ? undefined : { fontSize, lineHeight: Math.round(fontSize * heroType.lineHeight) };
+  return (
+    <View testID={testID} className="relative overflow-hidden bg-slab lg:min-h-[460px] lg:justify-end">
+      <View className="h-[176px] overflow-hidden md:h-[260px] lg:absolute lg:inset-0 lg:left-[38%] lg:h-auto">
+        <Photo source={HERO_PHOTO} position="50% 10%" />
+      </View>
+      <View
+        className="relative -mt-6 bg-slab px-4 pb-6 pt-1.5 md:px-6 lg:mt-0 lg:w-[min(720px,62%)] lg:px-8 lg:pb-8 lg:pt-2.5"
+        style={steppedTop(step, '44%')}
+      >
+        <Pattern kind="stripes" onSlab className="-bottom-1.5 -right-[30px] h-[150px] w-[240px] lg:h-[200px] lg:w-[320px]" />
+        <View className="h-[26px] flex-row items-center lg:h-[40px]">{live ? <LiveStatus onSlab label={kit.hero.liveNow} /> : null}</View>
+        <Text variant="body-sm" tone="on-slab-muted" className="mt-3">
+          {kicker}
+        </Text>
+        <Text role="heading" aria-level={1} variant="hero" tone="on-slab" className={cx('mt-3.5', isWeb ? photoH1 : undefined)} style={nativeH1}>
+          {title}
+        </Text>
+        <Text variant="body" tone="on-slab-muted" className="mt-3 max-w-[34ch] text-base leading-[21px] md:text-lg md:leading-[24px]">
+          {body}
+        </Text>
+        <View className="mt-5 flex-row flex-wrap items-center gap-2.5">
+          <Button label={primary.label} onPress={primary.onPress} variant="yellow" />
+          {secondary ? <Button label={secondary.label} onPress={secondary.onPress} variant="outline-light" /> : null}
+          {liveLink ? (
+            <PressScale
+              role="link"
+              accessibilityLabel={liveLink.label}
+              onPress={liveLink.onPress}
+              testID={testID ? `${testID}-live-link` : undefined}
+              className="min-h-[44px] flex-row items-center gap-2 px-1"
+            >
+              <View aria-hidden className="h-2 w-2 rounded-full bg-ball" />
+              <Text variant="label-strong" tone="on-slab" className="underline">
+                {liveLink.label}
+              </Text>
+            </PressScale>
+          ) : null}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function CourtHero({ lines, title, kicker, live = true, body, primary, secondary, liveLink, testID }: HeroProps) {
   const { width: vw } = useWindowDimensions();
   const isWeb = Platform.OS === 'web';
   const fontSize = heroFontSize(vw);

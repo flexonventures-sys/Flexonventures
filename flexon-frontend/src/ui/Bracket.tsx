@@ -34,7 +34,7 @@ function Entry({ entry, decided }: { entry: BracketEntry | null; decided: boolea
         variant="body"
         tone={entry ? (lost ? 'muted' : 'default') : 'muted'}
         numberOfLines={1}
-        className={cx('min-w-0 flex-1 text-[14px]', entry?.won && 'font-sans-bold')}
+        className={cx('min-w-0 flex-1 text-base', entry?.won && 'font-sans-bold')}
       >
         {entry?.name ?? kit.bracket.tbd}
       </Text>
@@ -50,9 +50,9 @@ function Entry({ entry, decided }: { entry: BracketEntry | null; decided: boolea
 /** A knockout draw: rounds side by side (scrolls sideways on phones), each match a square card. */
 export function Bracket({ rounds, onPressMatch, testID }: BracketProps) {
   return (
-    <ScrollView testID={testID} horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-6 pb-2">
+    <ScrollView testID={testID} horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-6 pb-2 lg:min-w-full">
       {rounds.map((round, r) => (
-        <View key={round.name} role="list" accessibilityLabel={round.name} className="w-[220px]">
+        <View key={round.name} role="list" accessibilityLabel={round.name} className="w-[256px] lg:min-w-[256px] lg:flex-1">
           <Text variant="overline" tone="muted" className="mb-3">
             {round.name}
           </Text>
@@ -67,7 +67,7 @@ export function Bracket({ rounds, onPressMatch, testID }: BracketProps) {
                   onPress={onPressMatch ? () => onPressMatch(m.id) : undefined}
                   testID={testID ? `${testID}-${m.id}` : undefined}
                   accessibilityLabel={`${m.a?.name ?? kit.bracket.tbd} v ${m.b?.name ?? kit.bracket.tbd}${m.live ? `, ${kit.status.live}` : ''}${m.when ? `, ${m.when}` : ''}`}
-                  className={cx('relative rounded-tile bg-surface py-1', m.live && 'border-2 border-ball', onPressMatch && 'min-h-touch')}
+                  className={cx('relative rounded-tile border-2 bg-surface py-1', m.live ? 'border-ball' : 'border-transparent', onPressMatch && 'min-h-touch')}
                 >
                   <Entry entry={m.a} decided={decided} />
                   <View className="mx-3 h-px bg-line" />

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Builds the review release (D-27) as ONE self-contained page for a private claude.ai artifact:
-// dist-artifact/index.html, with the mock adapter, the JS bundle and the styles inlined, the five fonts as base64
+// dist-artifact/index.html, with the mock adapter, the JS bundle and the styles inlined, the active style's fonts as base64
 // @font-face rules, and no service worker. The host wraps the file in its own document skeleton, so the file
 // has no <!doctype>, <html>, <head> or <body> of its own. It serves it from an unknown origin and path under a
 // strict CSP (scripts only inline or from its own files, no other network), so nothing here fetches anything.
@@ -11,13 +11,11 @@
 // Publish: docs/handover/artifact.md. Cross-platform: works the same in PowerShell and bash.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const require = createRequire(import.meta.url);
 const outDir = join(root, process.env.DIST_DIR || 'dist-artifact');
 const spaDir = `${outDir}-spa`;
 const LIMIT = 16 * 1024 * 1024;
@@ -97,32 +95,19 @@ const css = styles
   .join('\n')
   .replace(/[^\x00-\x7f]/gu, (c) => `\\${c.codePointAt(0).toString(16)} `);
 
-// 3. The five fonts of src/theme/fonts.ts, under the family names of src/theme/tokens.ts (each weight its own family).
+// 3. The active style's fonts of src/theme/fonts.ts, under the family names of src/theme/tokens.ts (each weight its
+//    own family): Saira Expanded, Saira and Oxanium from assets/fonts/ttf.
 const FONTS = [
-  [
-    'BigShouldersDisplay_700Bold',
-    '@expo-google-fonts/big-shoulders-display/BigShouldersDisplay_700Bold.ttf',
-  ],
-  [
-    'BigShouldersDisplay_900Black',
-    '@expo-google-fonts/big-shoulders-display/BigShouldersDisplay_900Black.ttf',
-  ],
-  [
-    'InstrumentSans_400Regular',
-    '@expo-google-fonts/instrument-sans/400Regular/InstrumentSans_400Regular.ttf',
-  ],
-  [
-    'InstrumentSans_600SemiBold',
-    '@expo-google-fonts/instrument-sans/600SemiBold/InstrumentSans_600SemiBold.ttf',
-  ],
-  [
-    'InstrumentSans_700Bold',
-    '@expo-google-fonts/instrument-sans/700Bold/InstrumentSans_700Bold.ttf',
-  ],
+  ['SairaExpanded_800ExtraBold', join(root, 'assets/fonts/ttf/SairaExpanded_800ExtraBold.ttf')],
+  ['SairaExpanded_900Black', join(root, 'assets/fonts/ttf/SairaExpanded_900Black.ttf')],
+  ['Saira_800ExtraBold', join(root, 'assets/fonts/ttf/Saira_800ExtraBold.ttf')],
+  ['Oxanium_400Regular', join(root, 'assets/fonts/ttf/Oxanium_400Regular.ttf')],
+  ['Oxanium_600SemiBold', join(root, 'assets/fonts/ttf/Oxanium_600SemiBold.ttf')],
+  ['Oxanium_700Bold', join(root, 'assets/fonts/ttf/Oxanium_700Bold.ttf')],
 ];
 const fontFaces = FONTS.map(
   ([family, path]) =>
-    `@font-face{font-family:"${family}";src:url(data:font/ttf;base64,${readFileSync(require.resolve(path)).toString('base64')}) format("truetype");font-display:swap}`,
+    `@font-face{font-family:"${family}";src:url(data:font/ttf;base64,${readFileSync(path).toString('base64')}) format("truetype");font-display:swap}`,
 ).join('\n');
 
 // 4. Before the bundle: the saved light or dark choice (as app/+html.tsx does), then the route. The artifact is

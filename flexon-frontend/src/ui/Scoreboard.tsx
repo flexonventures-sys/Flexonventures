@@ -3,13 +3,14 @@ import { View } from 'react-native';
 import type { CSSAnimationKeyframes } from 'react-native-reanimated';
 
 import { kit } from '@/copy/en';
-import { motion, useReducedMotion } from '@/theme';
+import { kitStyle, motion, typeScale, useReducedMotion } from '@/theme';
 
 import { Ball } from './art/Ball';
 import { cx } from './cx';
 import { AnimatedView } from './motion/animated';
 import { cssEasing } from './motion/easing';
 import { RollingNumber, type RollDirection } from './motion/RollingNumber';
+import { scoreBoxWidth } from './ScoreBox';
 import type { GameScore, Side } from './ScoreLines';
 import { Text } from './Text';
 
@@ -57,19 +58,24 @@ const chipIn: CSSAnimationKeyframes = {
 };
 const flagIn: CSSAnimationKeyframes = { from: { opacity: 0 }, to: { opacity: 1 } };
 
+/** With the logo mark, each side's points sit in a full-height board (serving or resting); else they float. */
+const boards = kitStyle.mark === 'logo';
+const boardWidth = scoreBoxWidth(typeScale['display-score']?.[0] ?? 96, 'score', 4);
+const chipWidth = scoreBoxWidth(typeScale['display-2xs']?.[0] ?? 14, 'figure', 8);
+
 /** The game-point flag: a slanted yellow label. It fades in once (170 ms); nothing else moves. */
 export function GamePointFlag({ match = false }: { match?: boolean }) {
   const reduced = useReducedMotion();
   return (
     <AnimatedView
-      className="h-[22px] justify-center bg-ball pl-2 pr-[9px]"
+      className="h-[22px] justify-center bg-ball pl-2 pr-3"
       style={[
         { transform: [{ skewX: '-12deg' }] },
         reduced ? null : { animationName: flagIn, animationDuration: motion.duration.fast, animationTimingFunction: cssEasing.out },
       ]}
     >
       <View style={{ transform: [{ skewX: '12deg' }] }}>
-        <Text variant="display-2xs" tone="on-ball" className="uppercase tracking-[0.84px] text-[14px] leading-[14px]">
+        <Text variant="display-2xs" tone="on-ball" className="uppercase tracking-[0.84px] text-display-xs leading-[14px]">
           {match ? kit.score.matchPoint : kit.score.gamePoint}
         </Text>
       </View>
@@ -111,11 +117,12 @@ export function Scoreboard({
     const team = s === 'a' ? a : b;
     const value = s === 'a' ? points.a : points.b;
     const lost = done && winner !== s;
+    const serves = live && serving === s;
     return (
-      <View className={cx('relative h-[112px] flex-row items-center gap-3 overflow-hidden px-3.5 md:h-[124px]', s === 'b' && 'border-t border-slab-line')}>
+      <View className={cx('relative h-[112px] flex-row items-center gap-3 overflow-hidden pl-4 md:h-[124px]', boards ? 'pr-0' : 'pr-4', s === 'b' && 'border-t border-slab-line')}>
         <View className={cx('my-4 w-1 self-stretch', s === 'a' ? 'bg-side-a' : 'bg-side-b')} />
         <View className="min-w-0 flex-1">
-          <Text variant="body-strong" tone={lost ? 'on-slab-muted' : 'on-slab'} className="text-[17px] leading-[21px]">
+          <Text variant="body-strong" tone={lost ? 'on-slab-muted' : 'on-slab'} className="text-xl">
             {team.players.join('\n')}
           </Text>
           <View className="mt-2 min-h-[24px] flex-row gap-1.5">
@@ -127,8 +134,8 @@ export function Scoreboard({
               return (
                 <AnimatedView
                   key={i}
-                  className={cx('rounded-box px-2 pb-1 pt-[5px]', won ? 'bg-paper' : 'bg-slab-2')}
-                  style={pop ? { animationName: chipIn, animationDuration: motion.duration.fast, animationTimingFunction: cssEasing.out } : undefined}
+                  className={cx('h-6 items-center justify-center rounded-box pt-px', won ? 'bg-paper' : 'bg-slab-2')}
+                  style={[{ width: chipWidth }, pop ? { animationName: chipIn, animationDuration: motion.duration.fast, animationTimingFunction: cssEasing.out } : undefined]}
                 >
                   <Text variant="figure-2xs" tone={won ? 'ink' : 'on-slab-muted'}>
                     {mine}
@@ -143,14 +150,15 @@ export function Scoreboard({
             const w = Math.max(40, Math.round(e.nativeEvent.layout.width));
             setBigWidths((prev) => (prev[s] === w ? prev : { ...prev, [s]: w }));
           }}
-          className="items-end pr-0.5"
+          className={cx(boards ? 'items-center justify-center self-stretch' : 'items-end pr-0.5', serves ? 'bg-board-serve' : 'bg-board-rest')}
+          style={boards ? { width: boardWidth } : undefined}
         >
           <RollingNumber
             value={value}
             direction={direction}
             variant="score"
-            tone={done && lost ? 'on-slab-muted' : 'ball'}
-            textClassName="tracking-normal"
+            tone="inherit"
+            textClassName={cx('tracking-normal', done && lost ? 'text-on-slab-muted' : serves ? 'text-on-board-serve' : 'text-on-board-rest')}
             clipPad={8}
             testID={testID ? `${testID}-points-${s}` : undefined}
           />
@@ -171,7 +179,7 @@ export function Scoreboard({
             testID={testID ? `${testID}-serve-${serving}` : undefined}
             className="absolute top-0 h-[112px] w-[26px] items-center justify-center gap-1.5 md:h-[124px]"
             style={{
-              right: 14 + bigWidth + 14,
+              right: (boards ? 0 : 16) + bigWidth + 14,
               transform: [{ translateY: serving === 'b' ? '100%' : '0%' }],
               transitionProperty: 'transform',
               transitionDuration: reduced ? 0 : motion.duration.serve,
@@ -201,7 +209,7 @@ export function Scoreboard({
         {result ? (
           <View testID={testID ? `${testID}-result` : undefined} className="flex-row items-center gap-2.5 bg-ball px-3.5 py-2.5">
             <Ball size={20} />
-            <Text variant="display-md" tone="on-ball" className="min-w-0 flex-1 text-[20px] leading-[22px]">
+            <Text variant="display-md" tone="on-ball" className="min-w-0 flex-1 text-display-card leading-[22px]">
               {result}
             </Text>
           </View>
@@ -209,12 +217,12 @@ export function Scoreboard({
       </View>
       <View className="mt-3 min-h-[36px] flex-row items-center justify-between gap-2.5">
         <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-x-2 gap-y-1.5">
-          <Text variant="body-sm" tone="on-slab-muted" className="text-[13px]">
+          <Text variant="body-sm" tone="on-slab-muted">
             {status}
           </Text>
           {gamePoint && !done ? <GamePointFlag match={matchPoint} /> : null}
         </View>
-        <RollingNumber value={call} direction={direction} variant="display-lg" tone="on-slab" textClassName="tracking-[0.7px]" accessibilityLabel={call} />
+        <RollingNumber value={call} direction={direction} variant="num-lg" tone="on-slab" textClassName="text-display-call tracking-[0.7px]" accessibilityLabel={call} />
       </View>
       <Text role="status" aria-live="polite" className="absolute h-px w-px overflow-hidden opacity-0" tone="inherit">
         {`${kit.score.summary(a.short, points.a, b.short, points.b)}. ${status}`}

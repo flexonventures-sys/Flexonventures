@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { colors, motion, radii, semanticColorNames, spacing, typeScale, useTheme } from '@/theme';
+import { activeStyle, colors, motion, radii, semanticColorNames, spacing, typeScale, useTheme } from '@/theme';
 import {
   Ball,
   Button,
@@ -55,7 +55,9 @@ export function TokensSection({ onLayoutY }: SectionHook) {
       </View>
 
       <Text variant="overline" tone="muted" className="mb-2 mt-8">
-        Type: Big Shoulders Display 700 and 900, Instrument Sans 400, 600, 700
+        {activeStyle === 'flexon'
+          ? 'Type: Saira Expanded 800 and 900, Saira 800 for scores, Oxanium 400, 600, 700'
+          : 'Type: Big Shoulders Display 700 and 900, Instrument Sans 400, 600, 700'}
       </Text>
       <View className="gap-3">
         <Text variant="hero" className="text-display-hero">

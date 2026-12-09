@@ -1,5 +1,7 @@
 import { Image, View } from 'react-native';
 
+import { kitStyle } from '@/theme';
+
 import { cx } from './cx';
 import { Text } from './Text';
 
@@ -8,14 +10,14 @@ export type AvatarTone = 'blue' | 'green' | 'black';
 const fills: Record<AvatarTone, string> = {
   blue: 'bg-court',
   green: 'bg-ok-fill',
-  black: 'bg-ink border border-slab-line',
+  black: 'bg-ink',
 };
 
 const sizes = {
-  sm: { box: 'h-[30px] w-[30px]', text: 'text-[13px] leading-[13px]' },
-  md: { box: 'h-11 w-11', text: 'text-[18px] leading-[18px]' },
-  lg: { box: 'h-[52px] w-[52px]', text: 'text-[21px] leading-[21px]' },
-  xl: { box: 'h-14 w-14', text: 'text-[22px] leading-[22px]' },
+  sm: { box: 'h-[30px] w-[30px]', text: 'text-display-2xs leading-[13px]' },
+  md: { box: 'h-11 w-11', text: 'text-display-md leading-[18px]' },
+  lg: { box: 'h-[52px] w-[52px]', text: 'text-display-section leading-[21px]' },
+  xl: { box: 'h-14 w-14', text: 'text-display-section leading-[22px]' },
 } as const;
 
 export type AvatarSize = keyof typeof sizes;
@@ -44,11 +46,16 @@ export type AvatarProps = {
   size?: AvatarSize;
   /** A photo in place of the initials (a squad player's). */
   photoUrl?: string | null;
+  /** On the slab (a dark bar): lime with a brand avatar, black otherwise. */
+  onSlab?: boolean;
   testID?: string;
 };
 
-/** A round avatar with initials in display type (blue, green or black), or the person's photo. */
-export function Avatar({ name, tone, size = 'md', photoUrl, testID }: AvatarProps) {
+/**
+ * A round avatar with initials in display type, or the person's photo. With brand avatars every one is the brand
+ * green (lime on the slab); otherwise each name keeps its own colour (blue, green or black).
+ */
+export function Avatar({ name, tone, size = 'md', photoUrl, onSlab = false, testID }: AvatarProps) {
   if (photoUrl) {
     return (
       <View
@@ -56,7 +63,7 @@ export function Avatar({ name, tone, size = 'md', photoUrl, testID }: AvatarProp
         accessible
         role="img"
         accessibilityLabel={name}
-        className={cx('overflow-hidden rounded-full bg-sunken', sizes[size].box)}
+        className={cx('overflow-hidden rounded-full border border-slab-line bg-sunken', sizes[size].box)}
       >
         <Image
           source={{ uri: photoUrl }}
@@ -67,19 +74,17 @@ export function Avatar({ name, tone, size = 'md', photoUrl, testID }: AvatarProp
       </View>
     );
   }
+  const brand = kitStyle.avatars === 'brand';
+  const fill = brand ? (onSlab ? 'bg-ball' : 'bg-court') : fills[onSlab ? 'black' : (tone ?? avatarToneOf(name))];
   return (
     <View
       testID={testID}
       accessible
       role="img"
       accessibilityLabel={name}
-      className={cx(
-        'items-center justify-center rounded-full',
-        sizes[size].box,
-        fills[tone ?? avatarToneOf(name)],
-      )}
+      className={cx('items-center justify-center rounded-full border border-slab-line', sizes[size].box, fill)}
     >
-      <Text variant="display-xs" tone="on-court" className={cx('tracking-wide', sizes[size].text)}>
+      <Text variant="display-xs" tone={brand && onSlab ? 'on-ball' : 'on-court'} className={cx('tracking-wide', sizes[size].text)}>
         {initialsOf(name)}
       </Text>
     </View>
@@ -102,16 +107,13 @@ export function FormSquares({ results, accessibilityLabel, onSlab = false }: For
           key={i}
           className={cx(
             'h-6 w-6 items-center justify-center rounded-box',
-            r === 'W' ? 'bg-ok-fill' : onSlab ? 'bg-slab-3' : 'bg-muted',
+            r === 'W' ? (onSlab ? 'bg-ball' : 'bg-ok-fill') : cx('border', onSlab ? 'border-on-slab-muted' : 'border-outline'),
           )}
         >
           <Text
             variant="display-2xs"
-            tone={r === 'W' ? 'on-ok' : onSlab ? 'on-slab-muted' : 'inherit'}
-            className={cx(
-              'text-[13px] leading-[13px]',
-              r === 'L' && !onSlab ? 'text-bg' : undefined,
-            )}
+            tone={r === 'W' ? (onSlab ? 'on-ball' : 'on-ok') : onSlab ? 'on-slab-muted' : 'muted'}
+            className="leading-[13px]"
           >
             {r}
           </Text>

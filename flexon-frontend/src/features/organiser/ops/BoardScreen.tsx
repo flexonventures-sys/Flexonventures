@@ -11,7 +11,7 @@ import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { useApiQuery } from '@/api/hooks';
 import { orgOps } from '@/copy/organiser-ops';
 import { formatTime } from '@/lib/format';
-import { Ball, LiveStatus, Tag, Text, useHydrated } from '@/ui';
+import { Ball, BrandMark, LiveStatus, Tag, Text, useHydrated } from '@/ui';
 
 import { categoryLine, sideNames, versus, type MatchView } from './model';
 
@@ -156,10 +156,7 @@ export function BoardScreen() {
         <title>{`${orgOps.board.title}, FLEXON`}</title>
       </Head>
       <View className="flex-row items-center gap-3 px-5 py-4 lg:px-10 lg:py-4">
-        <Ball size={34} />
-        <Text variant="display-lg" tone="on-slab" className="font-display-black text-[34px] leading-[34px]">
-          FLEXON
-        </Text>
+        <BrandMark onSlab />
         <Text variant="display-md" tone="ball" heading={1} className="text-[28px] leading-[34px]">
           {orgOps.board.title}
         </Text>

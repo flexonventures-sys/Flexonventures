@@ -17,23 +17,22 @@ export type MatchHeadProps = {
   strongCourt?: boolean;
 };
 
-/** "Live  Court 1  Men's doubles open": the head of a match card or row. */
-/** The state, the court and the category; only the category is ever cut short. */
+/** "Live  Court 1  Men's doubles open": the head of a match card or row. The category wraps under on a narrow card. */
 export function MatchHead({ state = 'live', court, category, onSlab = false, strongCourt = false }: MatchHeadProps) {
   const muted = onSlab ? 'on-slab-muted' : 'muted';
   return (
-    <View className="flex-row items-center gap-2 overflow-hidden">
+    <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
       {state === 'live' ? (
         <LiveStatus onSlab={onSlab} />
       ) : (
-        <Text variant="meta-strong" tone={onSlab ? 'on-slab' : 'default'} className="shrink-0 text-[12.5px]">
+        <Text variant="meta-strong" tone={onSlab ? 'on-slab' : 'default'} className="shrink-0">
           {state === 'final' ? kit.status.final : kit.status.next}
         </Text>
       )}
-      <Text variant="meta" tone={strongCourt ? (onSlab ? 'on-slab' : 'default') : muted} className={cx('shrink-0 text-[12.5px]', strongCourt && 'font-sans-bold')} numberOfLines={1}>
+      <Text variant="meta" tone={strongCourt ? (onSlab ? 'on-slab' : 'default') : muted} className={cx('shrink-0', strongCourt && 'font-sans-bold')} numberOfLines={1}>
         {typeof court === 'number' ? `Court ${court}` : court}
       </Text>
-      <Text variant="meta" tone={muted} className="min-w-0 flex-shrink text-[12.5px]" numberOfLines={1}>
+      <Text variant="meta" tone={muted} className="min-w-0 shrink">
         {category}
       </Text>
     </View>
@@ -57,15 +56,18 @@ export function StripCard({ court, category, footer, onPress, testID, ...score }
       accessibilityLabel={`Court ${court}, ${category}. ${scoreSummary(score)}. ${footer}`}
       onPress={onPress}
       scaleTo={0.975}
-      className="w-full overflow-hidden rounded-tile border border-slab-line bg-slab-2 px-3 pb-[11px] pt-3"
+      className="w-full flex-1 overflow-hidden rounded-tile border border-slab-line bg-band-card px-3 pb-3 pt-3"
     >
       <View className="mb-2">
         <MatchHead state={score.state} court={court} category={category} onSlab />
       </View>
       <ScoreLines {...score} size="card" onSlab />
-      <Text variant="meta" tone="on-slab-muted" numberOfLines={1} className="mt-2 text-[12.5px]">
-        {footer}
-      </Text>
+      <View className="flex-1" />
+      <View className="pt-2">
+        <Text variant="meta" tone="on-slab-muted" testID={testID ? `${testID}-footer` : undefined}>
+          {footer}
+        </Text>
+      </View>
     </PressScale>
   );
 }

@@ -52,7 +52,7 @@ export function StandingsTable({ title, rows, testID }: StandingsTableProps) {
           {kit.standings.team}
         </Text>
         {shown.map((c) => (
-          <Text key={c.key} role="columnheader" variant="meta-strong" tone="muted" accessibilityLabel={c.name} className="w-9 text-right md:w-12">
+          <Text key={c.key} role="columnheader" variant="meta-strong" tone="muted" accessibilityLabel={c.name} className="w-8 text-right md:w-12">
             {c.label}
           </Text>
         ))}
@@ -68,11 +68,11 @@ export function StandingsTable({ title, rows, testID }: StandingsTableProps) {
           <Text role="cell" variant="figure-xs" tone="muted" className="w-6">
             {row.rank}
           </Text>
-          <Text role="cell" variant="body" numberOfLines={2} className={cx('min-w-0 flex-1 text-[14.5px]', row.mine && 'font-sans-bold')}>
+          <Text role="cell" variant="body" numberOfLines={2} className={cx('min-w-0 flex-1 py-1 text-base leading-tight', row.mine && 'font-sans-bold')}>
             {row.team}
           </Text>
           {shown.map((c) => (
-            <Text key={c.key} role="cell" variant={c.key === 'points' ? 'display-md' : 'figure-xs'} className="w-9 text-right md:w-12">
+            <Text key={c.key} role="cell" variant={c.key === 'points' ? 'figure-sm' : 'figure-xs'} className="w-8 text-right md:w-12">
               {c.key === 'pointDiff' ? signed(row.pointDiff) : row[c.key]}
             </Text>
           ))}

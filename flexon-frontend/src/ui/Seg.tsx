@@ -41,7 +41,7 @@ export function Seg<T extends string>({
         index={index}
         count={options.length}
         trackClassName="top-1 bottom-1 left-1 right-1"
-        className="rounded-pill border-control border-outline bg-bg shadow-sm"
+        className="rounded-pill border-control border-seg-on-edge bg-seg-on shadow-sm"
         testID={testID ? `${testID}-thumb` : undefined}
       />
       {options.map((option) => {
@@ -59,8 +59,8 @@ export function Seg<T extends string>({
           >
             <Text
               variant="label"
-              tone={selected ? 'default' : 'muted'}
-              className="text-center text-[14px] leading-[17px]"
+              tone={selected ? 'inherit' : 'muted'}
+              className={selected ? 'text-center leading-[17px] text-on-seg-on' : 'text-center leading-[17px]'}
             >
               {option.label}
             </Text>

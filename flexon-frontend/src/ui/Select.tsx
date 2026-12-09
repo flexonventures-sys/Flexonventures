@@ -36,7 +36,7 @@ export function Select<T extends string>({
   const current = options.find((o) => o.value === value);
   return (
     <View testID={testID} className="gap-1.5">
-      <Text variant="label-strong" className="text-[13px]">
+      <Text variant="label-strong">
         {label}
       </Text>
       <Pressable
@@ -48,17 +48,17 @@ export function Select<T extends string>({
         onPress={() => setOpen(true)}
         testID={testID ? `${testID}-trigger` : undefined}
         className={cx(
-          'min-h-[48px] flex-row items-center gap-2 rounded-field border-control bg-bg px-3',
+          'min-h-[48px] flex-row items-center gap-2 rounded-field border-control bg-bg px-3 py-2',
           error ? 'border-live' : 'border-outline',
         )}
       >
-        <Text variant="body-lg" tone={current ? 'default' : 'muted'} className="flex-1" numberOfLines={1}>
+        <Text variant="body-lg" tone={current ? 'default' : 'muted'} className="min-w-0 flex-1" numberOfLines={1}>
           {current?.label ?? placeholder}
         </Text>
         <Icon name="down" size={18} tone="muted" />
       </Pressable>
       {error ? (
-        <Text role="alert" variant="label" tone="live" className="text-[13.5px]">
+        <Text role="alert" variant="label" tone="live">
           {error}
         </Text>
       ) : hint ? (
@@ -87,10 +87,10 @@ export function Select<T extends string>({
                 <View
                   className={cx(
                     'h-[22px] w-[22px] items-center justify-center rounded-full border-control',
-                    selected ? 'border-text bg-text' : 'border-outline',
+                    selected ? 'border-primary bg-primary' : 'border-outline',
                   )}
                 >
-                  {selected ? <View className="h-2 w-2 rounded-full bg-bg" /> : null}
+                  {selected ? <View className="h-2 w-2 rounded-full bg-on-primary" /> : null}
                 </View>
                 <Text variant="body-lg" className="flex-1">
                   {option.label}

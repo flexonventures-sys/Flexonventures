@@ -34,7 +34,7 @@ export function Row({ title, meta, icon, attention = false, onPress, chevron = t
           {title}
         </Text>
         {meta ? (
-          <Text variant="body-sm" tone="muted" className="text-[13px]">
+          <Text variant="body-sm" tone="muted">
             {meta}
           </Text>
         ) : null}

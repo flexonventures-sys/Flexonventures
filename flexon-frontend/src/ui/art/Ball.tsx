@@ -67,15 +67,16 @@ export function BallTexture({ size }: BallTextureProps) {
   );
 }
 
-export type ServeDotProps = { size?: number; className?: string };
+/** `onZone`: on a side's zone colour (the court's side A), in the zone's own ball shades. */
+export type ServeDotProps = { size?: number; className?: string; onZone?: boolean };
 
 /** The small serving dot: flat ball yellow with a shaded edge. */
-export function ServeDot({ size = 11 }: ServeDotProps) {
+export function ServeDot({ size = 11, onZone = false }: ServeDotProps) {
   const { colors } = useTheme();
   return (
     <Svg width={size} height={size} viewBox="0 0 22 22" aria-hidden>
-      <Circle cx={11} cy={11} r={11} fill={colors['ball-lo']} />
-      <Circle cx={10} cy={10} r={10} fill={colors.ball} />
+      <Circle cx={11} cy={11} r={11} fill={onZone ? colors['zone-a-ball-lo'] : colors['ball-lo']} />
+      <Circle cx={10} cy={10} r={10} fill={onZone ? colors['zone-a-ball'] : colors.ball} />
     </Svg>
   );
 }

@@ -65,11 +65,11 @@ export function SlideToConfirm({ label, onConfirm, lockedLabel, locked = false, 
       <AnimatedView
         testID={testID}
         role="status"
-        className="h-[60px] flex-1 flex-row items-center justify-center gap-2.5 rounded-pill bg-ok-fill"
+        className="h-[60px] flex-1 flex-row items-center justify-center gap-3 rounded-pill bg-ok-fill"
         style={reduced ? undefined : { animationName: lockIn, animationDuration: motion.duration.fast, animationTimingFunction: cssEasing.out }}
       >
         <Icon name="lock" tone="on-ok" />
-        <Text variant="body-strong" tone="on-ok" className="text-[16px]">
+        <Text variant="body-strong" tone="on-ok" className="text-lg">
           {lockedLabel ?? label}
         </Text>
       </AnimatedView>
@@ -77,6 +77,8 @@ export function SlideToConfirm({ label, onConfirm, lockedLabel, locked = false, 
   }
 
   const x = fraction * max;
+  // The fill slides (a transform, not a width) so it stays on the compositor; it reaches the knob's far edge.
+  const fill = fraction > 0 && track > 0 ? Math.min(0, ((x + KNOB + PAD) / track) * 100 - 100) : -100;
   const settle = !dragging && !reduced;
   const transition = settle
     ? { transitionDuration: motion.duration.medium, transitionTimingFunction: cssEasing.out }
@@ -90,11 +92,11 @@ export function SlideToConfirm({ label, onConfirm, lockedLabel, locked = false, 
     >
       <AnimatedView
         aria-hidden
-        className="absolute bottom-0 left-0 top-0 rounded-pill bg-ball"
-        style={{ width: fraction > 0 ? x + KNOB + PAD : 0, transitionProperty: 'width', ...transition }}
+        className="absolute bottom-0 left-0 top-0 w-full rounded-pill bg-ball"
+        style={{ transform: [{ translateX: `${fill}%` }], transitionProperty: 'transform', ...transition }}
       />
       <View aria-hidden className="absolute inset-0 items-center justify-center pl-11">
-        <Text variant="body-strong" tone="on-slab" className="text-[15px]">
+        <Text variant="body-strong" tone="on-slab">
           {label}
         </Text>
       </View>

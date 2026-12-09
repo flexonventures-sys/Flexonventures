@@ -34,6 +34,6 @@ describe('Text size overrides', () => {
     expect(variantClasses('label', 'text-md')).not.toContain('text-sm');
     expect(variantClasses('label', 'md:text-lg')).toContain('text-sm');
     expect(variantClasses('title', 'mt-1')).toContain('lg:text-display-xl');
-    expect(variantClasses('card', 'text-[25px] lg:text-[30px]')).toBe('font-display');
+    expect(variantClasses('card', 'text-[25px] lg:text-[30px]').replace(' uppercase', '')).toBe('font-display');
   });
 });

@@ -1,7 +1,7 @@
 import { Platform, View } from 'react-native';
 import Svg, { Text as SvgText } from 'react-native-svg';
 
-import { fonts, useTheme, type SemanticColorName } from '@/theme';
+import { fonts, kitStyle, useTheme, type SemanticColorName } from '@/theme';
 
 import { cx } from '../cx';
 
@@ -37,7 +37,7 @@ export function OutlineNumeral({ value, height = 38, tone = 'text', className }:
         <SvgText
           x={1}
           y={height * 0.95}
-          fontFamily={fonts.displayBlack}
+          fontFamily={kitStyle.numerals === 'score' ? fonts.score : fonts.displayBlack}
           fontSize={height * 1.32}
           fill="none"
           stroke="currentColor"

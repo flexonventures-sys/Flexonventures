@@ -12,7 +12,7 @@ function askForNotifications() {
 }
 
 /** Follow a match: on the account for players, on the device for visitors (moved to the account at login). */
-export function FollowButton({ matchId, variant = 'slab', noteTone = 'on-slab-muted' }: { matchId: string; variant?: ButtonVariant; noteTone?: 'on-slab-muted' | 'muted' }) {
+export function FollowButton({ matchId, variant = 'slab', noteTone = 'on-slab-muted', fullWidth = false }: { matchId: string; variant?: ButtonVariant; noteTone?: 'on-slab-muted' | 'muted'; fullWidth?: boolean }) {
   const { isFollowingMatch, follow, unfollow, isLoading } = useFollows();
   const following = isFollowingMatch(matchId);
   const [busy, setBusy] = useState(false);
@@ -49,6 +49,7 @@ export function FollowButton({ matchId, variant = 'slab', noteTone = 'on-slab-mu
         icon={following ? 'tick' : 'bell'}
         variant={variant}
         size="sm"
+        fullWidth={fullWidth}
         selected={following}
         loading={busy}
         disabled={isLoading}

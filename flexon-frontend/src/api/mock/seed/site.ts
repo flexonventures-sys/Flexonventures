@@ -13,10 +13,10 @@ import type { BusinessRecord } from './schema';
  * into `assets/images/home`) as a seed photo of the organiser.
  */
 const BUSINESSES: { key: BusinessKey; title: string; line: string; status: BusinessRecord['status']; bytes: number }[] = [
-  { key: 'play', title: 'FLEXON PLAY', line: 'Tournaments, player profiles, registrations, live scores and rankings.', status: 'active', bytes: 105_184 },
-  { key: 'builds', title: 'FLEXON BUILDS', line: 'Sports court construction, design, flooring, lighting and infrastructure.', status: 'enquire', bytes: 168_018 },
-  { key: 'events', title: 'FLEXON EVENTS', line: 'Tournament planning, leagues, competitions and sports events.', status: 'enquire', bytes: 143_216 },
-  { key: 'venues', title: 'FLEXON VENUES', line: 'Venue listings, court discovery, bookings and venue partnerships.', status: 'enquire', bytes: 122_376 },
+  { key: 'play', title: 'FLEXON PLAY', line: 'Tournaments, player profiles, registrations, live scores and rankings.', status: 'active', bytes: 83_222 },
+  { key: 'builds', title: 'FLEXON BUILDS', line: 'Sports court construction, design, flooring, lighting and infrastructure.', status: 'enquire', bytes: 147_262 },
+  { key: 'events', title: 'FLEXON EVENTS', line: 'Tournament planning, leagues, competitions and sports events.', status: 'enquire', bytes: 133_160 },
+  { key: 'venues', title: 'FLEXON VENUES', line: 'Venue listings, court discovery, bookings and venue partnerships.', status: 'enquire', bytes: 178_862 },
 ];
 
 /** The seed picture of a business is the photo with this id; its URL comes from `site-photos` (the file where it is served). */

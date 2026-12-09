@@ -65,12 +65,12 @@ export function Toast({ message, tone = 'default', icon, actionLabel, onAction, 
           <Icon name={glyph} size={14} tone="on-slab" strokeWidth={3} />
         </View>
       ) : null}
-      <Text variant="label" tone="on-slab" className="min-w-0 flex-1 py-2 text-[14px]">
+      <Text variant="label" tone="on-slab" className="min-w-0 flex-1 py-2">
         {message}
       </Text>
       {actionLabel && onAction ? (
         <Pressable role="button" accessibilityLabel={actionLabel} onPress={onAction} className="min-h-[44px] justify-center rounded-pill px-3">
-          <Text variant="label-strong" tone="ball" className="text-[14px]">
+          <Text variant="label-strong" tone="ball">
             {actionLabel}
           </Text>
         </Pressable>

@@ -74,9 +74,9 @@ export function PlayShell({ children }: { children: ReactNode }) {
   const pillars: NavItem[] = [
     { key: 'home', label: play.shell.pillarNames.home, icon: 'home' },
     ...([
-      ['builds', 'grid'],
-      ['events', 'cal'],
-      ['venues', 'arrow'],
+      ['builds', 'builds'],
+      ['events', 'events'],
+      ['venues', 'venues'],
     ] as const)
       .filter(([key]) => businesses[key].status !== 'coming_soon')
       .map(([key, icon]): NavItem => ({ key, label: businesses[key].title, icon })),
@@ -110,7 +110,9 @@ export function PlayShell({ children }: { children: ReactNode }) {
           secondary={{ label: play.shell.pillars, items: pillars, onChange: (key) => router.navigate(pillarHref[key] ?? '/') }}
           footer={featured ? play.shell.railFooter(featured.name, featured.venue.name) : undefined}
         />
-        <View className="min-w-0 flex-1">{children}</View>
+        <View role="main" className="min-w-0 flex-1">
+          {children}
+        </View>
       </View>
       <TabBar testID="play-tabbar" items={items} activeKey={active} onChange={go} />
       {liveTournaments.data?.items.map((t) => (

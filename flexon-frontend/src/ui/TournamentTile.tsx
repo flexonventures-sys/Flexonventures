@@ -1,5 +1,7 @@
 import { Image, View } from 'react-native';
 
+import { kit } from '@/copy/en';
+
 import { CourtPerspective } from './art/CourtPerspective';
 import { CourtTopDown } from './art/CourtTopDown';
 import { Button } from './Button';
@@ -41,7 +43,7 @@ export type TournamentTileProps = {
 function Stamp({ stamp }: { stamp: DateStamp }) {
   const small = 'uppercase tracking-[1.2px]';
   return (
-    <View aria-hidden className="absolute bottom-2 right-2.5 z-10 items-end">
+    <View aria-hidden className="absolute bottom-0 right-0 z-10 items-end bg-slab px-2.5 pb-1.5 pt-1">
       {'dayOfEvent' in stamp ? (
         <>
           <Text variant="display-2xs" tone="paper" className={cx(small, 'mb-0.5')}>
@@ -86,7 +88,7 @@ export function TournamentTile({
 }: TournamentTileProps) {
   const when = 'dayOfEvent' in stamp ? `Day ${stamp.dayOfEvent}` : `${stamp.day} ${stamp.month}`;
   return (
-    <View testID={testID} className={cx('overflow-hidden rounded-tile bg-surface', width === 'rail' ? 'w-[272px]' : 'w-full', 'flex-1')}>
+    <View testID={testID} className={cx('focus-parent overflow-hidden rounded-tile bg-surface shadow-card', width === 'rail' ? 'w-[272px]' : 'w-full', 'flex-1')}>
       <PressScale
         role="link"
         accessibilityLabel={`${name}. ${status.label}. ${when}. ${meta}`}
@@ -102,10 +104,10 @@ export function TournamentTile({
           ) : (
             <CourtTopDown crop={art} />
           )}
-          {video ? <LoopVideo src={video} poster={cover} label={`${name} promo video`} testID={testID ? `${testID}-video` : undefined} /> : null}
+          {video ? <LoopVideo src={video} poster={cover} label={kit.video.promo(name)} toggle={false} testID={testID ? `${testID}-video` : undefined} /> : null}
           <View className="absolute left-2.5 top-2.5 z-10 flex-row gap-1.5">
             <Tag label={status.label} tone={status.tone} raised />
-            {video ? <Tag label="Video" tone="white" raised /> : null}
+            {video ? <Tag label={kit.video.tag} tone="white" raised /> : null}
           </View>
           <Stamp stamp={stamp} />
         </View>
@@ -119,20 +121,19 @@ export function TournamentTile({
         </View>
       </PressScale>
       <View className="flex-1 px-3.5 pb-4">
+        {/* The places and the action sit at the foot, so tiles in a row line up whatever their meta. */}
+        <View className="flex-1" />
         {places !== undefined ? (
           <View className="mt-3.5">
             <ProgressBar value={places} label={placesLabel} />
           </View>
         ) : placesLabel ? (
-          <Text variant="meta" tone="muted" className="mt-[7px] text-[12.5px]">
+          <Text variant="meta" tone="muted" className="mt-3.5">
             {placesLabel}
           </Text>
         ) : null}
         {cta ? (
-          <>
-            <View className="flex-1" />
-            <Button label={cta.label} onPress={cta.onPress} size="sm" fullWidth className="mt-3.5" />
-          </>
+          <Button label={cta.label} onPress={cta.onPress} size="sm" fullWidth className="mt-3.5" />
         ) : null}
       </View>
     </View>

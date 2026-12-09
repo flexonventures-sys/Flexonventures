@@ -214,6 +214,9 @@ function Fact({ label, value, testID }: { label: string; value: string; testID?:
 
 function Header({ match, names, motion, onBoardBottom }: { match: MatchView; names: readonly [string, string]; motion: { direction: RollDirection; newGame: boolean }; onBoardBottom: (y: number) => void }) {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  // Phones stack the actions full width under the board; the narrow desktop slab keeps them in one row.
+  const stack = !(useHydrated() && width >= breakpoints.lg);
   const { score, status } = match;
   const live = status === 'live';
   const done = status === 'completed';
@@ -269,12 +272,17 @@ function Header({ match, names, motion, onBoardBottom }: { match: MatchView; nam
         </View>
       )}
 
-      <View className="mt-4 flex-row flex-wrap items-start gap-2.5">
-        <FollowButton matchId={match.id} />
-        <Button label={match.tournamentName} variant="slab" size="sm" accessibilityLabel={matchCopy.tournamentLabel(match.tournamentName)} onPress={() => router.push(`/play/t/${match.tournamentId}`)} testID="match-tournament" />
-        {status !== 'scheduled' && status !== 'called' ? (
+      <View className={cx('mt-4 gap-2.5', !stack && 'flex-row flex-wrap items-start')}>
+        <FollowButton matchId={match.id} variant="slab-lead" fullWidth={stack} />
+        <View className="flex-row items-start gap-2.5">
+          <View className={cx('min-w-0', stack && 'flex-1')}>
+            <Button label={match.tournamentName} variant="slab-line" size="sm" fullWidth={stack} accessibilityLabel={matchCopy.tournamentLabel(match.tournamentName)} onPress={() => router.push(`/play/t/${match.tournamentId}`)} testID="match-tournament" />
+          </View>
+          {status !== 'scheduled' && status !== 'called' ? (
+          <View className={cx('min-w-0', stack && 'flex-1')}>
           <ShareButton
-            variant="slab"
+            variant="slab-line"
+            fullWidth={stack}
             testID="match-share"
             payload={() => ({
               title: matchCopy.shareTitle(names[0], names[1]),
@@ -289,7 +297,9 @@ function Header({ match, names, motion, onBoardBottom }: { match: MatchView; nam
               },
             })}
           />
-        ) : null}
+          </View>
+          ) : null}
+        </View>
       </View>
     </View>
   );

@@ -1,6 +1,7 @@
 import { View } from 'react-native';
 
 import { cx } from './cx';
+import { slantEnds } from './slant';
 import { Text } from './Text';
 
 export type ProgressBarProps = {
@@ -29,12 +30,12 @@ export function ProgressBar({ value, label, accessibilityLabel, tone = 'default'
         className="h-1.5 overflow-hidden rounded-box bg-line"
       >
         <View
-          className={cx('h-full', tone === 'ok' ? 'bg-ok-fill' : tone === 'court' ? 'bg-court' : 'bg-text')}
-          style={{ width: `${v * 100}%` }}
+          className={cx('h-full', tone === 'ok' ? 'bg-ok-fill' : tone === 'court' ? 'bg-court' : 'bg-primary')}
+          style={[{ width: `${v * 100}%` }, slantEnds(4)]}
         />
       </View>
       {label ? (
-        <Text variant="meta" tone="muted" className="mt-[7px] text-[12.5px]">
+        <Text variant="meta" tone="muted" className="mt-2">
           {label}
         </Text>
       ) : null}

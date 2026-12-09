@@ -33,7 +33,7 @@ try {
 
 // The FLEXON home's intro (D-33) plays once per visit: until the script decides, a first visit's home keeps the
 // mark, the plates and the ticker hidden, so the static page does not flash the settled screen before the intro.
-// Keep the key in step with INTRO_KEY in src/features/home/Broadcast.web.tsx.
+// Keep the key in step with INTRO_KEY in src/features/home/BrandHome.web.tsx.
 const holdHomeIntro = `
 try {
   if (location.pathname === '/' && window.sessionStorage.getItem('flexon/home-intro') !== '1' &&

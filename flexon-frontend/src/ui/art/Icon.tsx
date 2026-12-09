@@ -107,6 +107,37 @@ const icons = {
       <Path d="m20 20-4-4" />
     </>
   ),
+  pause: <Path d="M8 5v14M16 5v14" />,
+  link: <Path d="M10.5 13.5a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1M13.5 10.5a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1-1" />,
+  download: <Path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />,
+  history: <Path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v3.5h3.5M12 8v4.5l3 2" />,
+  layers: <Path d="M12 3 21 8l-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5" />,
+  floodlight: (
+    <>
+      <Rect x="7" y="3" width="10" height="5" />
+      <Path d="M12 8v13M8 21h8M8.5 11 5.5 15M15.5 11l3 4M12 11v.1" />
+    </>
+  ),
+  building: <Path d="M4 21V5l8-2v18M12 7h8v14M2 21h20M7 8h2M7 12h2M7 16h2M15 11h2M15 15h2" />,
+  /** The businesses' line icons, each with its filled accent dot. */
+  builds: (
+    <>
+      <Path d="M5 21.5V7.5M2.8 7.5h4.4M11.6 10.5h8.3a1.6 1.6 0 0 1 1.6 1.6v7.8a1.6 1.6 0 0 1-1.6 1.6h-8.3a1.6 1.6 0 0 1-1.6-1.6v-7.8a1.6 1.6 0 0 1 1.6-1.6zM10 16h11.5M15.75 10.5v11" />
+      <Circle cx="5" cy="4.2" r="2.3" fill="currentColor" stroke="none" />
+    </>
+  ),
+  events: (
+    <>
+      <Path d="M6.5 4.5h10v5a5 5 0 0 1-10 0zM6.5 6.5H4v.8a3.3 3.3 0 0 0 3.2 3.3M16.5 6.5H19v.8a3.3 3.3 0 0 1-3.2 3.3M11.5 14.5v3.5M7.8 21h7.4" />
+      <Circle cx="20.6" cy="16.8" r="2.4" fill="currentColor" stroke="none" />
+    </>
+  ),
+  venues: (
+    <>
+      <Path d="M12 22s-7.2-6.5-7.2-12.2a7.2 7.2 0 0 1 14.4 0C19.2 15.5 12 22 12 22z" />
+      <Circle cx="12" cy="9.8" r="2.7" fill="currentColor" stroke="none" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof icons;

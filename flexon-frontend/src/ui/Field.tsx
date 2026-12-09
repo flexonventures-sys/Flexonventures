@@ -46,7 +46,7 @@ export function Field({
   const [focused, setFocused] = useState(false);
   return (
     <View testID={testID} className="gap-1.5">
-      <Text variant="label-strong" tone={onSlab ? 'on-slab' : 'default'} className="text-[13px]">
+      <Text variant="label-strong" tone={onSlab ? 'on-slab' : 'default'}>
         {label}
       </Text>
       <View className="flex-row">
@@ -80,7 +80,7 @@ export function Field({
         />
       </View>
       {error ? (
-        <Text role="alert" aria-live="assertive" variant="label" tone={onSlab ? 'live-slab' : 'live'} className="text-[13.5px]">
+        <Text role="alert" aria-live="assertive" variant="label" tone={onSlab ? 'live-slab' : 'live'}>
           {error}
         </Text>
       ) : hint ? (
@@ -122,7 +122,7 @@ export function PhoneInput({ value, onChangeDigits, placeholder = kit.field.mobi
           accessibilityLabel={kit.field.countryCodeLabel}
           className="items-center justify-center rounded-field bg-slab-3 px-3"
         >
-          <Text variant="label-strong" tone="on-slab" className="text-[14px]">
+          <Text variant="label-strong" tone="on-slab">
             {kit.field.countryCode}
           </Text>
         </View>
@@ -216,7 +216,7 @@ export function OtpInput({ label, value, onChange, onComplete, digits = 6, error
 
   return (
     <View testID={testID} className="gap-1.5">
-      <Text variant="label-strong" className="text-[13px]">
+      <Text variant="label-strong">
         {label}
       </Text>
       <View className="flex-row flex-wrap items-center gap-x-3 gap-y-2">
@@ -225,7 +225,7 @@ export function OtpInput({ label, value, onChange, onComplete, digits = 6, error
           accessible={false}
           // Not a tab stop of its own: the code input inside it takes focus.
           focusable={false}
-          className="relative flex-row gap-2 self-start"
+          className="focus-parent relative flex-row gap-2 self-start"
         >
           {Array.from({ length: digits }, (_, i) => (
             <View
@@ -236,7 +236,7 @@ export function OtpInput({ label, value, onChange, onComplete, digits = 6, error
                 error ? 'border-live' : focused && i === active ? 'border-focus' : 'border-outline',
               )}
             >
-              <Text variant="display-md" className="text-[28px] leading-[28px]">
+              <Text variant="num-md" className="text-display-kv">
                 {code[i] ?? ''}
               </Text>
             </View>
@@ -274,7 +274,7 @@ export function OtpInput({ label, value, onChange, onComplete, digits = 6, error
         ) : null}
       </View>
       {error ? (
-        <Text role="alert" aria-live="assertive" variant="label" tone="live" className="text-[13.5px]">
+        <Text role="alert" aria-live="assertive" variant="label" tone="live">
           {error}
         </Text>
       ) : hint ? (

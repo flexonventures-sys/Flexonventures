@@ -4,10 +4,50 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Visible focus for every control (keyboard only). */
+/* Visible focus for every control (keyboard only): the ring plus an inner halo, so it shows on any fill. */
 @layer base {
   :focus-visible {
     outline: 2px solid rgb(var(--color-focus));
     outline-offset: 2px;
+    box-shadow: 0 0 0 2px rgb(var(--color-focus-inner));
+    scroll-margin: 8px;
+  }
+}
+
+@layer utilities {
+  /* On a lime fill the ring switches to the lime pair. */
+  .bg-ball:focus-visible,
+  .bg-ball-hole:focus-visible,
+  .bg-zone-a:focus-visible,
+  .bg-pts-serve:focus-visible,
+  .bg-board-serve:focus-visible {
+    outline-color: rgb(var(--color-focus-on-lime));
+    box-shadow: 0 0 0 2px rgb(var(--color-focus-on-lime-inner));
+  }
+  /* Inside a clipped or edge-to-edge control (tabs, tab bar, scroll areas): the ring sits inside. */
+  .focus-inset:focus-visible,
+  .focus-inset-narrow:focus-visible {
+    outline-offset: -2px;
+    box-shadow: inset 0 0 0 4px rgb(var(--color-focus-inner));
+  }
+  @media (min-width: 1024px) {
+    .focus-inset-narrow:focus-visible {
+      outline-offset: 2px;
+      box-shadow: 0 0 0 2px rgb(var(--color-focus-inner));
+    }
+  }
+  .focus-on-lime.focus-inset:focus-visible {
+    outline-color: rgb(var(--color-focus-on-lime));
+    box-shadow: inset 0 0 0 4px rgb(var(--color-focus-on-lime-inner));
+  }
+  /* A wrapper that draws its focused child's ring (a field with a prefix, a slanted control). */
+  .focus-parent:has(> :focus-visible) {
+    outline: 2px solid rgb(var(--color-focus));
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px rgb(var(--color-focus-inner));
+  }
+  .focus-parent > :focus-visible {
+    box-shadow: none;
+    outline: none;
   }
 }

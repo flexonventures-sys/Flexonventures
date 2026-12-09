@@ -30,7 +30,7 @@ export type BandProps = { children: ReactNode; className?: string; testID?: stri
 /** The dark band ("On court now"): slab background, page gutters. */
 export function Band({ children, className, testID }: BandProps) {
   return (
-    <View testID={testID} className={cx('bg-slab pb-6 pt-[22px]', className)}>
+    <View testID={testID} className={cx('bg-band pb-6 pt-6', className)}>
       {children}
     </View>
   );

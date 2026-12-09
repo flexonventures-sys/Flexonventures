@@ -9,6 +9,14 @@ export const kit = {
     play: 'PLAY',
     organiser: 'Organiser',
     teamOwner: 'Team owner',
+    /** The FLEXON Ventures logo, spoken. */
+    ventures: 'FLEXON Ventures',
+  },
+  video: {
+    promo: (name: string) => `${name} promo video`,
+    tag: 'Video',
+    pause: 'Pause the video',
+    play: 'Play the video',
   },
   appBar: {
     logIn: 'Log in',
@@ -80,6 +88,7 @@ export const kit = {
   hero: {
     ball: 'Pickleball',
     courtLive: (court: number) => `Court ${court}, live`,
+    liveNow: 'Live now',
   },
   score: {
     serving: (team: string, server: '' | 'first' | 'second') =>
@@ -92,6 +101,9 @@ export const kit = {
     summary: (a: string, pa: number, b: string, pb: number) => `${a} ${pa}, ${b} ${pb}`,
     games: (list: string) => `Earlier games ${list}`,
     noGames: 'First game',
+    earlier: (game: number, games: string) => `Game ${game}, earlier ${games}`,
+    gameColumn: (game: number) => `G${game}`,
+    gamesColumn: 'Games',
   },
   momentum: {
     label: (rallies: number) => `Momentum over the last ${rallies} rallies`,

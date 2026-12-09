@@ -1,14 +1,15 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Image, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { useApiQuery } from '@/api/hooks';
+import { kit } from '@/copy/en';
 import { play } from '@/copy/play';
 import { formatDate, formatDateRange } from '@/lib/format';
-import { CourtTopDown, LoopVideo, Tabs, Tag, Text, useHydrated, webStyle, type TabItem } from '@/ui';
+import { Text, TournamentHeader, TournamentHeaderSkeleton, useHydrated, type TabItem } from '@/ui';
 
 import { formatTime, tileStatus } from './shared/format';
 import type { TournamentView } from './shared/types';
-import { Crumb, ErrorState, NotFound, Skeleton, Wrap } from './shared/ui';
+import { ErrorState, NotFound, Skeleton, Wrap } from './shared/ui';
 import { ActionBar } from './tournament/ActionBar';
 import { FollowControl } from './tournament/FollowSheet';
 import { Overview } from './tournament/Overview';
@@ -27,65 +28,10 @@ function stateLine(t: TournamentView): string {
   return play.tournament.entriesClosed;
 }
 
-function Header({ t }: { t: TournamentView }) {
-  const router = useRouter();
-  const status = tileStatus(t);
-  const [day, month] = formatDate(t.startsOn).split(' ');
-  return (
-    <View testID="tournament-header">
-      <View className={t.promoVideo ? 'relative h-[200px] overflow-hidden bg-court-deep md:h-[300px] lg:h-[360px]' : 'relative h-[132px] overflow-hidden bg-court-deep md:h-[168px]'}>
-        {t.coverPhoto ? (
-          <Image testID="tournament-cover" source={{ uri: t.coverPhoto.url }} resizeMode="cover" className="absolute inset-0 h-full w-full" accessibilityIgnoresInvertColors />
-        ) : null}
-        {t.promoVideo ? <LoopVideo testID="tournament-video" src={t.promoVideo.url} poster={t.coverPhoto?.url} label={`${t.name} promo video`} /> : null}
-        {t.coverPhoto || t.promoVideo ? (
-          // Keeps the date stamp readable over any photo.
-          <View aria-hidden pointerEvents="none" className="absolute inset-0" style={webStyle({ backgroundImage: 'linear-gradient(to bottom, transparent 35%, rgb(var(--color-slab) / 0.72))' })} />
-        ) : (
-          <CourtTopDown crop={t.status === 'live' ? 'close' : 'full'} />
-        )}
-        <View className="absolute left-4 top-3 z-10 md:left-6 lg:left-8">
-          <Tag label={status.label} tone={status.tone} raised />
-        </View>
-        <View aria-hidden className="absolute bottom-2 right-4 z-10 items-end md:right-6 lg:right-8">
-          {t.status === 'live' && t.day ? (
-            <>
-              <Text variant="display-2xs" tone="paper" className="uppercase tracking-[1.2px]">
-                {play.day.stamp}
-              </Text>
-              <Text variant="stamp" tone="paper" className="leading-[38px]">
-                {t.day.number}
-              </Text>
-            </>
-          ) : (
-            <>
-              <Text variant="stamp" tone="paper" className="leading-[38px]">
-                {day}
-              </Text>
-              <Text variant="display-2xs" tone="paper" className="uppercase tracking-[1.2px]">
-                {month}
-              </Text>
-            </>
-          )}
-        </View>
-      </View>
-      <Wrap className="pt-2">
-        <Crumb label={play.tournament.crumb} onPress={() => router.navigate('/play/tournaments')} />
-        <Text variant="title" heading={1} testID="tournament-name">
-          {t.name}
-        </Text>
-        <Text variant="body" tone="muted" className="mt-1" testID="tournament-meta">
-          {`${formatDateRange(t.startsOn, t.endsOn)}, ${t.venue.name}`}
-        </Text>
-        <Text variant="label" className="mt-2" testID="tournament-state">
-          {stateLine(t)}
-        </Text>
-        <View className="mt-3 flex-row">
-          <FollowControl t={t} />
-        </View>
-      </Wrap>
-    </View>
-  );
+/** The status on the band: "Live · Day 3 of 4" while live, else the tile's status ("Entries open"). */
+function headerStatus(t: TournamentView): { label: string; live: boolean } {
+  if (t.status === 'live') return { label: t.day ? `${kit.status.live} · ${play.day.ofEvent(t.day.number, t.day.of)}` : kit.status.live, live: true };
+  return { label: tileStatus(t).label, live: false };
 }
 
 function Loaded({ t, tabParam }: { t: TournamentView; tabParam: string | null }) {
@@ -101,11 +47,25 @@ function Loaded({ t, tabParam }: { t: TournamentView; tabParam: string | null })
   return (
     <View className="flex-1 lg:flex-row">
       <ScrollView testID="tournament-scroll" className="flex-1" contentContainerClassName="pb-10">
-        <Header t={t} />
-        <Wrap className="mt-5">
-          <View className="-mx-4 md:mx-0">
-            <Tabs testID="tournament-tabs" accessibilityLabel={play.tournament.tabsLabel} items={items} value={tab} onChange={(next) => router.setParams({ tab: next })} />
+        <TournamentHeader
+          testID="tournament-header"
+          partIDs={{ title: 'tournament-name', meta: 'tournament-meta', cover: 'tournament-cover', video: 'tournament-video', tabs: 'tournament-tabs' }}
+          title={t.name}
+          status={headerStatus(t)}
+          meta={`${formatDateRange(t.startsOn, t.endsOn)} · ${t.venue.name}`}
+          back={{ label: play.tournament.crumb, onPress: () => router.navigate('/play/tournaments') }}
+          cover={t.coverPhoto?.url ?? null}
+          video={t.promoVideo?.url ?? null}
+          tabs={{ items, value: tab, onChange: (next) => router.setParams({ tab: next }), accessibilityLabel: play.tournament.tabsLabel }}
+        >
+          <Text variant="label" tone="on-slab" testID="tournament-state">
+            {stateLine(t)}
+          </Text>
+          <View className="mt-3 flex-row">
+            <FollowControl t={t} onSlab />
           </View>
+        </TournamentHeader>
+        <Wrap>
           <View className="pt-5">
             {tab === 'overview' ? <Overview t={t} /> : null}
             {tab === 'schedule' ? <Schedule t={t} category={category.value} onCategory={category.choose} /> : null}
@@ -130,7 +90,7 @@ export function PlayTournamentScreen() {
   if (!id || q.isPending) {
     return (
       <View testID="tournament-loading" className="flex-1 bg-bg">
-        <View className="h-[132px] bg-court-deep md:h-[168px]" />
+        <TournamentHeaderSkeleton action />
         <Wrap className="pt-6">
           <Skeleton rows={4} />
         </Wrap>

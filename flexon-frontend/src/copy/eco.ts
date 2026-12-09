@@ -48,7 +48,8 @@ export const eco = {
       short: 'Venues',
     },
   },
-  pillarLink: (title: string, line: string, action: string) => `${title}. ${line} ${action}`,
+  /** A tile's link name: the title, its status chip if it wears one, the line and the action. */
+  pillarLink: (title: string, line: string, action: string, chip: string | null = null) => `${title}. ${chip ? `${chip}. ` : ''}${line} ${action}`,
 
   home: {
     ecosystem: 'FLEXON, the sports ecosystem',
@@ -67,8 +68,8 @@ export const eco = {
       label: 'Live at FLEXON PLAY',
       pause: 'Pause',
       play: 'Play',
-      pauseLabel: 'Pause moving pictures and ticker',
-      playLabel: 'Play moving pictures and ticker',
+      pauseLabel: 'Pause the ticker',
+      playLabel: 'Play the ticker',
       live: 'Live',
       today: 'Today',
       nextUp: 'Next up',

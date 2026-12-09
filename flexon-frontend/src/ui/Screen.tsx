@@ -39,7 +39,10 @@ export function Screen({ children, scroll = true, keyboardScroll = false, classN
       }}
     >
       {scroll ? (
-        <ScrollView tabIndex={keyboardScroll ? 0 : undefined} contentContainerClassName="grow" keyboardShouldPersistTaps="handled">
+        <ScrollView
+          tabIndex={keyboardScroll ? 0 : undefined}
+          className={keyboardScroll ? 'focus-inset-narrow' : undefined}
+          contentContainerClassName="grow" keyboardShouldPersistTaps="handled">
           {content}
         </ScrollView>
       ) : (

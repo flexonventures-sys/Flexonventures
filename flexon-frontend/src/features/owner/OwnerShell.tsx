@@ -124,9 +124,11 @@ export function OwnerShell({ children }: { children: ReactNode }) {
       {/* One tree for every route, so the navigator below is never remounted (a remount resets the URL). */}
       <View className="flex-1 flex-row">
         {isLogin ? null : (
-          <SideRail testID="owner-siderail" items={items} activeKey={active} onChange={go} footer={footer} />
+          <SideRail testID="owner-siderail" tone="slab" items={items} activeKey={active} onChange={go} footer={footer} />
         )}
-        <View className="min-w-0 flex-1">{children}</View>
+        <View role="main" className="min-w-0 flex-1">
+          {children}
+        </View>
       </View>
       {isLogin ? null : <TabBar testID="owner-tabbar" items={items} activeKey={active} onChange={go} />}
       {account && isOwner && session ? (

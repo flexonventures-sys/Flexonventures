@@ -5,7 +5,7 @@ import { ScrollView, View, type ScrollViewInstance } from 'react-native';
 
 import { useSession } from '@/api/hooks';
 import { eco, type PillarKey } from '@/copy/eco';
-import { AppBar, Ball, Text, TextLink, cx } from '@/ui';
+import { AppBar, BrandMark, TextLink, cx } from '@/ui';
 
 import { useBusinesses } from './businesses';
 
@@ -75,12 +75,7 @@ function Footer() {
   return (
     <View testID="eco-footer" role="contentinfo" className="border-t border-slab-line bg-slab py-8">
       <Column className="gap-5 md:flex-row md:items-center md:justify-between">
-        <View className="flex-row items-center gap-2">
-          <Ball size={22} />
-          <Text variant="display-md" tone="on-slab" className="font-display-black tracking-[0.6px]">
-            FLEXON
-          </Text>
-        </View>
+        <BrandMark onSlab />
         <View
           role="navigation"
           accessibilityLabel={eco.home.ecosystem}

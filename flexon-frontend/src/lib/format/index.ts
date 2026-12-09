@@ -9,3 +9,4 @@ export {
   formatWhen,
 } from './dates';
 export { formatPhone, groupLabel, lastName, pairName, roundLabel, roundTitle } from './labels';
+export { keepTogether } from './together';

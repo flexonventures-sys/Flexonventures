@@ -5,8 +5,10 @@ import {
   contrastRatio,
   cssVariables,
   cubicBezier,
+  fonts,
   heroFontSize,
   hexToChannels,
+  kitStyle,
   motion,
   radii,
   semanticColorNames,
@@ -18,10 +20,19 @@ const schemes = ['light', 'dark'] as const;
 const hexColour = /^#[0-9A-F]{6}$/;
 
 describe('theme tokens', () => {
-  it('groups every value under a style, with original active', () => {
-    expect(activeStyle).toBe('original');
-    expect(Object.keys(styles)).toContain('original');
-    expect(styles.original.colors).toBe(colors);
+  it('groups every value under a style, with FlexOn Ventures active', () => {
+    expect(activeStyle).toBe('flexon');
+    expect(Object.keys(styles)).toEqual(['original', 'flexon']);
+    expect(styles.flexon.colors).toBe(colors);
+    expect(kitStyle).toBe(styles.flexon.kit);
+  });
+
+  it('gives every style the same colour roles', () => {
+    for (const style of Object.values(styles)) {
+      for (const scheme of schemes) {
+        expect(Object.keys(style.colors[scheme]).sort()).toEqual([...semanticColorNames].sort());
+      }
+    }
   });
 
   it('defines every semantic colour in both schemes, as 6-digit hex', () => {
@@ -35,15 +46,29 @@ describe('theme tokens', () => {
   });
 
   it('keeps the approved Original+ values', () => {
-    expect(colors.light.court).toBe('#1F4FD1');
-    expect(colors.light['court-deep']).toBe('#15389C');
-    expect(colors.light.ball).toBe('#DDF33B');
-    expect(colors.dark.ball).toBe('#DDF33B');
-    expect(colors.light.slab).toBe('#0F1011');
-    expect(colors.dark.slab).toBe('#000000');
-    expect(colors.dark['court-ink']).toBe('#8FA8FF');
-    expect(colors.light.live).toBe('#D30005');
-    expect(colors.dark.live).toBe('#FF5F57');
+    const original = styles.original.colors;
+    expect(original.light.court).toBe('#1F4FD1');
+    expect(original.light['court-deep']).toBe('#15389C');
+    expect(original.light.ball).toBe('#DDF33B');
+    expect(original.dark.ball).toBe('#DDF33B');
+    expect(original.light.slab).toBe('#0F1011');
+    expect(original.dark.slab).toBe('#000000');
+    expect(original.dark['court-ink']).toBe('#8FA8FF');
+    expect(original.light.live).toBe('#D30005');
+    expect(original.dark.live).toBe('#FF5F57');
+  });
+
+  it('keeps the FlexOn Ventures brand values', () => {
+    expect(colors.light.bg).toBe('#F9F1E8');
+    expect(colors.light.slab).toBe('#145A3A');
+    expect(colors.light.ball).toBe('#9EDF1B');
+    expect(colors.light.primary).toBe('#145A3A');
+    expect(colors.dark.bg).toBe('#0B3322');
+    expect(colors.dark.primary).toBe('#9EDF1B');
+    expect(fonts.display).toBe('SairaExpanded_800ExtraBold');
+    expect(fonts.score).toBe('Saira_800ExtraBold');
+    expect(fonts.text).toBe('Oxanium_400Regular');
+    expect(kitStyle.displayCase).toBe('uppercase');
   });
 
   // Foreground on background pairs that carry text. All must reach WCAG AA (4.5:1).
@@ -94,10 +119,27 @@ describe('theme tokens', () => {
     ['text', 'builds-tint'],
     ['text', 'events-tint'],
     ['text', 'venues-tint'],
+    ['on-primary', 'primary'],
+    ['chip-fg', 'chip-bg'],
+    ['badge-fg', 'badge-bg'],
+    ['on-live-pill', 'live-pill'],
+    ['on-seg-on', 'seg-on'],
+    ['on-bar', 'bar'],
+    ['on-pts-serve', 'pts-serve'],
+    ['on-pts-rest', 'pts-rest'],
+    ['on-board-serve', 'board-serve'],
+    ['on-board-rest', 'board-rest'],
+    ['on-zone-a', 'zone-a'],
+    ['head', 'bg'],
+    ['live-ink', 'bg'],
   ];
 
-  it.each(schemes)('has at least 4.5:1 contrast for every text pair in %s', (scheme) => {
-    const palette = colors[scheme];
+  const every = Object.keys(styles).flatMap((style) =>
+    schemes.map((scheme) => [style as keyof typeof styles, scheme] as const),
+  );
+
+  it.each(every)('has at least 4.5:1 contrast for every text pair in %s %s', (style, scheme) => {
+    const palette = styles[style].colors[scheme];
     const failures = textPairs
       .map(([fg, bg]) => ({
         pair: `${fg} on ${bg}`,
@@ -115,10 +157,12 @@ describe('theme tokens', () => {
     ['focus', 'bg'],
     ['focus', 'surface'],
     ['ball', 'court-deep'],
+    ['tab-on', 'nav'],
+    ['seg-on-edge', 'bg'],
   ];
 
-  it.each(schemes)('has at least 3:1 contrast for control outlines in %s', (scheme) => {
-    const palette = colors[scheme];
+  it.each(every)('has at least 3:1 contrast for control outlines in %s %s', (style, scheme) => {
+    const palette = styles[style].colors[scheme];
     const failures = uiPairs
       .map(([fg, bg]) => ({
         pair: `${fg} on ${bg}`,
@@ -134,7 +178,7 @@ describe('theme tokens', () => {
       expect(Object.keys(variables)).toHaveLength(semanticColorNames.length);
       expect(variables['--color-bg']).toBe(hexToChannels(colors[scheme].bg));
     }
-    expect(cssVariables('light')['--color-court']).toBe('31 79 209');
+    expect(cssVariables('light')['--color-court']).toBe('20 90 58');
   });
 
   it('has square tiles, pill controls and phone-first breakpoints', () => {
@@ -159,13 +203,12 @@ describe('theme tokens', () => {
     }
   });
 
-  it('clamps the hero headline like the demo', () => {
-    expect(heroFontSize(320)).toBe(88);
-    expect(heroFontSize(300)).toBe(86);
-    expect(heroFontSize(390)).toBe(108);
-    expect(heroFontSize(900)).toBe(212);
-    expect(heroFontSize(1440)).toBe(167);
-    expect(heroFontSize(2400)).toBe(188);
+  it('clamps the hero headline like the design', () => {
+    expect(heroFontSize(320)).toBe(40);
+    expect(heroFontSize(390)).toBe(46);
+    expect(heroFontSize(900)).toBe(64);
+    expect(heroFontSize(1440)).toBe(66);
+    expect(heroFontSize(2400)).toBe(80);
   });
 
   it('computes contrast like WCAG', () => {

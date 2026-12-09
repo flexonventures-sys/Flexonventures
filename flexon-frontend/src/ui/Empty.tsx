@@ -20,7 +20,7 @@ export function Empty({ message, icon = 'bell', actionLabel, onAction, testID }:
         <Icon name={icon} tone="muted" />
       </View>
       <View className="min-w-0 flex-1 gap-2">
-        <Text variant="body-sm" tone="muted" className="text-[14px]">
+        <Text variant="body-sm" tone="muted">
           {message}
         </Text>
         {actionLabel && onAction ? <Button label={actionLabel} onPress={onAction} variant="outline" size="sm" /> : null}

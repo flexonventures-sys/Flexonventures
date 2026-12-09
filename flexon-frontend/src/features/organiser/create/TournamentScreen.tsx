@@ -1,19 +1,21 @@
 /**
- * ORG-022: /organiser/t/[id]. The header (cover or court art, date stamp, name, dates and venue) and the tabs
+ * ORG-022: /organiser/t/[id]. The header on the green band (the way back, status, name, dates and venue, the cover
+ * beside it) with the tabs
  * Overview, Registration, Players or Teams, Draw and Schedule. The tab is in the URL (`?tab=`), so a reload keeps it.
  * Players, Teams, Draw and Schedule come from `src/features/organiser/run`.
  */
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Image, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { useApiQuery, type OutputOf } from '@/api/hooks';
 import { oc } from '@/copy/organiser-create';
+import { play } from '@/copy/play';
 import DrawTab from '@/features/organiser/run/DrawTab';
 import PlayersTab from '@/features/organiser/run/PlayersTab';
 import ScheduleTab from '@/features/organiser/run/ScheduleTab';
 import TeamsTab from '@/features/organiser/run/TeamsTab';
-import { formatDate, formatDateRange } from '@/lib/format';
-import { Button, CourtTopDown, Tabs, Tag, Text, useHydrated, type TabItem } from '@/ui';
+import { formatDateRange } from '@/lib/format';
+import { Button, Text, TournamentHeader, TournamentHeaderSkeleton, useHydrated, type TabItem } from '@/ui';
 
 import { Overview } from './Overview';
 import { Crumb, Failed, Loading, Page } from './parts';
@@ -30,52 +32,10 @@ export const tabsOf = (type: TournamentView['type']): Tab[] => [
   'schedule',
 ];
 
-function Header({ t }: { t: TournamentView }) {
-  const [day, month] = formatDate(t.startsOn).split(' ');
-  const status =
-    t.status === 'live'
-      ? { label: oc.view.status.live, tone: 'live' as const }
-      : { label: oc.view.status[t.status], tone: 'white' as const };
-  return (
-    <View testID="org-tournament-header">
-      <View className="relative h-[132px] overflow-hidden bg-court-deep md:h-[168px] xl:h-[200px]">
-        {t.coverPhoto ? (
-          <Image
-            testID="org-tournament-cover"
-            source={{ uri: t.coverPhoto.url }}
-            accessibilityLabel={oc.photos.coverAlt}
-            className="absolute inset-0 h-full w-full"
-            resizeMode="cover"
-          />
-        ) : (
-          <CourtTopDown crop={t.status === 'live' ? 'close' : 'full'} />
-        )}
-        <View className="absolute left-4 top-3 z-10 md:left-6 lg:left-8">
-          <Tag label={status.label} tone={status.tone} raised />
-        </View>
-        <View
-          aria-hidden
-          className="absolute bottom-2 right-4 z-10 items-end md:right-6 lg:right-8"
-        >
-          <Text variant="stamp" tone="paper" className="leading-[38px]">
-            {day}
-          </Text>
-          <Text variant="display-2xs" tone="paper" className="uppercase tracking-[1.2px]">
-            {month}
-          </Text>
-        </View>
-      </View>
-      <Page className="pt-2">
-        <Crumb label={oc.view.crumb} href="/organiser/tournaments" />
-        <Text variant="title" heading={1} testID="org-tournament-name">
-          {t.name}
-        </Text>
-        <Text variant="body" tone="muted" className="mt-1" testID="org-tournament-meta">
-          {`${formatDateRange(t.startsOn, t.endsOn)}, ${t.venue.name}`}
-        </Text>
-      </Page>
-    </View>
-  );
+/** The status on the band: "Live · Day 3 of 4" while live (pulsing), else the status in words. */
+function headerStatus(t: TournamentView): { label: string; live: boolean } {
+  if (t.status !== 'live') return { label: oc.view.status[t.status], live: false };
+  return { label: t.day ? `${oc.view.status.live} · ${play.day.ofEvent(t.day.number, t.day.of)}` : oc.view.status.live, live: true };
 }
 
 function Loaded({
@@ -97,18 +57,17 @@ function Loaded({
       className="flex-1 bg-bg"
       contentContainerClassName="pb-24 lg:pb-12"
     >
-      <Header t={t} />
-      <Page className="mt-4">
-        {/* Tabs scrolls sideways itself below md, with a fade while there is more: no outer scroller hiding it. */}
-        <View className="-mx-4 md:mx-0">
-          <Tabs
-            testID="org-tournament-tabs"
-            accessibilityLabel={oc.view.tabsLabel}
-            items={items}
-            value={tab}
-            onChange={(next) => router.setParams({ tab: next })}
-          />
-        </View>
+      <TournamentHeader
+        testID="org-tournament-header"
+        partIDs={{ title: 'org-tournament-name', meta: 'org-tournament-meta', cover: 'org-tournament-cover', tabs: 'org-tournament-tabs', back: 'org-tournament-back' }}
+        title={t.name}
+        status={headerStatus(t)}
+        meta={`${formatDateRange(t.startsOn, t.endsOn)} · ${t.venue.name}`}
+        back={{ label: oc.view.crumb, onPress: () => router.navigate('/organiser/tournaments') }}
+        cover={t.coverPhoto?.url ?? null}
+        tabs={{ items, value: tab, onChange: (next) => router.setParams({ tab: next }), accessibilityLabel: oc.view.tabsLabel }}
+      />
+      <Page className="mt-2">
         <View className="pt-2">
           {tab === 'overview' ? (
             <Overview
@@ -143,7 +102,7 @@ export function TournamentScreen() {
   if (!id || q.isPending) {
     return (
       <View testID="org-tournament-loading" className="flex-1 bg-bg">
-        <View className="h-[132px] bg-court-deep md:h-[168px] xl:h-[200px]" />
+        <TournamentHeaderSkeleton />
         <Page className="pt-6">
           <Loading rows={4} />
         </Page>

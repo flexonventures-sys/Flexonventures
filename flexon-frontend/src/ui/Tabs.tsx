@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 
-import { motion, useReducedMotion } from '@/theme';
+import { kitStyle, motion, useReducedMotion } from '@/theme';
 
 import { cx } from './cx';
 import { AnimatedView } from './motion/animated';
 import { cssEasing } from './motion/easing';
 import { SlidingIndicator } from './motion/SlidingIndicator';
+import { slantEnds } from './slant';
 import { Text } from './Text';
 import { webStyle } from './webStyle';
 
@@ -49,7 +50,8 @@ export function Tabs<T extends string>({ items, value, onChange, accessibilityLa
   }, [value, viewport]);
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => setOffset(e.nativeEvent.contentOffset.x);
-  const bar = onSlab ? 'bg-ball' : 'bg-text';
+  const bar = onSlab ? 'bg-ball' : 'bg-tab-on';
+  const thick = kitStyle.indicator > 3 ? 'h-[4px]' : 'h-[3px]';
 
   return (
     <View testID={testID} className={cx('relative border-b', onSlab ? 'border-slab-line' : 'border-line')}>
@@ -77,12 +79,12 @@ export function Tabs<T extends string>({ items, value, onChange, accessibilityLa
                 onLayout={(e) => {
                   offsets.current[item.value] = { x: e.nativeEvent.layout.x, width: e.nativeEvent.layout.width };
                 }}
-                className="min-h-[48px] shrink-0 grow items-center justify-center px-4 md:flex-1 md:px-2"
+                className="focus-inset min-h-[48px] shrink-0 grow items-center justify-center px-4 md:flex-1 md:px-2"
               >
                 <Text
                   variant="label"
                   tone={onSlab ? (selected ? 'on-slab' : 'on-slab-muted') : selected ? 'default' : 'muted'}
-                  className={cx('text-[14.5px]', selected ? 'font-sans-bold' : undefined)}
+                  className={cx('text-base', selected ? 'font-sans-bold' : undefined)}
                   numberOfLines={1}
                 >
                   {item.label}
@@ -91,13 +93,16 @@ export function Tabs<T extends string>({ items, value, onChange, accessibilityLa
                 <AnimatedView
                   aria-hidden
                   pointerEvents="none"
-                  className={cx('absolute -bottom-px left-0 right-0 h-[3px] md:hidden', bar)}
-                  style={{
-                    opacity: selected ? 1 : 0,
-                    transitionProperty: 'opacity',
-                    transitionDuration: reduced ? 0 : motion.duration.medium,
-                    transitionTimingFunction: cssEasing.out,
-                  }}
+                  className={cx('absolute -bottom-px left-3 right-3 md:hidden', thick, bar)}
+                  style={[
+                    slantEnds(),
+                    {
+                      opacity: selected ? 1 : 0,
+                      transitionProperty: 'opacity',
+                      transitionDuration: reduced ? 0 : motion.duration.medium,
+                      transitionTimingFunction: cssEasing.out,
+                    },
+                  ]}
                 />
               </Pressable>
             );
@@ -105,8 +110,9 @@ export function Tabs<T extends string>({ items, value, onChange, accessibilityLa
           <SlidingIndicator
             index={index}
             count={items.length}
-            trackClassName="left-0 right-0 -bottom-px hidden h-[3px] md:flex"
-            className={bar}
+            trackClassName={cx('left-0 right-0 -bottom-px hidden md:flex', thick)}
+            innerClassName={cx('mx-3', bar)}
+            innerStyle={slantEnds()}
           />
         </View>
       </ScrollView>

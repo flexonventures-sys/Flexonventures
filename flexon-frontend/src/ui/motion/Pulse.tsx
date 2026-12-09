@@ -24,7 +24,7 @@ export function Pulse({ className, testID }: PulseProps) {
     <AnimatedView
       testID={testID}
       aria-hidden
-      className={cx('h-[7px] w-[7px] rounded-full', className ?? 'bg-live')}
+      className={cx('h-[7px] w-[7px] rounded-full', className ?? 'bg-live-dot')}
       style={
         reduced
           ? undefined

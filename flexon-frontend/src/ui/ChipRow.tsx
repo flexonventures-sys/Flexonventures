@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { cx } from './cx';
-import { webStyle } from './webStyle';
+import { revealFocused, webStyle } from './webStyle';
 
 export type ChipRowProps = {
   /** Spoken name of the group: "Category". */
@@ -33,8 +33,16 @@ export function ChipRow({ accessibilityLabel, children, bleed = true, className,
         onLayout={(e) => setViewport(e.nativeEvent.layout.width)}
         onContentSizeChange={(w) => setContent(w)}
         style={webStyle({ scrollbarWidth: 'none' })}
+        className={bleed ? '-my-1 md:-mx-1' : '-m-1'}
       >
-        <View role="group" accessibilityLabel={accessibilityLabel} testID={testID} className={cx('flex-row gap-2', bleed && 'px-4 md:px-0')}>
+        {/* The padding keeps a chip's focus ring inside the scroller, which clips. */}
+        <View
+          role="group"
+          accessibilityLabel={accessibilityLabel}
+          testID={testID}
+          onFocus={revealFocused}
+          className={cx('flex-row gap-2', bleed ? 'px-4 py-1 md:px-1' : 'p-1')}
+        >
           {children}
         </View>
       </ScrollView>

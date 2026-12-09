@@ -25,23 +25,30 @@ export function StatTile({ label, value, note, noteTone = 'muted', onSlab = fals
       testID={testID}
       accessible
       accessibilityLabel={`${label}: ${value}${note ? `, ${note}` : ''}`}
-      className={cx(compact ? 'min-w-0 flex-1 px-2 py-2' : 'min-w-[120px] flex-1 p-4', onSlab ? 'bg-slab-2' : 'bg-surface')}
+      className={cx(
+        'justify-between',
+        compact ? 'min-w-0 flex-1 px-2 py-2' : 'min-w-[120px] flex-1 p-4',
+        onSlab ? 'bg-slab-2' : 'bg-surface shadow-card',
+      )}
     >
       <Text variant="meta" tone={onSlab ? 'on-slab-muted' : 'muted'}>
         {label}
       </Text>
-      <Text
-        variant="stamp"
-        tone={highlight ? (onSlab ? 'ball' : 'court') : onSlab ? 'on-slab' : 'default'}
-        className="mt-1.5"
-      >
-        {value}
-      </Text>
-      {note ? (
-        <Text variant="meta" tone={onSlab && noteTone === 'muted' ? 'on-slab-muted' : noteTone} className="mt-1">
-          {note}
+      {/* The number sits at the foot, so tiles in a row line their numbers up whatever their labels wrap to. */}
+      <View>
+        <Text
+          variant="stamp"
+          tone={highlight ? (onSlab ? 'ball' : 'court') : onSlab ? 'on-slab' : 'default'}
+          className="mt-1.5"
+        >
+          {value}
         </Text>
-      ) : null}
+        {note ? (
+          <Text variant="meta" tone={onSlab && noteTone === 'muted' ? 'on-slab-muted' : noteTone} className="mt-1">
+            {note}
+          </Text>
+        ) : null}
+      </View>
     </View>
   );
 }

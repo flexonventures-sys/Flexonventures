@@ -10,6 +10,11 @@ import { tickerOf, type TickerItem } from './broadcast';
  * `watch` (a match starting or ending, an entry). Empty until the first read is in.
  */
 export function useTicker(): TickerItem[] {
+  return useTickerRead().items;
+}
+
+/** The ticker's items and whether the first read is still out (the home keeps the band's room until it answers). */
+export function useTickerRead(): { items: TickerItem[]; pending: boolean } {
   const client = useApi();
   const ticker = useSiteTicker();
   const watched = (ticker.data?.watch ?? []).join(',');
@@ -22,5 +27,5 @@ export function useTicker(): TickerItem[] {
     const offs = watched.split(',').map((id) => client.realtime.subscribe(`tournament:${id}`, again));
     return () => offs.forEach((off) => off());
   }, [client, watched, refetch]);
-  return tickerOf(ticker.data?.items ?? []);
+  return { items: tickerOf(ticker.data?.items ?? []), pending: ticker.isPending };
 }

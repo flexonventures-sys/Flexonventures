@@ -22,7 +22,7 @@ export function UpdateBanner({ onRefresh, onDismiss, testID }: UpdateBannerProps
   return (
     <View testID={testID} role="status" aria-live="polite" className="flex-row flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-surface px-4 py-1.5 md:px-6 lg:px-8">
       <Icon name="info" size={18} tone="muted" />
-      <Text variant="label" className="min-w-0 flex-1 text-[14px]">
+      <Text variant="label" className="min-w-0 flex-1">
         {kit.update.message}
       </Text>
       <Button label={kit.update.refresh} variant="primary" size="sm" align="center" onPress={onRefresh} testID={testID ? `${testID}-refresh` : undefined} />

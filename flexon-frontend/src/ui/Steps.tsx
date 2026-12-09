@@ -49,11 +49,14 @@ export function Steps({ steps, current, onSlab = false, testID }: StepsProps) {
             key={step.title}
             role="listitem"
             accessibilityLabel={`${step.title}, ${kit.steps[state]}${step.detail ? `. ${step.detail}` : ''}`}
-            className={cx('min-w-0 flex-1 border-t-4', compact ? 'md:pt-[9px]' : 'pt-[9px]', bar)}
+            className={cx('min-w-0 flex-1 border-t-4', compact ? 'md:pt-2' : 'pt-2', bar)}
           >
             <View className={compact ? 'hidden md:flex' : undefined}>
               <Text
                 variant="meta-strong"
+                className="text-2xs md:text-xs"
+                // A long word in a narrow cell ("Registration") shrinks to fit rather than break mid-letter.
+                fit
                 tone={
                   onSlab
                     ? state === 'current'
@@ -70,7 +73,7 @@ export function Steps({ steps, current, onSlab = false, testID }: StepsProps) {
                 <Text
                   variant="caption"
                   tone={onSlab ? 'on-slab-muted' : 'muted'}
-                  className="text-[12px] leading-[16px]"
+                  className="leading-[16px]"
                 >
                   {step.detail}
                 </Text>

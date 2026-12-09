@@ -35,14 +35,14 @@ export function OfflineStrip({ state, count, testID }: OfflineStripProps) {
         accessible
         role="status"
         aria-live="polite"
-        className={cx('flex-row items-center gap-2.5 px-4 py-[9px]', offline ? 'bg-ball' : 'bg-ok-fill')}
+        className={cx('flex-row items-center gap-2.5 px-4 py-2', offline ? 'bg-ball' : 'bg-ok-fill')}
         style={reduced ? undefined : { animationName: slideDown, animationDuration: motion.duration.medium, animationTimingFunction: cssEasing.out }}
       >
         <Icon name={offline ? 'nowifi' : 'tick'} tone={offline ? 'on-ball' : 'on-ok'} />
-        <Text variant="label" tone={offline ? 'on-ball' : 'on-ok'} className="min-w-0 flex-1 text-[13.5px] leading-[18px]">
+        <Text variant="label" tone={offline ? 'on-ball' : 'on-ok'} className="min-w-0 flex-1 leading-[18px]">
           {offline ? (
             <>
-              <Text variant="label-strong" tone="on-ball" className="text-[13.5px]">
+              <Text variant="label-strong" tone="on-ball">
                 {kit.offline.title}
               </Text>
               {` ${kit.offline.saved(count)}`}
@@ -75,10 +75,10 @@ export function ConnectionPill({ online, label, accessibilityLabel, onPress, tes
       accessibilityLabel={accessibilityLabel ?? label ?? (online ? kit.status.online : kit.status.offline)}
       onPress={onPress}
       disabled={!onPress}
-      className={cx('min-h-[44px] flex-row items-center gap-[7px] rounded-pill px-3.5', online ? 'bg-online-fill' : 'bg-offline-fill')}
+      className={cx('min-h-[44px] flex-row items-center gap-2 rounded-pill px-3.5', online ? 'bg-online-fill' : 'bg-offline-fill')}
     >
       <View className={cx('h-2 w-2 rounded-full', online ? 'bg-online' : 'border-2 border-ball')} />
-      <Text variant="label-strong" tone={online ? 'inherit' : 'ball'} className={cx('text-[13px]', online && 'text-online')}>
+      <Text variant="label-strong" tone={online ? 'inherit' : 'ball'} className={cx(online && 'text-online')}>
         {label ?? (online ? kit.status.online : kit.status.offline)}
       </Text>
     </PressScale>

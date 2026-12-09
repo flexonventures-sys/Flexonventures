@@ -1,33 +1,50 @@
+import type { ReactNode } from 'react';
 import { Text as RNText, type TextProps as RNTextProps } from 'react-native';
 
-import { numericFontVariant } from '@/theme';
+import { keepTogether } from '@/lib/format';
+import { kitStyle, numericFontVariant } from '@/theme';
 
 import { cx } from './cx';
+import { useFitWords } from './useFitWords';
+import { webStyle } from './webStyle';
+
+/** Display type in capitals when the style says so. */
+const caps = kitStyle.displayCase === 'uppercase' ? ' uppercase' : '';
+/** The face of big numbers: the score face, or the display face. */
+const numeral = kitStyle.numerals === 'score' ? 'font-score' : 'font-display';
+const numeralBlack = kitStyle.numerals === 'score' ? 'font-score' : 'font-display-black';
 
 /**
  * Each variant fixes family (which is also the weight), size and leading.
- * Display variants are Big Shoulders Display and always use tabular lining figures.
+ * Display variants use the display face (capitals in FlexOn Ventures) and always use tabular lining figures.
  */
 const variants = {
   /** The hero headline at its phone size; `Hero` sets the fluid size. */
   hero: 'font-display-black uppercase',
-  /** View titles: 46, 60 from lg. */
-  title: 'font-display text-display-title lg:text-display-xl',
-  /** Section heads: 31, 36 from md. */
-  section: 'font-display text-display-section md:text-display-section-md',
+  /** View titles: display-title, display-xl from lg. */
+  title: `font-display text-display-title lg:text-display-xl${caps}`,
+  /** A view title on a band that shares the row with a panel: display-xl only from xl. */
+  'title-band': `font-display text-display-title xl:text-display-xl${caps}`,
+  /** Section heads: display-section, display-section-md from md. */
+  section: `font-display text-display-section md:text-display-section-md${caps}`,
   /** Card and tile headings. */
-  card: 'font-display text-display-card',
-  'display-xl': 'font-display text-display-xl',
-  'display-lg': 'font-display text-display-lg',
-  'display-md': 'font-display text-display-md',
-  'display-sm': 'font-display text-display-sm',
-  'display-xs': 'font-display text-display-xs',
-  'display-2xs': 'font-display text-display-2xs',
-  stamp: 'font-display-black text-display-stamp',
-  score: 'font-display-black text-display-score',
+  card: `font-display text-display-card${caps}`,
+  'display-xl': `font-display text-display-xl${caps}`,
+  'display-lg': `font-display text-display-lg${caps}`,
+  'display-md': `font-display text-display-md${caps}`,
+  'display-sm': `font-display text-display-sm${caps}`,
+  'display-xs': `font-display text-display-xs${caps}`,
+  'display-2xs': `font-display text-display-2xs${caps}`,
+  stamp: `${numeralBlack} text-display-stamp`,
+  score: `${numeralBlack} text-display-score`,
+  /** Big numbers (stat tiles, counts, ratings) in the numerals face, never in capitals. */
+  'num-lg': `${numeral} text-display-lg`,
+  'num-card': `${numeral} text-display-card`,
+  'num-md': `${numeral} text-display-md`,
+  'num-sm': `${numeral} text-display-sm`,
   /**
    * Small figures (scores in game columns, table cells, ranks) at the display-2xs to display-sm sizes, in the text
-   * face: under 24 px Big Shoulders' "11" reads as "II", so figures that small are Instrument Sans 700, tabular.
+   * face, bold and tabular: a condensed display face's "11" reads as "II" that small.
    */
   'figure-sm': 'font-sans-bold text-display-sm',
   'figure-xs': 'font-sans-bold text-display-xs',
@@ -47,6 +64,7 @@ const variants = {
 const displayVariants = new Set<TextVariant>([
   'hero',
   'title',
+  'title-band',
   'section',
   'card',
   'display-xl',
@@ -57,13 +75,35 @@ const displayVariants = new Set<TextVariant>([
   'display-2xs',
   'stamp',
   'score',
+  'num-lg',
+  'num-card',
+  'num-md',
+  'num-sm',
   'figure-sm',
   'figure-xs',
   'figure-2xs',
 ]);
 
+/** Display variants whose words shrink to fit their box on the web rather than break mid-word. */
+const fitVariants = new Set<TextVariant>([
+  'hero',
+  'title',
+  'title-band',
+  'section',
+  'card',
+  'num-card',
+  'display-xl',
+  'display-lg',
+  'display-md',
+  'display-sm',
+  'display-xs',
+  'display-2xs',
+]);
+
 const tones = {
   default: 'text-text',
+  /** Headline ink: what a display variant uses by default. */
+  head: 'text-head',
   muted: 'text-muted',
   court: 'text-court-ink',
   /** Alias of `court`: blue as text on the page. */
@@ -103,12 +143,48 @@ export type TextProps = RNTextProps & {
   heading?: 1 | 2 | 3 | 4 | 5 | 6;
   /** Tabular lining figures for a text variant that shows numbers. Display variants always have them. */
   numeric?: boolean;
+  /** On the web, shrink (to the caption size at most) rather than break a word that is wider than its box. Display variants always do. */
+  fit?: boolean;
   className?: string;
 };
 
 const numericStyle = { fontVariant: [...numericFontVariant] };
 
-const sizeClass = /^text-(?:\[\d|2xs$|xs$|sm$|base$|md$|lg$|xl$|display-)/;
+const sizeClass = /^text-(?:\[\d|2xs$|xs$|sm$|base$|md$|lg$|[23]?xl$|display-)/;
+
+/** A score or a run of scores ("11–9", "11–9, 4–11"). */
+const scoreRun = /(\d+(?:\u2013\d+)+)/;
+/** Text that is only a score line, give or take a bracket or two. */
+const onlyScores = /^\D{0,2}\d+(?:[\u2013,]\d+)+\D{0,2}$/;
+const nowrap = webStyle({ whiteSpace: 'nowrap' });
+/** "Oct 2026": the month stays with its year. */
+const monthYear = /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (?=\d{4}\b)/g;
+
+/** Keeps values on one line: numbers with their units, and every score unbroken. */
+function together(text: string): ReactNode {
+  const parts = keepTogether(text).replace(monthYear, '$1\u00a0').split(scoreRun);
+  if (parts.length === 1 || onlyScores.test(text)) return parts.join('');
+  return parts.map((part, index) =>
+    index % 2 === 1 ? (
+      <RNText key={index} style={nowrap}>
+        {part}
+      </RNText>
+    ) : (
+      part
+    ),
+  );
+}
+
+function prepare(children: ReactNode): ReactNode {
+  if (typeof children === 'string') return together(children);
+  if (Array.isArray(children)) {
+    if (children.every((child) => typeof child === 'string' || typeof child === 'number')) {
+      return together(children.join(''));
+    }
+    return children.map((child: ReactNode) => (typeof child === 'string' ? together(child) : child));
+  }
+  return children;
+}
 
 /**
  * Variant classes, minus the variant's own size when `className` sets an
@@ -133,18 +209,30 @@ export function Text({
   tone = 'default',
   heading,
   numeric,
+  fit: fitAlways = false,
   className,
   style,
+  children,
   ...rest
 }: TextProps) {
+  const fit = useFitWords(
+    (fitAlways || fitVariants.has(variant)) && rest.numberOfLines === undefined,
+    children,
+    `${variant} ${className ?? ''}`,
+  );
   const tabular = numeric || displayVariants.has(variant);
+  const scoresOnly = typeof children === 'string' && onlyScores.test(children);
+  const ink = tone === 'default' && displayVariants.has(variant) && !variant.startsWith('figure') ? tones.head : tones[tone];
   return (
     <RNText
       role={heading ? 'heading' : undefined}
       aria-level={heading}
-      className={cx(variantClasses(variant, className), tones[tone], className)}
-      style={tabular ? [numericStyle, style] : style}
+      className={cx(variantClasses(variant, className), ink, className)}
+      style={scoresOnly ? [nowrap, tabular ? numericStyle : undefined, style] : tabular ? [numericStyle, style] : style}
+      ref={fit}
       {...rest}
-    />
+    >
+      {prepare(children)}
+    </RNText>
   );
 }

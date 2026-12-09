@@ -1,5 +1,7 @@
 import { fireEvent, screen } from '@testing-library/react-native';
 
+import { kit } from '@/copy/en';
+import { kitStyle } from '@/theme';
 import { renderKit } from '@/test/render';
 
 import { displayDate, fromTyped, toTyped } from './DateField';
@@ -486,7 +488,8 @@ describe('match pieces', () => {
       />,
     );
     expect(screen.getByRole('heading', { name: 'Kolkata Open 2026' })).toBeTruthy();
-    expect(screen.getByText('Live')).toBeTruthy();
+    // The court hero's pill says Live; the photo hero's status says Live now.
+    expect(screen.getByText(kitStyle.hero === 'photo' ? kit.hero.liveNow : 'Live')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Live matches' }));
     expect(primary).toHaveBeenCalled();
   });

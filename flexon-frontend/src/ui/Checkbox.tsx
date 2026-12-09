@@ -38,10 +38,10 @@ export function Checkbox({ label, checked, onChange, detail, disabled = false, e
         <View
           className={cx(
             'h-6 w-6 items-center justify-center rounded-box border-control',
-            checked ? 'border-text bg-text' : error ? 'border-live' : 'border-outline',
+            checked ? 'border-primary bg-primary' : error ? 'border-live' : 'border-outline',
           )}
         >
-          {checked ? <Icon name="tick" size={16} tone="bg" strokeWidth={3} /> : null}
+          {checked ? <Icon name="tick" size={16} tone="on-primary" strokeWidth={3} /> : null}
         </View>
         {hideLabel ? null : (
           <View className="min-w-0 flex-1">
@@ -55,7 +55,7 @@ export function Checkbox({ label, checked, onChange, detail, disabled = false, e
         )}
       </Pressable>
       {error ? (
-        <Text role="alert" variant="label" tone="live" className="text-[13.5px]">
+        <Text role="alert" variant="label" tone="live">
           {error}
         </Text>
       ) : null}
@@ -94,9 +94,9 @@ export function Switch({ label, value, onChange, detail, disabled = false, testI
           </Text>
         ) : null}
       </View>
-      <View className={cx('h-8 w-[52px] justify-center rounded-pill px-1', value ? 'bg-court' : 'bg-sunken border border-outline')}>
+      <View className={cx('h-8 w-[52px] justify-center rounded-pill px-1', value ? 'bg-switch-on' : 'bg-sunken border border-outline')}>
         <AnimatedView
-          className={cx('h-6 w-6 rounded-full', value ? 'bg-paper' : 'bg-muted')}
+          className={cx('h-6 w-6 rounded-full', value ? 'bg-switch-knob' : 'bg-muted')}
           style={{
             transform: [{ translateX: value ? 20 : 0 }],
             transitionProperty: 'transform',

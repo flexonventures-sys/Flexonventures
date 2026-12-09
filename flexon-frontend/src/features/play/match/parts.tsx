@@ -5,7 +5,7 @@ import { Platform, Pressable, View } from 'react-native';
 import { matchCopy } from '@/copy/play-match';
 import type { MatchView } from '@/contract';
 import { motion, useReducedMotion } from '@/theme';
-import { AnimatedView, CourtTopDown, Icon, RollingNumber, ServeDot, Text, cssEasing, cx, type RollDirection } from '@/ui';
+import { AnimatedView, CourtTopDown, Icon, RollingNumber, ScoreBox, ServeDot, Text, cssEasing, cx, type RollDirection } from '@/ui';
 
 import { embedUrlOf } from './model';
 
@@ -14,11 +14,11 @@ export function Section({ title, note, children, testID, className, hideTitleFro
   return (
     <View testID={testID} className={cx('pt-7', className)}>
       <View className={cx('mb-3 flex-row items-end justify-between gap-3', hideTitleFromLg && 'lg:hidden')}>
-        <Text variant="section" heading={2} className="text-[27px] leading-[30px] md:text-[31px] md:leading-[34px]">
+        <Text variant="section" heading={2} className="text-display-lg leading-[30px] md:text-display-stamp md:leading-[34px]">
           {title}
         </Text>
         {typeof note === 'string' ? (
-          <Text variant="meta" tone="muted" className="pb-1 text-[13px]" testID={noteTestID}>
+          <Text variant="meta" tone="muted" className="pb-1" testID={noteTestID}>
             {note}
           </Text>
         ) : (
@@ -37,14 +37,14 @@ export function StatCompare({ label, a, b, testID }: { label: string; a: number;
   return (
     <View testID={testID} accessible accessibilityLabel={`${label}: ${a} to ${b}`} className="border-b border-line-soft pb-3 pt-3.5">
       <View className="flex-row items-end justify-between">
-        <RollingNumber value={a} variant="display-lg" textClassName="text-[34px] leading-[34px]" testID={testID ? `${testID}-a` : undefined} />
-        <Text variant="body-sm" tone="muted" className="mb-1 flex-1 px-2 text-center text-[13.5px]">
+        <RollingNumber value={a} variant="display-lg" textClassName="text-display-title leading-[34px]" testID={testID ? `${testID}-a` : undefined} />
+        <Text variant="body-sm" tone="muted" className="mb-1 flex-1 px-2 text-center">
           {label}
         </Text>
-        <RollingNumber value={b} variant="display-lg" textClassName="text-[34px] leading-[34px]" testID={testID ? `${testID}-b` : undefined} />
+        <RollingNumber value={b} variant="display-lg" textClassName="text-display-title leading-[34px]" testID={testID ? `${testID}-b` : undefined} />
       </View>
       <View className="mt-2 h-[5px] flex-row gap-1">
-        <View className="bg-side-a" style={{ flexGrow: Math.max(share, 0.02), flexBasis: 0 }} />
+        <View className="border border-court-mark bg-side-a" style={{ flexGrow: Math.max(share, 0.02), flexBasis: 0 }} />
         <View className="bg-text" style={{ flexGrow: Math.max(1 - share, 0.02), flexBasis: 0 }} />
       </View>
     </View>
@@ -62,13 +62,13 @@ export function ScorecardTable({ match, names }: { match: MatchView; names: read
       <View role="row" className="flex-row border-b border-line bg-surface">
         <View className="min-w-0 flex-1 px-3 py-2" />
         {cols.map((i) => (
-          <View key={i} role="columnheader" className="w-[52px] items-center py-2 md:w-[64px]">
+          <View key={i} role="columnheader" className="w-10 items-center py-2 md:w-[64px] lg:w-12 xl:w-[64px]">
             <Text variant="meta-strong" tone="muted">
               {`G${i + 1}`}
             </Text>
           </View>
         ))}
-        <View role="columnheader" className="w-[52px] items-center py-2 md:w-[64px]">
+        <View role="columnheader" className="w-10 items-center py-2 md:w-[64px] lg:w-12 xl:w-[64px]">
           <Text variant="meta-strong" tone="muted">
             {matchCopy.total}
           </Text>
@@ -86,15 +86,16 @@ export function ScorecardTable({ match, names }: { match: MatchView; names: read
             const g = games[i];
             const inPlay = live && i === games.length - 1;
             const won = g !== undefined && !inPlay && g[s] > g[s === 0 ? 1 : 0];
+            const serving = score.server === s;
             return (
-              <View key={i} role="cell" className={cx('h-11 w-[52px] items-center justify-center md:w-[64px]', inPlay && 'bg-ball')} testID={`scorecard-${s}-${i}`}>
-                <Text variant="figure-sm" tone={inPlay ? 'on-ball' : won ? 'default' : 'muted'}>
+              <View key={i} role="cell" className={cx('h-11 w-10 items-center justify-center md:w-[64px] lg:w-12 xl:w-[64px]', inPlay && (serving ? 'bg-pts-serve' : 'bg-pts-rest'))} testID={`scorecard-${s}-${i}`}>
+                <Text variant="figure-sm" tone={inPlay ? 'inherit' : won ? 'default' : 'muted'} className={inPlay ? (serving ? 'text-on-pts-serve' : 'text-on-pts-rest') : undefined}>
                   {g === undefined ? '' : String(g[s])}
                 </Text>
               </View>
             );
           })}
-          <View role="cell" className="h-11 w-[52px] items-center justify-center md:w-[64px]">
+          <View role="cell" className="h-11 w-10 items-center justify-center md:w-[64px] lg:w-12 xl:w-[64px]">
             <Text variant="figure-sm">{String(score.gamesWon[s])}</Text>
           </View>
         </View>
@@ -111,6 +112,9 @@ export function StreamBlock({ match, names, offline, direction }: { match: Match
   const [playing, setPlaying] = useState(false);
   const embed = match.streamUrl ? embedUrlOf(match.streamUrl) : null;
   const points = match.score.points;
+  // The serving side's point box is lit, as on the scoreboard; no side is lit once the match is over.
+  const server = match.status !== 'live' || match.score.matchOver ? null : match.score.server;
+  const box = (side: 0 | 1) => (server === side ? { box: 'bg-pts-serve', text: 'text-on-pts-serve' } : { box: 'bg-pts-rest', text: 'text-on-pts-rest' });
 
   let player: ReactNode;
   if (offline) {
@@ -156,17 +160,17 @@ export function StreamBlock({ match, names, offline, direction }: { match: Match
         <Text variant="label-strong" tone="on-slab" numberOfLines={1} className="min-w-0 flex-1 px-3 py-2.5">
           {names[0]}
         </Text>
-        <View className="min-w-[40px] items-center justify-center bg-ball">
-          <RollingNumber value={points[0]} direction={direction} variant="display-md" tone="on-ball" textClassName="text-[23px] leading-[26px]" />
-        </View>
-        <View className="ml-px min-w-[40px] items-center justify-center bg-ball">
-          <RollingNumber value={points[1]} direction={direction} variant="display-md" tone="on-ball" textClassName="text-[23px] leading-[26px]" />
-        </View>
+        <ScoreBox fontSize={23} className={box(0).box}>
+          <RollingNumber value={points[0]} direction={direction} variant="display-md" tone="inherit" textClassName={cx('text-[23px] leading-[26px]', box(0).text)} />
+        </ScoreBox>
+        <ScoreBox fontSize={23} className={cx('ml-px', box(1).box)}>
+          <RollingNumber value={points[1]} direction={direction} variant="display-md" tone="inherit" textClassName={cx('text-[23px] leading-[26px]', box(1).text)} />
+        </ScoreBox>
         <Text variant="label-strong" tone="on-slab" numberOfLines={1} className="min-w-0 flex-1 px-3 py-2.5 text-right">
           {names[1]}
         </Text>
       </View>
-      <Text variant="body-sm" tone="muted" className="mt-2.5 max-w-[60ch] text-[13.5px] lg:text-on-slab-muted">
+      <Text variant="body-sm" tone="muted" className="mt-2.5 max-w-[60ch] lg:text-on-slab-muted">
         {matchCopy.streamCaption}
       </Text>
     </View>
@@ -194,39 +198,30 @@ export function StickyScore({ visible, names, points, serving, call, direction }
       pointerEvents="none"
       className="absolute left-0 right-0 top-0 z-10 border-t border-slab-line bg-slab lg:hidden"
       style={{
-        transform: [{ translateY: visible ? 0 : -60 }],
+        transform: [{ translateY: visible ? 0 : -72 }],
         opacity: visible ? 1 : 0,
         transitionProperty: ['transform', 'opacity'],
         transitionDuration: reduced ? 0 : motion.duration.medium,
         transitionTimingFunction: cssEasing.out,
       }}
     >
-      <View className="h-[46px] flex-row items-center gap-2 px-4">
-        <View className="min-w-0 flex-shrink flex-row items-center gap-1.5">
-          <View className={serving === 0 ? 'opacity-100' : 'opacity-0'}>
-            <ServeDot />
-          </View>
-          <Text variant="label-strong" tone="on-slab" numberOfLines={1}>
-            {names[0]}
-          </Text>
+      <View className="flex-row items-center gap-4 px-4 py-1">
+        <View className="min-w-0 flex-1 gap-1">
+          {([0, 1] as const).map((side) => (
+            <View key={side} className="flex-row items-center gap-2">
+              <View className={serving === side ? 'opacity-100' : 'opacity-0'}>
+                <ServeDot />
+              </View>
+              <Text variant="label-strong" tone="on-slab" numberOfLines={1} className="min-w-0 flex-1">
+                {names[side]}
+              </Text>
+              <View className={cx('h-6 w-8 items-center justify-center', serving === side ? 'bg-pts-serve' : 'bg-pts-rest')}>
+                <RollingNumber value={points[side]} direction={direction} variant="figure-sm" tone="inherit" textClassName={serving === side ? 'text-on-pts-serve' : 'text-on-pts-rest'} />
+              </View>
+            </View>
+          ))}
         </View>
-        <View className="h-[26px] min-w-[30px] items-center justify-center bg-ball px-1">
-          <RollingNumber value={points[0]} direction={direction} variant="figure-sm" tone="on-ball" />
-        </View>
-        <View className="h-[26px] min-w-[30px] items-center justify-center bg-ball px-1">
-          <RollingNumber value={points[1]} direction={direction} variant="figure-sm" tone="on-ball" />
-        </View>
-        <View className="min-w-0 flex-shrink flex-row items-center gap-1.5">
-          <Text variant="label-strong" tone="on-slab" numberOfLines={1}>
-            {names[1]}
-          </Text>
-          <View className={serving === 1 ? 'opacity-100' : 'opacity-0'}>
-            <ServeDot />
-          </View>
-        </View>
-        <View className="ml-auto pl-2">
-          <RollingNumber value={call} direction={direction} variant="figure-sm" tone="on-slab-muted" textClassName="text-[20px] tracking-[0.8px]" />
-        </View>
+        <RollingNumber value={call} direction={direction} variant="figure-sm" tone="on-slab-muted" textClassName="text-2xl tracking-[0.8px]" />
       </View>
     </AnimatedView>
   );

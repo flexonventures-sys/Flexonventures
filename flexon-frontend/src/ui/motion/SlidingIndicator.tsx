@@ -1,4 +1,4 @@
-import { View } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { motion, useReducedMotion } from '@/theme';
 
@@ -17,6 +17,8 @@ export type SlidingIndicatorProps = {
   className?: string;
   /** Classes of a bar inside the moving piece, for an indicator narrower than its slot (`mx-[30%]` is a share of the slot). */
   innerClassName?: string;
+  /** Style of the inner bar (a slanted end). */
+  innerStyle?: StyleProp<ViewStyle>;
   testID?: string;
 };
 
@@ -26,7 +28,15 @@ export type SlidingIndicatorProps = {
  * It sizes itself in percentages, so it needs no measuring and renders
  * correctly in the static export.
  */
-export function SlidingIndicator({ index, count, trackClassName, className, innerClassName, testID }: SlidingIndicatorProps) {
+export function SlidingIndicator({
+  index,
+  count,
+  trackClassName,
+  className,
+  innerClassName,
+  innerStyle,
+  testID,
+}: SlidingIndicatorProps) {
   const reduced = useReducedMotion();
   const slots = Math.max(1, count);
   return (
@@ -42,7 +52,7 @@ export function SlidingIndicator({ index, count, trackClassName, className, inne
           transitionTimingFunction: cssEasing.out,
         }}
       >
-        {innerClassName ? <View className={cx('h-full', innerClassName)} /> : null}
+        {innerClassName ? <View className={cx('h-full', innerClassName)} style={innerStyle} /> : null}
       </AnimatedView>
     </View>
   );

@@ -22,6 +22,7 @@ const {
   cssVariables,
   fontFallbacks,
   fonts,
+  kitStyle,
   letterSpacing,
   radii,
   semanticColorNames,
@@ -45,6 +46,8 @@ const fontSize = Object.fromEntries(
 
 const displayStack = (family) => [family, ...fontFallbacks.display];
 const textStack = (family) => [family, ...fontFallbacks.text];
+// Semibold and bold text fall back to the strong stack first when the style has one (a glyph the text face lacks).
+const strongStack = (family) => [family, ...(fontFallbacks.textStrong ?? fontFallbacks.text)];
 
 /** @type {import('tailwindcss').Config} */
 module.exports = {
@@ -70,9 +73,10 @@ module.exports = {
       // One family per weight: choose the weight by choosing the family.
       display: displayStack(fonts.display),
       'display-black': displayStack(fonts.displayBlack),
+      score: displayStack(fonts.score),
       sans: textStack(fonts.text),
-      'sans-semibold': textStack(fonts.textSemibold),
-      'sans-bold': textStack(fonts.textBold),
+      'sans-semibold': strongStack(fonts.textSemibold),
+      'sans-bold': strongStack(fonts.textBold),
     },
     colors: {
       transparent: 'transparent',
@@ -83,6 +87,16 @@ module.exports = {
       ...staticColors,
     },
     extend: {
+      // Half steps snap to the 4 px grid (tokens.spacing.unit): 1.5 is 8 px, 2.5 is 12 px, 3.5 is 16 px.
+      spacing: {
+        1.5: px(spacing.unit * 2),
+        2.5: px(spacing.unit * 3),
+        3.5: px(spacing.unit * 4),
+      },
+      boxShadow: {
+        // The style's card shadow, per scheme (`--shadow-card` below).
+        card: 'var(--shadow-card)',
+      },
       borderWidth: {
         control: px(borderWidth),
       },
@@ -102,8 +116,8 @@ module.exports = {
   },
   plugins: [
     plugin(({ addBase }) => {
-      const light = cssVariables('light');
-      const dark = cssVariables('dark');
+      const light = { ...cssVariables('light'), '--shadow-card': kitStyle.cardShadow.light };
+      const dark = { ...cssVariables('dark'), '--shadow-card': kitStyle.cardShadow.dark };
       // Native gets its variables from ThemeProvider (`vars()`); the attribute
       // selectors below are web-only.
       const isNative =

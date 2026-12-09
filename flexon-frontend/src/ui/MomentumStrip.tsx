@@ -43,7 +43,7 @@ export function MomentumStrip({ rallies, a, b, animateLast = false, testID }: Mo
         accessible
         role="img"
         accessibilityLabel={`${kit.momentum.label(rallies.length)}: ${a} won ${rallies.filter((r) => r.winner === 'a').length} rallies and ${pointsA} points, ${b} won ${rallies.filter((r) => r.winner === 'b').length} rallies and ${pointsB} points`}
-        className="relative mt-1.5 h-[72px] flex-row gap-[3px]"
+        className="relative mt-1.5 h-[72px] flex-row gap-1"
       >
         <View className="absolute left-0 right-0 top-1/2 -mt-px h-0.5 bg-line" />
         {rallies.map((r, i) => {
@@ -53,7 +53,7 @@ export function MomentumStrip({ rallies, a, b, animateLast = false, testID }: Mo
               <AnimatedView
                 className={cx(
                   'absolute left-0 right-0 rounded-box',
-                  r.winner === 'a' ? 'bg-court-mark' : 'bg-text',
+                  r.winner === 'a' ? 'border border-court-mark bg-side-a' : 'bg-text',
                 )}
                 style={[
                   { height: r.point ? '46%' : '19%', transformOrigin: r.winner === 'a' ? 'bottom' : 'top' },
@@ -69,7 +69,7 @@ export function MomentumStrip({ rallies, a, b, animateLast = false, testID }: Mo
       </View>
       <View className="mt-2.5 flex-row flex-wrap gap-x-3.5 gap-y-1.5">
         <View className="flex-row items-center gap-1.5">
-          <View className="h-2.5 w-2.5 rounded-box bg-court-mark" />
+          <View className="h-2.5 w-2.5 rounded-box border border-court-mark bg-side-a" />
           <Text variant="meta" tone="muted">
             {a}
           </Text>

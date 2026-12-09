@@ -11,7 +11,7 @@ import { View } from 'react-native';
 import { useSession } from '@/api/hooks';
 import { organiserPasswordLogin } from '@/api/organiser-login';
 import { orgOps } from '@/copy/organiser-ops';
-import { Ball, Button, CourtPerspective, Field, Screen, Seg, Text, TextLink } from '@/ui';
+import { BrandMark, Button, CourtPerspective, Field, Screen, Seg, Text, TextLink } from '@/ui';
 
 type As = 'organiser' | 'referee';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -56,21 +56,13 @@ export function LoginScreen() {
         <title>{orgOps.pageTitle}</title>
       </Head>
       <View className="h-14 flex-row items-center gap-2 bg-slab px-4 md:px-6 lg:hidden">
-        <Ball size={26} />
-        <Text variant="display-lg" tone="on-slab" className="font-display-black text-[27px] leading-[27px]">
-          FLEXON
-        </Text>
-        <Text variant="label" tone="on-slab-muted" className="pt-[5px] text-[12px]">
+        <BrandMark onSlab />
+        <Text variant="label" tone="on-slab-muted" className="pt-1 text-2xs">
           {orgOps.login.organiser}
         </Text>
       </View>
       <View className="relative hidden w-[44%] overflow-hidden bg-court px-12 pt-12 lg:flex" aria-hidden>
-        <View className="flex-row items-center gap-2.5">
-          <Ball size={34} />
-          <Text variant="display-lg" tone="on-court" className="font-display-black text-[36px] leading-[36px]">
-            FLEXON
-          </Text>
-        </View>
+        <BrandMark onSlab />
         <Text variant="hero" tone="on-court" className="mt-14 text-[96px] leading-[88px]">
           {'Run\nthe day'}
         </Text>

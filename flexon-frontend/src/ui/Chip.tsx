@@ -42,7 +42,7 @@ export function Chip({ label, selected = false, onPress, disabled = false, tick 
       onPress={onPress}
       className={cx(
         'min-h-[44px] flex-row items-center gap-1.5 self-start rounded-pill border-control px-4',
-        selected ? 'border-text bg-text' : 'border-outline',
+        selected ? 'border-primary bg-primary' : 'border-outline',
         disabled ? 'opacity-50' : undefined,
       )}
     >
@@ -54,15 +54,15 @@ export function Chip({ label, selected = false, onPress, disabled = false, tick 
               : { animationName: popIn, animationDuration: motion.duration.fast, animationTimingFunction: cssEasing.out }
           }
         >
-          <Icon name="tick" size={16} tone="bg" strokeWidth={3} />
+          <Icon name="tick" size={16} tone="on-primary" strokeWidth={3} />
         </AnimatedView>
       ) : null}
-      <Text variant="label" tone="inherit" className={cx('text-[14px]', selected ? 'text-bg' : 'text-text')}>
+      <Text variant="label" tone="inherit" className={cx(selected ? 'text-on-primary' : 'text-text')}>
         {label}
       </Text>
       {note ? (
         <View>
-          <Text variant="caption" tone="inherit" className={cx('font-sans-semibold', selected ? 'text-bg' : 'text-muted')}>
+          <Text variant="caption" tone="inherit" className={cx('font-sans-semibold', selected ? 'text-on-primary' : 'text-muted')}>
             {note}
           </Text>
         </View>

@@ -68,7 +68,7 @@ export function DateField({ label, value, onChange, min, max, hint, error, testI
       {createElement(
         'label',
         { htmlFor: id, style: { display: 'contents' } },
-        <Text variant="label-strong" className="text-[13px]" nativeID={`${id}-label`}>
+        <Text variant="label-strong" nativeID={`${id}-label`}>
           {label}
         </Text>,
       )}
@@ -107,7 +107,7 @@ export function DateField({ label, value, onChange, min, max, hint, error, testI
         })}
       </View>
       {error ? (
-        <Text nativeID={described} role="alert" aria-live="assertive" variant="label" tone="live" className="text-[13.5px]">
+        <Text nativeID={described} role="alert" aria-live="assertive" variant="label" tone="live">
           {error}
         </Text>
       ) : hint ? (

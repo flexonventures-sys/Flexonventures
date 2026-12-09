@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import Animated, { useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 
-import { useReducedMotion, useTheme } from '@/theme';
+import { kitStyle, useReducedMotion, useTheme } from '@/theme';
 
 import { Text } from '../Text';
 import { easing } from '../motion/easing';
@@ -69,9 +69,9 @@ export function CountdownRing({ secondsLeft, totalSeconds, caption, accessibilit
       </Svg>
       <View className="absolute inset-0 items-center justify-center">
         <Text
-          variant="display-lg"
+          variant="num-lg"
           tone="ball"
-          className="font-display-black text-[36px] leading-[36px]"
+          className={kitStyle.numerals === 'score' ? 'text-display-title' : 'font-display-black text-display-section-md leading-[36px]'}
           role="timer"
           accessibilityLabel={`${accessibilityLabel}: ${time}`}
         >

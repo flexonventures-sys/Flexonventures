@@ -90,7 +90,7 @@ export function Rail<T>({
         testID={testID ? `${testID}-list` : undefined}
       />
       {overflow ? (
-        <View aria-hidden className="h-[18px] flex-row gap-[5px] pt-3" style={{ paddingLeft: inset }}>
+        <View aria-hidden className="h-[18px] flex-row gap-1 pt-3" style={{ paddingLeft: inset }}>
           {data.map((item, i) => {
             const on = i === index;
             // The width steps at once; only the fill fades (opacity), so no layout property animates.
@@ -102,7 +102,7 @@ export function Rail<T>({
                 style={{ width: on ? 18 : 6 }}
               >
                 <AnimatedView
-                  className={cx('h-full w-full rounded-pill', onSlab ? 'bg-ball' : 'bg-text')}
+                  className={cx('h-full w-full rounded-pill', onSlab ? 'bg-ball' : 'bg-primary')}
                   style={{
                     opacity: on ? 1 : 0,
                     transitionProperty: 'opacity',
