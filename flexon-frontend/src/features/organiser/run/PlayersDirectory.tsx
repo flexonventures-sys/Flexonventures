@@ -13,7 +13,7 @@ import { run } from '@/copy/organiser-run';
 import { formatDate } from '@/lib/format';
 import { formatInr } from '@/lib/money';
 import { breakpoints } from '@/theme';
-import { Avatar, Button, DateField, Empty, Field, PhoneInput, PressScale, Seg, Sheet, Tag, Text, cx } from '@/ui';
+import { Avatar, Button, DateField, Empty, Field, PhoneInput, PressScale, Seg, Sheet, Switch, Tag, Text, cx } from '@/ui';
 
 import { useFormErrors } from '../errors';
 
@@ -50,6 +50,7 @@ function EditSheet({ profile, onClose, onDone }: { profile: Profile; onClose: ()
   const [gender, setGender] = useState(p.gender);
   const [email, setEmail] = useState(c.email ?? '');
   const [dob, setDob] = useState(c.dateOfBirth ?? '');
+  const [listed, setListed] = useState(c.isHidden !== true);
   const [errors, setErrors, clearError] = useFormErrors<'name' | 'email' | 'form'>();
   const save = async () => {
     const next = { name: name.trim() ? undefined : d.nameError, email: email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim()) ? d.emailError : undefined };
@@ -60,6 +61,7 @@ function EditSheet({ profile, onClose, onDone }: { profile: Profile; onClose: ()
       ...(gender !== p.gender ? { gender } : {}),
       ...(email.trim() !== (c.email ?? '') ? { email: email.trim() || null } : {}),
       ...(dob !== (c.dateOfBirth ?? '') ? { dateOfBirth: dob || null } : {}),
+      ...(listed !== (c.isHidden !== true) ? { isHidden: !listed } : {}),
     };
     if (Object.keys(patch).length === 0) return onDone(d.unchanged);
     try {
@@ -106,6 +108,7 @@ function EditSheet({ profile, onClose, onDone }: { profile: Profile; onClose: ()
           testID="dir-edit-email"
         />
         <DateField label={d.dob} value={dob} onChange={setDob} testID="dir-edit-dob" />
+        <Switch label={d.listed} detail={d.listedDetail} value={listed} onChange={setListed} testID="dir-edit-listed" />
         {errors.form ? (
           <Text variant="label" tone="live" role="alert" testID="dir-edit-error">
             {errors.form}
@@ -274,6 +277,7 @@ function PlayerRow({ profile, selected, onPress }: { profile: Profile; selected:
           {[mobile, run.directory.area(player.area)].filter(Boolean).join(', ')}
         </Text>
       </View>
+      {profile.contact.isHidden === true ? <Tag label={run.directory.hiddenTag} testID={`dir-hidden-${player.id}`} /> : null}
       {isRated(player) ? (
         <Text variant="display-sm" numeric>
           {run.directory.rating(player.rating)}

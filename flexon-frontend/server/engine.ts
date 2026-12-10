@@ -117,6 +117,10 @@ export function runCall(store: { db: Db }, input: { method: string; input: unkno
 
   const parsed = spec.input.safeParse(input.input);
   if (!parsed.success) return none(validationError(parsed.error));
+  // Until Razorpay is connected (BLOCKED above), a registration form never collects the fee online: an entry is
+  // then settled without an order (confirmed, or sent for review) and the organiser takes the fee at the venue.
+  const sent = parsed.data as { form?: { controls?: { collectsFee?: boolean } } } | null;
+  if (sent?.form?.controls?.collectsFee === true) sent.form.controls.collectsFee = false;
 
   const work: Db = structuredClone(store.db);
   const events: { channel: string; event: unknown }[] = [];

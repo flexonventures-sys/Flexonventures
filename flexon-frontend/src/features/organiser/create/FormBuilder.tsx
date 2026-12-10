@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { onlinePayments } from '@/api/capabilities';
 import type { TournamentType } from '@/contract';
 import { oc } from '@/copy/organiser-create';
 import { Button, Checkbox, DateField, Field, Seg, Select, Sheet, Tag, Text } from '@/ui';
@@ -300,8 +301,9 @@ export function FormBuilder({
         <Checkbox
           testID="controls-fee"
           label={f.collectsFee}
-          detail={f.collectsFeeDetail}
-          checked={controls.collectsFee}
+          detail={onlinePayments ? f.collectsFeeDetail : f.collectsFeeLater}
+          checked={onlinePayments && controls.collectsFee}
+          disabled={!onlinePayments}
           onChange={(collectsFee) => setControls({ collectsFee })}
         />
         {type === 'doubles' ? (

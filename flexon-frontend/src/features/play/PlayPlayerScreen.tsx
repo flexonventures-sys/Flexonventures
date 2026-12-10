@@ -150,9 +150,11 @@ function Profile({ p }: { p: PlayerView }) {
                 <Text variant="title" tone="on-slab" heading={1} testID="player-name">
                   {p.name}
                 </Text>
-                <Text variant="body" tone="on-slab-muted" testID="player-area">
-                  {p.area}
-                </Text>
+                {p.area ? (
+                  <Text variant="body" tone="on-slab-muted" testID="player-area">
+                    {p.area}
+                  </Text>
+                ) : null}
               </View>
             </View>
             {isRated(p) ? (

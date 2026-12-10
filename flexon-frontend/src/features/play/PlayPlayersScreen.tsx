@@ -43,9 +43,9 @@ function PlayerRow({ p, rank }: { p: PlayerView; rank: number }) {
         </Text>
         {/* Only the words may be cut; the numbers have their own columns (never truncate a number). */}
         <Text variant="meta" tone="muted" numberOfLines={1}>
-          {rated ? null : <Text variant="meta" tone="muted" className="md:hidden">{`${play.player.unrated}, `}</Text>}
+          {rated ? null : <Text variant="meta" tone="muted" className="md:hidden">{`${play.player.unrated}${p.area ? ', ' : ''}`}</Text>}
           {`${p.area}`}
-          {rated ? <Text variant="meta" tone="muted" className="md:hidden">{`, ${play.players.titles(p.stats.titles)}`}</Text> : null}
+          {rated ? <Text variant="meta" tone="muted" className="md:hidden">{`${p.area ? ', ' : ''}${play.players.titles(p.stats.titles)}`}</Text> : null}
         </Text>
       </View>
       <View className="w-12 items-end md:w-24">

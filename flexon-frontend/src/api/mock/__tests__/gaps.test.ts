@@ -245,6 +245,28 @@ describe('organiser: running tabs', () => {
     expect((await mock.player('+919876500099')).playerId).toBe('ts');
   });
 
+  it('ORG-064: an organiser leaves a player out of public lists and back; the profile stays and a player cannot hide', async () => {
+    const mock = createTestMock();
+    const { api } = mock;
+    const names = async () => (await must(api.players.list({ limit: 100 }))).items.map((p) => p.id);
+    expect(await names()).toContain('as');
+    await mock.player(AARAV);
+    // A player's own profile edit has no such field: it is dropped, and they stay listed.
+    await must(api.players.updateMe({ isHidden: true } as never));
+    expect(await names()).toContain('as');
+    await mock.organiser();
+    const hidden = await must(api.players.update({ playerId: 'as', patch: { isHidden: true } }));
+    expect(hidden.contact.isHidden).toBe(true);
+    expect(await names()).not.toContain('as');
+    expect((await must(api.players.list({ query: 'Aarav' }))).items).toEqual([]);
+    expect((await must(api.players.get({ playerId: 'as' }))).name).toBe('Aarav Sen');
+    expect((await must(api.players.listAll({ query: 'Aarav' }))).items[0]?.contact.isHidden).toBe(true);
+    const [edit] = (await must(api.audit.list({ action: 'player_edit' }))).items;
+    expect([edit?.before, edit?.after]).toEqual([{ isHidden: null }, { isHidden: true }]);
+    await must(api.players.update({ playerId: 'as', patch: { isHidden: false } }));
+    expect(await names()).toContain('as');
+  });
+
   it('teams by owner: the teams a player owns, found by account or registered mobile', async () => {
     const mock = createTestMock();
     await mock.organiser();

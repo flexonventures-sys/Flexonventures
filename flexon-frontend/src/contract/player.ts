@@ -51,6 +51,11 @@ export const PlayerContactSchema = z.object({
   tshirtSize: TshirtSizeSchema.nullable(),
   club: z.string().max(80).nullable(),
   emergencyContact: z.string().max(120).nullable(),
+  /**
+   * Set by an organiser: the player is left out of public player lists (top players, the players page, search).
+   * Their profile, entries and results are kept. Absent means shown.
+   */
+  isHidden: z.boolean().optional(),
 });
 export type PlayerContact = z.infer<typeof PlayerContactSchema>;
 
@@ -103,7 +108,11 @@ export const MyProfileSchema = z.object({ player: PlayerSchema, contact: PlayerC
 /** ORG-064: the organiser's directory, by name, mobile or area. */
 export const PlayerDirectoryFilterSchema = z.object({ query: z.string().max(60).optional() });
 /** ORG-064: the organiser changes a player's details; only the fields sent change. The mobile has its own method. */
-export const UpdatePlayerInputSchema = z.object({ playerId: PlayerIdSchema, patch: z.lazy(() => UpdateMyProfileInputSchema) });
+export const UpdatePlayerInputSchema = z.object({
+  playerId: PlayerIdSchema,
+  /** The player's own fields, and `isHidden` (public player lists), which only an organiser sets. */
+  patch: z.lazy(() => UpdateMyProfileInputSchema.extend({ isHidden: z.boolean().optional() })),
+});
 /** ORG-064 step 4: a new login mobile for a player, with a reason; the old number no longer logs in. */
 export const ChangeMobileInputSchema = z.object({ playerId: PlayerIdSchema, mobile: PhoneSchema, reason: z.string().trim().min(3).max(200) });
 export type MyProfile = z.infer<typeof MyProfileSchema>;

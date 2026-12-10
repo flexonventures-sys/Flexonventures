@@ -2819,6 +2819,7 @@ string
   tshirtSize: TshirtSize | null;
   club: string | null;
   emergencyContact: string | null;
+  isHidden?: boolean;
 }
 ```
 

@@ -313,6 +313,7 @@ export const oc = {
     fullOptions: { waitlist: 'Start a waitlist', close: 'Close it' },
     collectsFee: 'Collect the fee with Razorpay',
     collectsFeeDetail: 'Players pay by UPI, card or net banking when they enter.',
+    collectsFeeLater: 'Online payment is being connected. For now entries are confirmed without paying online, and you take the fee at the venue.',
     partnerRequests: 'Let players ask for a partner',
     partnerRequestsDetail: 'You pair them before the draw.',
     refunds: 'Refunds',

@@ -31,6 +31,7 @@ import {
   type ScoringRules,
   type TournamentType,
 } from '@/contract';
+import { onlinePayments } from '@/api/capabilities';
 import { oc } from '@/copy/organiser-create';
 import { defaultRules, timeoutsForTarget } from '@/lib/scoring';
 
@@ -354,7 +355,7 @@ function defaultForm(type: TournamentType, today: string): FormItem {
       closesOn: '',
       approval: 'manual',
       whenFull: 'waitlist',
-      collectsFee: true,
+      collectsFee: onlinePayments,
       refundPolicy: 'until_close',
       allowsPartnerRequests: type === 'doubles',
     },

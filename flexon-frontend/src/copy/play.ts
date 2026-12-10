@@ -227,7 +227,7 @@ export const play = {
     winRate: 'Win rate',
     rank: (n: number) => `Rank ${n}`,
     row: (rank: number, name: string, area: string, rating: string, rate: number, titles: number) =>
-      `${rank}. ${name}, ${area}. Flexon rating ${rating}, win rate ${rate}%, ${titles} ${titles === 1 ? 'title' : 'titles'}`,
+      `${rank}. ${name}${area ? `, ${area}` : ''}. Flexon rating ${rating}, win rate ${rate}%, ${titles} ${titles === 1 ? 'title' : 'titles'}`,
     more: 'Show more players',
   },
   player: {

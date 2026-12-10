@@ -239,7 +239,7 @@ function FeaturePlayer({ p }: { p: PlayerView }) {
     <Pressable
       role="link"
       testID={`top-player-${p.id}`}
-      accessibilityLabel={`1. ${p.name}, ${p.area}. ${play.home.flexonRating} ${ratingText(p)}, ${play.home.winRateLabel} ${rate}%`}
+      accessibilityLabel={`1. ${p.name}${p.area ? `, ${p.area}` : ''}. ${play.home.flexonRating} ${ratingText(p)}, ${play.home.winRateLabel} ${rate}%`}
       onPress={() => router.push(playerHref(p.id))}
       className="h-full rounded-tile bg-slab p-4"
     >
@@ -247,12 +247,14 @@ function FeaturePlayer({ p }: { p: PlayerView }) {
         <View className="min-w-0 flex-shrink flex-row items-center gap-3">
           <Avatar name={p.name} size="lg" />
           <View className="min-w-0 flex-shrink">
-            <Text variant="card" tone="on-slab" numberOfLines={1}>
+            <Text variant="card" tone="on-slab" numberOfLines={2}>
               {p.name}
             </Text>
-            <Text variant="meta" tone="on-slab-muted">
-              {p.area}
-            </Text>
+            {p.area ? (
+              <Text variant="meta" tone="on-slab-muted">
+                {p.area}
+              </Text>
+            ) : null}
           </View>
         </View>
         <View className="items-end">
@@ -261,7 +263,7 @@ function FeaturePlayer({ p }: { p: PlayerView }) {
               {p.rating.toFixed(2)}
             </Text>
           ) : (
-            <Text variant="card" tone="ball">
+            <Text variant="label-strong" tone="ball">
               {play.player.unrated}
             </Text>
           )}
@@ -320,6 +322,12 @@ function TopPlayers() {
   const router = useRouter();
   const q = useApiQuery('players', 'list', { sort: 'win_rate', limit: 8 });
   const list = q.data?.items ?? [];
+  // The leader gets the big card only once they have played; new accounts all show as equal cards.
+  const lead = list[0] !== undefined && list[0].stats.played > 0 ? list[0] : null;
+  const rest = lead ? list.slice(1) : list;
+  const first = lead ? 2 : 1;
+  // No listed player yet: the section stays out of the page (the players page says so itself).
+  if (q.isSuccess && list.length === 0) return null;
   return (
     <View className="pt-10" testID="top-players">
       <Wrap>
@@ -337,19 +345,19 @@ function TopPlayers() {
         <>
           {/* Phones: the leader's card full width, the rest in a rail. */}
           <View className="md:hidden">
-            {list[0] ? (
+            {lead ? (
               <Wrap className="mb-2.5">
-                <FeaturePlayer p={list[0]} />
+                <FeaturePlayer p={lead} />
               </Wrap>
             ) : null}
-            <Rail title={play.home.topPlayers} data={list.slice(1)} keyExtractor={(p) => p.id} itemWidth={160} renderItem={(p, i) => <PlayerCard p={p} rank={i + 2} />} />
+            <Rail title={play.home.topPlayers} data={rest} keyExtractor={(p) => p.id} itemWidth={160} renderItem={(p, i) => <PlayerCard p={p} rank={i + first} />} />
           </View>
           {/* From 768: one grid, the leader's card two columns wide. */}
           <Wrap className="hidden md:flex">
             <View role="list" accessibilityLabel={play.home.topPlayers} className="-mx-1.5 flex-row flex-wrap">
               {list.map((p, i) => (
-                <View key={p.id} role="listitem" className={i === 0 ? 'w-full p-1.5 lg:w-2/5' : 'w-1/3 p-1.5 lg:w-1/5'}>
-                  {i === 0 ? <FeaturePlayer p={p} /> : <PlayerCard p={p} rank={i + 1} />}
+                <View key={p.id} role="listitem" className={p === lead ? 'w-full p-1.5 lg:w-2/5' : 'w-1/3 p-1.5 lg:w-1/5'}>
+                  {p === lead ? <FeaturePlayer p={p} /> : <PlayerCard p={p} rank={i + 1} />}
                 </View>
               ))}
             </View>

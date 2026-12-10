@@ -24,14 +24,14 @@ const profileOf = (ctx: Ctx, player: Player) => ({ player: { ...player, photoUrl
 
 /** Puts the fields sent onto the profile and its contact; the account's name follows the profile's. */
 function patchProfile(ctx: Ctx, player: Player, contact: PlayerContact, input: { email?: string | null | undefined; photoId?: MediaId | null | undefined } & Record<string, unknown>): void {
-  const { email, dateOfBirth, tshirtSize, club, emergencyContact, photoId, ...profile } = input;
+  const { email, dateOfBirth, tshirtSize, club, emergencyContact, isHidden, photoId, ...profile } = input;
   if (photoId !== undefined) {
     if (profile.photoUrl !== undefined) fail('validation', 'Send a photo id or a photo URL, not both', 'photoId');
     // PLAY-045: an uploaded profile photo of this player, kept as `photoUrl` reads it.
     profile.photoUrl = photoId === null ? null : profilePhoto(ctx, player.id, photoId);
   }
   Object.assign(player, Object.fromEntries(Object.entries(profile).filter(([, value]) => value !== undefined)));
-  Object.assign(contact, Object.fromEntries(Object.entries({ email, dateOfBirth, tshirtSize, club, emergencyContact }).filter(([, value]) => value !== undefined)));
+  Object.assign(contact, Object.fromEntries(Object.entries({ email, dateOfBirth, tshirtSize, club, emergencyContact, isHidden }).filter(([, value]) => value !== undefined)));
   if (email !== undefined) contact.emailVerifiedAt = null;
   const user = ctx.db.users.find((u) => u.playerId === player.id);
   if (user) user.name = player.name;
@@ -70,8 +70,10 @@ const DEPTH = ['group', 'quarter_final', 'semi_final', 'final'] as const;
 export const players: Handlers<'players'> = {
   list: (input, ctx) => {
     const sort = input.sort ?? 'win_rate';
+    // An organiser can leave a player out of public lists; the profile itself stays.
+    const hidden = new Set(ctx.db.contacts.filter((c) => c.isHidden === true).map((c) => c.playerId));
     const found = ctx.db.players
-      .filter((p) => includesText(`${p.name} ${p.area}`, input.query))
+      .filter((p) => !hidden.has(p.id) && includesText(`${p.name} ${p.area}`, input.query))
       // D-28: a ranking (by rating or win rate) puts players not rated yet after every rated one.
       .sort((a, b) => (sort === 'name' ? 0 : Number(isRated(b)) - Number(isRated(a)) || (sort === 'rating' ? b.rating - a.rating : winRate(b) - winRate(a))) || (a.name < b.name ? -1 : 1));
     const { items, ...rest } = page(found, input);

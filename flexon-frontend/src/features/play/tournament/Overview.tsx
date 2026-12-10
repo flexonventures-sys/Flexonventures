@@ -161,7 +161,7 @@ function PartnersWanted({ t }: { t: TournamentView }) {
               <View className="min-w-0 flex-1">
                 <Text variant="body-strong">{r.player.name}</Text>
                 <Text variant="meta" tone="muted">
-                  {`${r.area}, ${play.tournament.rating(r.rating.toFixed(2))}`}
+                  {[r.area, play.tournament.rating(r.rating.toFixed(2))].filter(Boolean).join(', ')}
                 </Text>
               </View>
             </View>
