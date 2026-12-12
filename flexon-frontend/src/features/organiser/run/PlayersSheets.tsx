@@ -1,23 +1,97 @@
 /** The Players tab's sheets: Add an entry at the desk, Edit entry, and the seed order. */
+import { useRouter, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { useApiMutation, useApiQuery } from '@/api/hooks';
+import { useApiInfiniteQuery, useApiMutation, useApiQuery, type OutputOf } from '@/api/hooks';
 import { run } from '@/copy/organiser-run';
 import { formatInr } from '@/lib/money';
-import { Button, Checkbox, Chip, Field, Icon, PhoneInput, Seg, Sheet, Text } from '@/ui';
+import { Button, Checkbox, Chip, Field, Icon, PhoneInput, Seg, Sheet, Tag, Text, cx } from '@/ui';
 
-import { Note, entryName, mobileOf, reasonOf, useRatings, type CategoryView, type EntryView, type TournamentView } from './shared';
+import { Note, entryName, mobileOf, phoneText, reasonOf, useAll, useRatings, type CategoryView, type EntryView, type TournamentView } from './shared';
 
 type Person = { name: string; digits: string };
 const blank: Person = { name: '', digits: '' };
+type Account = OutputOf<'players', 'listAll'>['items'][number];
+
+/** One player of a desk entry: an existing account, found by name, mobile or email; already entered ones are shown but cannot be picked. */
+function AccountPicker({ index, picked, taken, onPick, error }: { index: number; picked: Account | null; taken: Set<string>; onPick: (a: Account | null) => void; error?: string }) {
+  const a = run.addEntry;
+  const [query, setQuery] = useState('');
+  const q = query.trim();
+  const searchable = q.replace(/\D/g, '').length >= 4 || q.replace(/[^\p{L}]/gu, '').length >= 2;
+  const found = useApiQuery('players', 'listAll', { query: q, limit: 8 }, { enabled: searchable && picked === null });
+  if (picked) {
+    return (
+      <View className="mb-4 flex-row items-center gap-3 border border-line px-3 py-2" testID={`add-picked-${index}`}>
+        <View className="min-w-0 flex-1">
+          <Text variant="meta" tone="muted">
+            {a.picked(index + 1)}
+          </Text>
+          <Text variant="body-strong" numberOfLines={1}>
+            {picked.player.name}
+          </Text>
+          <Text variant="meta" tone="muted" numberOfLines={1} numeric>
+            {[phoneText(picked.contact.mobile), picked.contact.email].filter(Boolean).join(', ')}
+          </Text>
+        </View>
+        <Button label={a.change} size="sm" variant="outline" onPress={() => onPick(null)} testID={`add-change-${index}`} />
+      </View>
+    );
+  }
+  const items = found.data?.items ?? [];
+  return (
+    <View className="mb-4 gap-2">
+      <Field label={a.find(index + 1)} value={query} onChangeText={setQuery} autoCorrect={false} autoCapitalize="none" error={error} testID={`add-find-${index}`} />
+      {!q ? null : !searchable ? (
+        <Text variant="meta" tone="muted">
+          {a.typeMore}
+        </Text>
+      ) : found.isPending ? null : items.length === 0 ? (
+        <Text variant="meta" tone="muted" testID={`add-nomatch-${index}`}>
+          {a.noMatch}
+        </Text>
+      ) : (
+        <View role="list" className="border border-line-soft">
+          {items.map((it) => {
+            const isTaken = taken.has(it.player.id);
+            const unverified = it.contact.mobileVerifiedAt === null && it.contact.emailVerifiedAt === null && !it.player.isMobileVerified;
+            return (
+              <Pressable
+                key={it.player.id}
+                role="button"
+                disabled={isTaken}
+                accessibilityState={{ disabled: isTaken }}
+                accessibilityLabel={it.player.name}
+                onPress={() => onPick(it)}
+                className={cx('min-h-touch flex-row items-center gap-3 border-b border-line-soft px-3 py-2', isTaken && 'opacity-50')}
+                testID={`add-option-${index}-${it.player.id}`}
+              >
+                <View className="min-w-0 flex-1">
+                  <Text variant="body-strong" numberOfLines={1}>
+                    {it.player.name}
+                  </Text>
+                  <Text variant="meta" tone="muted" numberOfLines={1} numeric>
+                    {[phoneText(it.contact.mobile), it.contact.email].filter(Boolean).join(', ')}
+                  </Text>
+                </View>
+                {isTaken ? <Tag label={a.entered} /> : unverified ? <Tag label={a.unverified} tone="line" /> : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+}
 
 export function AddEntrySheet({ tournament, categoryId, onClose, onDone }: { tournament: TournamentView; categoryId: string | null; onClose: () => void; onDone: (message: string) => void }) {
   const [chosen, setChosen] = useState(categoryId ?? tournament.categories[0]?.id ?? '');
   const category = tournament.categories.find((c) => c.id === chosen);
   const isTeam = category?.discipline === 'team';
   const count = category?.discipline === 'singles' ? 1 : isTeam ? 0 : 2;
-  const [people, setPeople] = useState<Person[]>([blank, blank]);
+  const router = useRouter();
+  const [people, setPeople] = useState<(Account | null)[]>([null, null]);
   const [teamName, setTeamName] = useState('');
   const [paid, setPaid] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -28,20 +102,20 @@ export function AddEntrySheet({ tournament, categoryId, onClose, onDone }: { tou
   const add = useApiMutation('entries', 'addAtDesk');
   const closesWhenFull = form.data?.controls.whenFull === 'close' && category?.places.isFull === true;
 
-  const set = (i: number, patch: Partial<Person>) => {
-    setPeople((now) => now.map((p, j) => (j === i ? { ...p, ...patch } : p)));
-    const keys = [...('name' in patch ? [`name${i}`] : []), ...('digits' in patch ? [`mobile${i}`] : [])];
-    setErrors((e) => (keys.some((k) => e[k]) ? Object.fromEntries(Object.entries(e).filter(([k]) => !keys.includes(k))) : e));
+  // Players already entered in this category: shown in the search, never picked twice.
+  const entered = useAll(useApiInfiniteQuery('entries', 'list', { tournamentId: tournament.id, categoryId: chosen, limit: 100 }, { enabled: !isTeam && chosen !== '' }));
+  const set = (i: number, account: Account | null) => {
+    setPeople((now) => now.map((p, j) => (j === i ? account : p)));
+    setErrors(({ [`player${i}`]: _gone, ...rest }) => rest);
     setFormError(null);
     setException(null);
   };
+  const takenFor = (i: number) => new Set([...entered.filter((e) => e.status !== 'withdrawn' && e.status !== 'rejected').flatMap((e) => e.players.map((p) => p.id)), ...people.filter((p, j) => j !== i && p !== null).map((p) => p?.player.id ?? '')]);
   const submit = (allowException = false) => {
     const next: Record<string, string> = {};
-    const players = people.slice(0, count).map((p, i) => {
-      if (!p.name.trim()) next[`name${i}`] = run.addEntry.nameNeeded;
-      const mobile = mobileOf(p.digits);
-      if (!mobile) next[`mobile${i}`] = run.addEntry.mobileNeeded;
-      return { name: p.name.trim(), mobile: mobile ?? '' };
+    const playerIds = people.slice(0, count).map((p, i) => {
+      if (!p) next[`player${i}`] = run.addEntry.pickNeeded;
+      return p?.player.id ?? '';
     });
     if (isTeam && teamName.trim().length < 2) next.team = run.addTeam.nameNeeded;
     setErrors(next);
@@ -49,7 +123,7 @@ export function AddEntrySheet({ tournament, categoryId, onClose, onDone }: { tou
     if (Object.keys(next).length > 0 || !category) return;
     if (closesWhenFull) return setFormError(run.addEntry.full);
     add.mutate(
-      { tournamentId: tournament.id, categoryId: category.id, players: isTeam ? [] : players, teamName: isTeam ? teamName.trim() : null, isPaidAtDesk: paid, ...(allowException ? { allowException: true } : {}) },
+      { tournamentId: tournament.id, categoryId: category.id, players: [], ...(isTeam ? {} : { playerIds }), teamName: isTeam ? teamName.trim() : null, isPaidAtDesk: paid, ...(allowException ? { allowException: true } : {}) },
       {
         onSuccess: (entry) => {
           onDone(run.addEntry.added(entryName(entry), entry.isPaidAtDesk));
@@ -88,6 +162,7 @@ export function AddEntrySheet({ tournament, categoryId, onClose, onDone }: { tou
             selected={c.id === chosen}
             onPress={() => {
               setChosen(c.id);
+              setPeople([null, null]);
               setFormError(null);
               setException(null);
             }}
@@ -108,11 +183,9 @@ export function AddEntrySheet({ tournament, categoryId, onClose, onDone }: { tou
         />
       ) : null}
       {people.slice(0, count).map((p, i) => (
-        <View key={i} className="mb-4 gap-3">
-          <Field label={run.addEntry.player(i + 1)} value={p.name} onChangeText={(name) => set(i, { name })} error={errors[`name${i}`]} autoComplete="name" testID={`add-name-${i}`} />
-          <PhoneInput label={run.addEntry.mobile(i + 1)} value={p.digits} onChangeDigits={(digits) => set(i, { digits })} error={errors[`mobile${i}`]} testID={`add-mobile-${i}`} />
-        </View>
+        <AccountPicker key={`${chosen}-${i}`} index={i} picked={p} taken={takenFor(i)} onPick={(acc) => set(i, acc)} error={errors[`player${i}`]} />
       ))}
+      {isTeam ? null : <Button label={run.addEntry.addAccount} icon="plus" size="sm" variant="ghost" className="self-start" onPress={() => router.push('/organiser/players' as Href)} testID="add-new-account" />}
       <View className="mt-4 border border-line px-3 py-1">
         <Checkbox label={run.addEntry.paidDesk} detail={run.addEntry.paidDeskDetail} checked={paid} onChange={setPaid} testID="add-paid" />
       </View>

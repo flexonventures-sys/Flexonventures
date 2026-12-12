@@ -192,6 +192,7 @@ import {
   UpdateBusinessInputSchema,
   UpdateTickerSettingsInputSchema,
   UpdatePlayerInputSchema,
+  CreatePlayerInputSchema,
   UpdateSquadPlayerInputSchema,
   UpdateStreamsInputSchema,
   UpdateTeamInputSchema,
@@ -418,7 +419,13 @@ export const apiSpec = {
     /** The organiser's players directory (ORG-064): every profile with its private details, by name, mobile or area. Organiser only. */
     listAll: read(paged(PlayerDirectoryFilterSchema.shape), pageOf(MyProfileSchema), organiser),
     /** Changes a player's details; only the fields sent change; the old and new values are logged. Organiser only. */
-    update: write(UpdatePlayerInputSchema, MyProfileSchema, organiser),
+    update: write(UpdatePlayerInputSchema, MyProfileSchema, organiser, ['conflict']),
+    /**
+     * Makes a player account by hand (ORG-064): name, gender, and a mobile, an email or both, all unverified until
+     * the player logs in with them, which opens this account. A mobile or email another account has is `conflict`.
+     * Logged as `player_edit`. Organiser only.
+     */
+    create: write(CreatePlayerInputSchema, MyProfileSchema, organiser, ['conflict']),
     /**
      * Gives a player a new login mobile with a reason (ORG-064 step 4): the old number no longer logs in, and the
      * change is logged. A mobile another player has is `conflict`. Safe to repeat. Organiser only.

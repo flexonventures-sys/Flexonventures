@@ -140,6 +140,11 @@ export function createTestMock(options: MockOptions = {}) {
 }
 export type TestMock = ReturnType<typeof createTestMock>;
 
+/** Makes player accounts (as the organiser) for desk entries, which only tag accounts that exist. */
+export async function accounts(api: TestClient, people: readonly (readonly [name: string, mobile: string, gender?: 'M' | 'F'])[]) {
+  for (const [name, mobile, gender] of people) await must(api.players.create({ name, mobile, email: null, gender: gender ?? 'M' }));
+}
+
 /** Scores rallies for one side until the match is over, as the device `deviceId`. */
 export async function playOut(mock: Pick<TestMock, 'api' | 'controls'>, matchId: string, deviceId: string, winner: 0 | 1 = 0) {
   let state = await must(mock.api.scoring.claim({ matchId, deviceId }));

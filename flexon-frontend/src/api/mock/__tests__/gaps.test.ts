@@ -4,7 +4,7 @@
  */
 import { createMemoryStorage } from '../../../storage/memory';
 
-import { AARAV, KABIR, MINUTE, NEW_MOBILE, TANVI, codeOf, createHub, createTestMock, draft, must, photo, playOut, refusal } from './harness';
+import { AARAV, KABIR, MINUTE, NEW_MOBILE, TANVI, accounts, codeOf, createHub, createTestMock, draft, must, photo, playOut, refusal } from './harness';
 
 const DEVICE = 'ref-phone-1';
 const rally = async (mock: ReturnType<typeof createTestMock>, matchId: string, seq: number, extra: Record<string, unknown> = { type: 'rally', winner: 0 }) =>
@@ -152,6 +152,7 @@ describe('organiser: tournament creator', () => {
     expect(seen.find((c) => c.id === 'diwali-md35')?.ineligibleReason).toBe('rating_above_ceiling');
     await mock.organiser();
     // New players start at 3.00, above the 2.50 ceiling.
+    await accounts(api, [['Om Rai', '+919876500081'], ['Dev Rai', '+919876500082']]);
     const desk = { tournamentId: 'diwali', categoryId: 'diwali-md35', players: [{ name: 'Om Rai', mobile: '+919876500081' }, { name: 'Dev Rai', mobile: '+919876500082' }], teamName: null, isPaidAtDesk: false };
     expect(await refusal(api.entries.addAtDesk(desk))).toMatchObject({ code: 'not_eligible', params: { reason: 'rating_above_ceiling' } });
     const taken = await must(api.entries.addAtDesk({ ...desk, allowException: true }));
@@ -169,6 +170,7 @@ describe('organiser: tournament creator', () => {
     const cup = await must(api.tournaments.create(draft({ format: { ...base, stage: 'ko', thirdPlace: 'match', minRestMinutes: 20 } })));
     const category = cup.categories[0]?.id ?? '';
     const pairs = [['Om Rai', '+919876500011', 'Dev Rai', '+919876500012'], ['Jai Sethi', '+919876500013', 'Ravi Sethi', '+919876500014'], ['Ali Khan', '+919876500015', 'Zain Khan', '+919876500016'], ['Bo Das', '+919876500017', 'Cy Das', '+919876500018']];
+    await accounts(api, pairs.flatMap(([a, am, b, bm]) => [[a ?? '', am ?? ''], [b ?? '', bm ?? '']] as const));
     for (const [a, am, b, bm] of pairs) await must(api.entries.addAtDesk({ tournamentId: cup.id, categoryId: category, players: [{ name: a ?? '', mobile: am ?? '' }, { name: b ?? '', mobile: bm ?? '' }], teamName: null, isPaidAtDesk: true }));
     await must(api.tournaments.setEntriesClosed({ tournamentId: cup.id, isClosed: true }));
     expect((await must(api.draw.generate({ categoryId: category, groupCount: 1, qualifiersPerGroup: 1 }))).thirdPlace).toBe('match');
@@ -279,6 +281,7 @@ describe('organiser: running tabs', () => {
     const { api } = mock;
     await mock.organiser();
     const before = (await must(api.alerts.listOutbox({ limit: 100 }))).total;
+    await accounts(api, [['Rohit Verma', '+919876511111'], ['Nisha Verma', '+919876522222', 'F'], ['Om Rai', '+919876500071'], ['Ila Rai', '+919876500072', 'F']]);
     await must(api.entries.addAtDesk({ tournamentId: 'diwali', categoryId: 'diwali-xd30', players: [{ name: 'Rohit Verma', mobile: '+919876511111' }, { name: 'Nisha Verma', mobile: '+919876522222' }], teamName: null, isPaidAtDesk: true, allowException: true }));
     const sent = (await must(api.alerts.listOutbox({ limit: 100 }))).items.slice(0, (await must(api.alerts.listOutbox({ limit: 100 }))).total - before);
     expect(sent.filter((m) => m.kind === 'entry_confirmation').map((m) => m.sentTo).sort()).toEqual(['+91 •••••• 1111', '+91 •••••• 2222']);

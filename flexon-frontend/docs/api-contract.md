@@ -4,7 +4,7 @@
 
 Every view of the web app reads and writes through one typed client, `ApiClient` (`src/api/client.ts`), with two adapters: the mock (in memory, seeded with the Kolkata data) and Supabase (a stub: every method signed and documented, none written yet). This file lists every method and realtime channel with its request and response shapes. The Zod schemas in `src/contract` are the source of truth; this file is generated from them, and a test fails when it is out of date.
 
-161 methods in 18 namespaces, 1 mock-only method, 7 realtime channel families, 370 schemas, 35 error codes.
+162 methods in 18 namespaces, 1 mock-only method, 7 realtime channel families, 371 schemas, 35 error codes.
 
 ## Conventions
 
@@ -171,7 +171,8 @@ Every view of the web app reads and writes through one typed client, `ApiClient`
 | `players.requestMobileChange` | write | player | RequestMobileChangeInput | CodeRequest | `conflict`, `too_many_attempts` |
 | `players.confirmMobileChange` | write | player | ConfirmMobileChangeInput | MyProfile | `code_invalid`, `code_expired`, `too_many_attempts`, `conflict` |
 | `players.listAll` | read | organiser | { query?: string } & PageRequest | Page<MyProfile> |  |
-| `players.update` | write | organiser | UpdatePlayerInput | MyProfile |  |
+| `players.update` | write | organiser | UpdatePlayerInput | MyProfile | `conflict` |
+| `players.create` | write | organiser | CreatePlayerInput | MyProfile | `conflict` |
 | `players.changeMobile` | write | organiser | ChangeMobileInput | MyProfile | `conflict` |
 
 - **`players.list`** Public profiles, searchable by name and area. By rating or win rate, players with fewer than `RATING_POLICY.ratedAfterMatches` completed matches (`stats.played`) come after every rated one (D-28).
@@ -194,6 +195,8 @@ Every view of the web app reads and writes through one typed client, `ApiClient`
   - Backend: View: `player_directory` (`players` joined with `player_contacts`), searched by name, mobile or area. Access: organiser role only (`is_organiser()`); `player_contacts` has no other select policy. Realtime: none.
 - **`players.update`** Changes a player's details; only the fields sent change; the old and new values are logged. Organiser only.
   - Backend: Tables: `players`, `player_contacts` (only the fields sent), `users.name`; writes `audit_log` (`player_edit`) with before and after. Access: organiser role (`is_organiser()`). Realtime: none.
+- **`players.create`** Makes a player account by hand (ORG-064): name, gender, and a mobile, an email or both, all unverified until the player logs in with them, which opens this account. A mobile or email another account has is `conflict`. Logged as `player_edit`. Organiser only.
+  - Backend: Edge Function: `create-player` checks no `player_contacts.mobile`/`users.mobile` or email has the values (`conflict`), inserts `players`, `player_contacts` (unverified) and `users`, and writes `audit_log` (`player_edit`). Access: organiser role (`is_organiser()`). Realtime: none.
 - **`players.changeMobile`** Gives a player a new login mobile with a reason (ORG-064 step 4): the old number no longer logs in, and the change is logged. A mobile another player has is `conflict`. Safe to repeat. Organiser only.
   - Backend: Edge Function: `change-mobile` checks no other `player_contacts.mobile` has the number (`conflict`), updates `player_contacts.mobile`, `users.mobile` and the auth identity, ends that user's sessions, writes `audit_log` (`player_edit`, reason), and queues `login_changed` in `outbox` to the old and the new number and the profile email (SEC-17). Needs a fresh email code from the organiser first (SEC-11). Access: organiser role (`is_organiser()`). Realtime: none.
 
@@ -679,6 +682,7 @@ Whether a role may call a method at all. "yes" still means the row rule in the m
 | `players.confirmMobileChange` | no | yes | no | no | no |
 | `players.listAll` | no | no | no | no | yes |
 | `players.update` | no | no | no | no | yes |
+| `players.create` | no | no | no | no | yes |
 | `players.changeMobile` | no | no | no | no | yes |
 | `teams.list` | yes | yes | yes | yes | yes |
 | `teams.get` | yes | yes | yes | yes | yes |
@@ -1508,6 +1512,20 @@ number
 }
 ```
 
+#### `CreatePlayerInput`
+
+```ts
+{
+  name: string;
+  mobile: Phone | null;
+  email: Email | null;
+  gender: Gender;
+  area?: string;
+  dateOfBirth?: LocalDate | null;
+  club?: string | null;
+}
+```
+
 #### `CreateRefundInput`
 
 ```ts
@@ -1616,6 +1634,7 @@ string
   tournamentId: TournamentId;
   categoryId: CategoryId;
   players: { name: string; mobile: Phone }[];
+  playerIds?: PlayerId[];
   teamName: string | null;
   isPaidAtDesk: boolean;
   allowException?: boolean;
@@ -2820,6 +2839,7 @@ string
   club: string | null;
   emergencyContact: string | null;
   isHidden?: boolean;
+  isArchived?: boolean;
 }
 ```
 

@@ -95,6 +95,7 @@ function inputsFor(role: RoleName, made: Made): Record<string, unknown> {
     'players.confirmMobileChange': { requestId: made.requestId, code: '000000' },
     'players.listAll': page,
     'players.update': { playerId: 'as', patch: { area: 'New Town' } },
+    'players.create': { name: 'Asha Roy', mobile: '+919876500091', email: null, gender: 'F' },
     'players.changeMobile': { playerId: 'rk', mobile: '+919876500061', reason: 'Checking who may change it' },
     'teams.list': { tournamentId: 'league1' },
     'teams.get': { teamId: 'team-sls' },

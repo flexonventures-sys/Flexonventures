@@ -61,8 +61,17 @@ export const run = {
 
   addEntry: {
     title: 'Add an entry',
-    intro: 'For players who entered at the desk. Each player gets the confirmation on their own mobile by WhatsApp.',
+    intro: 'Tag players who have an account but have not entered themselves. Each player gets the confirmation on their own mobile or email.',
     category: 'Category',
+    find: (n: number) => `Player ${n}: search by name, mobile or email`,
+    picked: (n: number) => `Player ${n}`,
+    change: 'Change',
+    noMatch: 'No account matches. Add the player in Players first.',
+    entered: 'Already entered',
+    typeMore: 'Type at least 2 letters or 4 digits.',
+    pickNeeded: 'Choose a player account',
+    addAccount: 'Add a player account',
+    unverified: 'Not verified',
     player: (n: number) => `Player ${n} name`,
     mobile: (n: number) => `Player ${n} mobile`,
     team: 'Team name',
@@ -309,8 +318,8 @@ export const run = {
 
   directory: {
     title: 'Players',
-    sub: 'Every player who has entered or played.',
-    search: 'Search by name, mobile or area',
+    sub: 'Every player account. Add accounts for players who have not signed up, edit details, or find anyone by name, mobile or area.',
+    search: 'Search by name, mobile, email or area',
     empty: 'No player matches this search.',
     area: (a: string) => a || 'No area',
     rating: (r: number) => r.toFixed(2),
@@ -353,6 +362,17 @@ export const run = {
     mobileChanged: (name: string) => `${name}: login mobile changed`,
     back: 'All players',
     more: 'More players',
+    add: 'Add player',
+    addTitle: 'Add a player account',
+    addLead: 'Give a mobile number, an email or both. The account stays unverified until the player logs in with that number or email; their login opens this same account.',
+    mobileOptional: 'Mobile (optional if an email is given)',
+    needOne: 'Give a mobile number or an email.',
+    emailTaken: 'Another account already uses this email.',
+    club: 'Club (optional)',
+    addSave: 'Add player',
+    added: (name: string) => `${name}: account added, waiting for the player to verify`,
+    unverified: 'Not verified',
+    verified: 'Verified',
   },
 
   print: {

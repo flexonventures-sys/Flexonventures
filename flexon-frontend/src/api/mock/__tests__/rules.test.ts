@@ -5,7 +5,7 @@
  */
 import { TIE_BREAK_ORDER } from '../../../contract';
 
-import { MINUTE, codeOf, createTestMock, draft, must, refusal } from './harness';
+import { MINUTE, accounts, codeOf, createTestMock, draft, must, refusal } from './harness';
 
 const ORDER = ['head_to_head', 'point_difference', 'head_to_head_point_difference', 'next_highest_point_difference', 'points_scored', 'manual'];
 
@@ -132,6 +132,7 @@ describe('standings, brackets and the schedule', () => {
     const cup = await must(api.tournaments.create(draft({ format: { stage: 'ko', groupCount: 1, qualifiersPerGroup: 1, matchMinutes: 30, pointsPerWin: 2, firstMatchTime: '09:00', walkoverAfterMinutes: 10 } })));
     const category = cup.categories[0]?.id ?? '';
     for (const n of [11, 13, 15, 17]) {
+      await accounts(api, [[`Om ${n}`, `+9198765000${n}`], [`Dev ${n}`, `+9198765000${n + 1}`]]);
       await must(api.entries.addAtDesk({ tournamentId: cup.id, categoryId: category, players: [{ name: `Om ${n}`, mobile: `+9198765000${n}` }, { name: `Dev ${n}`, mobile: `+9198765000${n + 1}` }], teamName: null, isPaidAtDesk: true }));
     }
     await must(api.tournaments.setEntriesClosed({ tournamentId: cup.id, isClosed: true }));

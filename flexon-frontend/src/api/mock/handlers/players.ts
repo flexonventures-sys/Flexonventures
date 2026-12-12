@@ -1,6 +1,6 @@
 /** Public profiles (never a mobile, email or date of birth) and the logged-in player's own profile. */
-import { type MediaId, type Player, type PlayerContact, isRated } from '../../../contract';
-import { type Ctx, audit, categoryOf, contactOf, fail, includesText, need, notify, page, playerName, playerOf, tournamentOf } from '../ctx';
+import { type MediaId, type Player, type PlayerContact, PlayerContactSchema, PlayerSchema, UserSchema, isRated } from '../../../contract';
+import { type Ctx, audit, categoryOf, contactOf, fail, includesText, need, nextId, notify, page, playerName, playerOf, tournamentOf } from '../ctx';
 import { isOver } from '../domain/entries';
 import { photoUrlOf, profilePhoto } from '../domain/media';
 import { DEMO } from '../seed';
@@ -37,6 +37,15 @@ function patchProfile(ctx: Ctx, player: Player, contact: PlayerContact, input: {
   if (user) user.name = player.name;
 }
 
+/** Archived accounts (set in the database only) are in no list, the organiser's included. */
+export const archivedIds = (ctx: Ctx): Set<string> => new Set(ctx.db.contacts.filter((c) => c.isArchived === true).map((c) => c.playerId));
+
+/** An email another account logs in or is reached with: it cannot become this player's (`conflict`). */
+const requireFreeEmail = (ctx: Ctx, playerId: string | null, email: string) => {
+  const e = email.toLowerCase();
+  if (ctx.db.contacts.some((c) => c.email?.toLowerCase() === e && c.playerId !== playerId) || ctx.db.users.some((u) => u.email?.toLowerCase() === e && u.playerId !== playerId)) fail('conflict', 'Another account has this email', 'email');
+};
+
 /** A number another player logs in or is reached with: it cannot become this player's (`conflict`). */
 const requireFreeMobile = (ctx: Ctx, player: Player, mobile: string) => {
   if (ctx.db.contacts.some((c) => c.mobile === mobile && c.playerId !== player.id) || ctx.db.users.some((u) => u.mobile === mobile && u.playerId !== player.id)) fail('conflict', 'Another player has this mobile number', 'mobile');
@@ -71,7 +80,7 @@ export const players: Handlers<'players'> = {
   list: (input, ctx) => {
     const sort = input.sort ?? 'win_rate';
     // An organiser can leave a player out of public lists; the profile itself stays.
-    const hidden = new Set(ctx.db.contacts.filter((c) => c.isHidden === true).map((c) => c.playerId));
+    const hidden = new Set([...ctx.db.contacts.filter((c) => c.isHidden === true).map((c) => c.playerId), ...archivedIds(ctx)]);
     const found = ctx.db.players
       .filter((p) => !hidden.has(p.id) && includesText(`${p.name} ${p.area}`, input.query))
       // D-28: a ranking (by rating or win rate) puts players not rated yet after every rated one.
@@ -80,7 +89,11 @@ export const players: Handlers<'players'> = {
     return { items: items.map((p) => playerView(ctx.db, p)), ...rest };
   },
 
-  get: (input, ctx) => playerView(ctx.db, playerOf(ctx.db, input.playerId)),
+  get: (input, ctx) => {
+    // An archived account is shown to nobody but its own player.
+    if (input.playerId !== ctx.session?.playerId && archivedIds(ctx).has(input.playerId)) fail('not_found', 'No such player');
+    return playerView(ctx.db, playerOf(ctx.db, input.playerId));
+  },
 
   listResults: (input, ctx) => {
     const { db } = ctx;
@@ -172,12 +185,15 @@ export const players: Handlers<'players'> = {
 
   listAll: (input, ctx) => {
     const { db } = ctx;
+    const archived = archivedIds(ctx);
     const found = db.players
       .filter((p) => {
+        if (archived.has(p.id)) return false;
         // A mobile is found by its digits however it is typed ("98300 12345", "+91 98300 12345").
         const digits = input.query?.replace(/\D/g, '') ?? '';
-        const mobile = db.contacts.find((c) => c.playerId === p.id)?.mobile ?? '';
-        return includesText(`${p.name} ${p.area}`, input.query) || (digits.length >= 4 && mobile.includes(digits));
+        const contact = db.contacts.find((c) => c.playerId === p.id);
+        const mobile = contact?.mobile ?? '';
+        return includesText(`${p.name} ${p.area} ${contact?.email ?? ''}`, input.query) || (digits.length >= 4 && mobile.includes(digits));
       })
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     const { items, ...rest } = page(found, input);
@@ -190,8 +206,26 @@ export const players: Handlers<'players'> = {
     const keys = Object.keys(input.patch).filter((key) => (input.patch as Record<string, unknown>)[key] !== undefined);
     const pick = (from: Record<string, unknown>) => Object.fromEntries(keys.map((key) => [key, from[key] ?? null]));
     const before = pick({ ...player, ...contact });
+    if (input.patch.email) requireFreeEmail(ctx, player.id, input.patch.email);
     patchProfile(ctx, player, contact, input.patch);
     audit(ctx, 'player_edit', { before: JSON.parse(JSON.stringify(before)), after: JSON.parse(JSON.stringify(pick({ ...player, ...contact }))), reason: null });
+    return profileOf(ctx, player);
+  },
+
+  create: (input, ctx) => {
+    const { db } = ctx;
+    const email = input.email?.toLowerCase() ?? null;
+    // One mobile, one account: a number already on any account (verified or not) is refused.
+    if (input.mobile && (db.contacts.some((c) => c.mobile === input.mobile) || db.users.some((u) => u.mobile === input.mobile))) fail('conflict', 'Another account has this mobile number', 'mobile');
+    if (email) requireFreeEmail(ctx, null, email);
+    const id = nextId(db, 'player', 'p');
+    const name = input.name.trim();
+    const player = PlayerSchema.parse({ id, name, area: input.area?.trim() ?? '', gender: input.gender, rating: 3, duprId: null, photoUrl: null, stats: { played: 0, won: 0, titles: 0 }, isMobileVerified: false, createdAt: ctx.at });
+    db.players.push(player);
+    db.contacts.push(PlayerContactSchema.parse({ playerId: id, mobile: input.mobile, mobileVerifiedAt: null, email, emailVerifiedAt: null, dateOfBirth: input.dateOfBirth ?? null, tshirtSize: null, club: input.club?.trim() || null, emergencyContact: null }));
+    // The account the player's first login opens (auth.verifyCode finds it by mobile or email).
+    db.users.push(UserSchema.parse({ id: `u-${id}`, name, roles: ['player'], playerId: id, mobile: input.mobile, email, createdAt: ctx.at }));
+    audit(ctx, 'player_edit', { reason: 'Account made by the organiser', before: null, after: { player: id, name } });
     return profileOf(ctx, player);
   },
 

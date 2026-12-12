@@ -6,7 +6,7 @@ import { resultOf } from '../../../contract';
 import { type ApiNamespace, type MethodSpec, apiSpec, mockOnlySpec } from '../../client';
 import { buildSeed } from '../seed';
 
-import { AARAV, MINUTE, NEW_MOBILE, NOON, ORGANISER_EMAIL, TANVI, type TestClient, createTestMock, draft, loginWithCode, must, photo, playOut, refusal } from './harness';
+import { AARAV, MINUTE, NEW_MOBILE, NOON, accounts, ORGANISER_EMAIL, TANVI, type TestClient, createTestMock, draft, loginWithCode, must, photo, playOut, refusal } from './harness';
 
 const seed = buildSeed(new Date(NOON));
 const mobileOf = (playerId: string) => seed.contacts.find((c) => c.playerId === playerId)?.mobile ?? '';
@@ -120,6 +120,7 @@ describe('the mock adapter: every response', () => {
     expect((await must(api.entries.list({ tournamentId: 'diwali', status: 'pending_review' }))).total).toBe(2);
     expect((await must(api.entries.get({ entryId: 'diwali-e057' }))).number).toBe('FX-2471');
     expect((await must(api.entries.decide({ entryIds: ['diwali-e077'], decision: 'approve' }))).decided[0]?.status).toBe('confirmed');
+    await accounts(api, [['Kiran Das', '+919876500016'], ['Uma Das', '+919876500017', 'F']]);
     const desk = await must(api.entries.addAtDesk({ tournamentId: 'diwali', categoryId: 'diwali-xdo', players: [{ name: 'Kiran Das', mobile: '+919876500016' }, { name: 'Uma Das', mobile: '+919876500017' }], teamName: null, isPaidAtDesk: false }));
     expect(desk.status).toBe('pending_payment');
     expect((await must(api.payments.recordDeskPayment({ entryId: desk.id }))).method).toBe('desk');
@@ -154,6 +155,7 @@ describe('the mock adapter: every response', () => {
     await must(api.tournaments.saveCategories({ tournamentId: cup.id, categories: draft().categories.map((c) => ({ ...c, id: category?.id, maxEntries: 8 })) }));
     await must(api.tournaments.updateForm({ tournamentId: cup.id, form: draft().form }));
     const pairs = [['Om Rai', '+919876500011', 'Dev Rai', '+919876500012'], ['Jai Sethi', '+919876500013', 'Ravi Sethi', '+919876500014']];
+    await accounts(api, pairs.flatMap(([a, am, b, bm]) => [[a ?? '', am ?? ''], [b ?? '', bm ?? '']] as const));
     for (const [a, am, b, bm] of pairs) await must(api.entries.addAtDesk({ tournamentId: cup.id, categoryId: category?.id ?? '', players: [{ name: a ?? '', mobile: am ?? '' }, { name: b ?? '', mobile: bm ?? '' }], teamName: null, isPaidAtDesk: true }));
     expect((await must(api.tournaments.setEntriesClosed({ tournamentId: cup.id, isClosed: true }))).entryPhase).toBe('closed');
     const entered = (await must(api.entries.list({ tournamentId: cup.id }))).items.map((e) => e.id);
@@ -182,6 +184,7 @@ describe('the mock adapter: every response', () => {
     const swissDraft = draft({ clientId: 'wizard-swiss-01', name: 'Swiss Night' });
     const swiss = await must(api.tournaments.create({ ...swissDraft, categories: swissDraft.categories.map((c) => ({ ...c, formatId: 'swiss' as const, formatRounds: 2 })) }));
     const swissCategory = swiss.categories[0]?.id ?? '';
+    await accounts(api, [['Kabir Das', '+919876500021'], ['Neel Das', '+919876500022'], ['Ishan Roy', '+919876500023'], ['Arjun Roy', '+919876500024']]);
     for (const [a, am, b, bm] of [['Kabir Das', '+919876500021', 'Neel Das', '+919876500022'], ['Ishan Roy', '+919876500023', 'Arjun Roy', '+919876500024']]) await must(api.entries.addAtDesk({ tournamentId: swiss.id, categoryId: swissCategory, players: [{ name: a ?? '', mobile: am ?? '' }, { name: b ?? '', mobile: bm ?? '' }], teamName: null, isPaidAtDesk: true }));
     await must(api.tournaments.setEntriesClosed({ tournamentId: swiss.id, isClosed: true }));
     expect((await must(api.draw.generate({ categoryId: swissCategory, groupCount: 1, qualifiersPerGroup: 1 }))).groups).toHaveLength(1);
@@ -348,6 +351,6 @@ describe('the mock adapter: every response', () => {
 
     expect(misfits).toEqual([]);
     expect([...specs.keys()].filter((id) => !succeeded.has(id))).toEqual([]);
-    expect(specs.size).toBe(162);
+    expect(specs.size).toBe(163);
   });
 });

@@ -119,6 +119,93 @@ function EditSheet({ profile, onClose, onDone }: { profile: Profile; onClose: ()
   );
 }
 
+/** ORG-064: a player account made by hand; unverified until the player logs in with its mobile or email. */
+function AddSheet({ onClose, onDone }: { onClose: () => void; onDone: (m: string, profile: Profile) => void }) {
+  const d = run.directory;
+  const create = useApiMutation('players', 'create');
+  const [name, setName] = useState('');
+  const [digits, setDigits] = useState('');
+  const [email, setEmail] = useState('');
+  const [gender, setGender] = useState<'M' | 'F'>('M');
+  const [dob, setDob] = useState('');
+  const [club, setClub] = useState('');
+  const [errors, setErrors, clearError] = useFormErrors<'name' | 'mobile' | 'email' | 'form'>();
+  const save = async () => {
+    const mail = email.trim();
+    const next = {
+      name: name.trim() ? undefined : d.nameError,
+      mobile: digits && !/^[6-9]\d{9}$/.test(digits) ? d.mobileError : !digits && !mail ? d.needOne : undefined,
+      email: mail && !/^\S+@\S+\.\S+$/.test(mail) ? d.emailError : undefined,
+    };
+    if (next.name || next.mobile || next.email) return setErrors(next);
+    try {
+      const made = await create.mutateAsync({ name: name.trim(), mobile: digits ? `+91${digits}` : null, email: mail || null, gender, ...(dob ? { dateOfBirth: dob } : {}), ...(club.trim() ? { club: club.trim() } : {}) });
+      onDone(d.added(made.player.name), made);
+    } catch (e) {
+      const f = e as ApiFailure;
+      setErrors(f.code === 'conflict' && f.field === 'email' ? { email: d.emailTaken } : f.code === 'conflict' ? { mobile: d.mobileTaken } : { form: f.message });
+    }
+  };
+  return (
+    <Sheet visible onClose={onClose} title={d.addTitle} testID="dir-add-sheet" footer={<Button label={d.addSave} fullWidth loading={create.isPending} onPress={() => void save()} testID="dir-add-save" />}>
+      <View className="gap-4">
+        <Text variant="body-sm" tone="muted">
+          {d.addLead}
+        </Text>
+        <Field
+          label={d.name}
+          value={name}
+          onChangeText={(v) => {
+            setName(v);
+            clearError('name', 'form');
+          }}
+          error={errors.name}
+          maxLength={80}
+          autoComplete="name"
+          testID="dir-add-name"
+        />
+        <PhoneInput
+          label={d.mobileOptional}
+          value={digits}
+          onChangeDigits={(v) => {
+            setDigits(v);
+            clearError('mobile', 'form');
+          }}
+          error={errors.mobile}
+          testID="dir-add-mobile"
+        />
+        <Field
+          label={d.email}
+          value={email}
+          onChangeText={(v) => {
+            setEmail(v);
+            clearError('email', 'mobile', 'form');
+          }}
+          error={errors.email}
+          inputMode="email"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          maxLength={254}
+          testID="dir-add-email"
+        />
+        <View className="gap-1.5">
+          <Text variant="label-strong" className="text-[13px]">
+            {d.gender}
+          </Text>
+          <Seg<'M' | 'F'> options={[{ value: 'M', label: d.genders.M }, { value: 'F', label: d.genders.F }]} value={gender} onChange={setGender} accessibilityLabel={d.gender} testID="dir-add-gender" />
+        </View>
+        <DateField label={d.dob} value={dob} onChange={setDob} testID="dir-add-dob" />
+        <Field label={d.club} value={club} onChangeText={setClub} maxLength={80} testID="dir-add-club" />
+        {errors.form ? (
+          <Text variant="label" tone="live" role="alert" testID="dir-add-error">
+            {errors.form}
+          </Text>
+        ) : null}
+      </View>
+    </Sheet>
+  );
+}
+
 /** ORG-064 step 4: a new login mobile with a reason; the old number stops logging in. */
 function MobileSheet({ profile, onClose, onDone }: { profile: Profile; onClose: () => void; onDone: (m: string) => void }) {
   const d = run.directory;
@@ -195,6 +282,14 @@ function Detail({ profile, onNotice }: { profile: Profile; onNotice: (m: string)
           <Text variant="body-sm" numeric testID="dir-mobile">
             {phoneText(profile.contact.mobile) ?? run.directory.noMobile}
           </Text>
+          {profile.contact.email ? (
+            <Text variant="body-sm" numberOfLines={1} testID="dir-email">
+              {profile.contact.email}
+            </Text>
+          ) : null}
+          <View className="mt-1 flex-row">
+            <Tag label={isVerified(profile) ? run.directory.verified : run.directory.unverified} tone={isVerified(profile) ? 'ok' : 'line'} testID="dir-verified" />
+          </View>
         </View>
       </View>
       <View className="mt-3 flex-row flex-wrap gap-2">
@@ -263,6 +358,9 @@ function Detail({ profile, onNotice }: { profile: Profile; onNotice: (m: string)
   );
 }
 
+/** Verified once the player has logged in with the account's mobile or email. */
+const isVerified = (profile: Profile) => profile.contact.mobileVerifiedAt !== null || profile.contact.emailVerifiedAt !== null || profile.player.isMobileVerified;
+
 function PlayerRow({ profile, selected, onPress }: { profile: Profile; selected: boolean; onPress: () => void }) {
   const player = profile.player;
   const mobile = phoneText(profile.contact.mobile);
@@ -278,6 +376,7 @@ function PlayerRow({ profile, selected, onPress }: { profile: Profile; selected:
         </Text>
       </View>
       {profile.contact.isHidden === true ? <Tag label={run.directory.hiddenTag} testID={`dir-hidden-${player.id}`} /> : null}
+      {isVerified(profile) ? null : <Tag label={run.directory.unverified} tone="line" testID={`dir-unverified-${player.id}`} />}
       {isRated(player) ? (
         <Text variant="display-sm" numeric>
           {run.directory.rating(player.rating)}
@@ -302,6 +401,7 @@ export function PlayersDirectory() {
   // The chosen player from the latest list read (an edit refetches it), else as last seen.
   const profile = players.find((p) => p.player.id === chosen) ?? (kept?.player.id === chosen ? kept : null);
   const notice = useNotice();
+  const [adding, setAdding] = useState(false);
   const choose = (p: Profile) => {
     setKept(p);
     setChosen(p.player.id);
@@ -315,6 +415,7 @@ export function PlayersDirectory() {
       <Text variant="body" tone="muted" className="mb-4 mt-1">
         {run.directory.sub}
       </Text>
+      <Button label={run.directory.add} icon="plus" variant="primary" className="mb-4 self-start" onPress={() => setAdding(true)} testID="dir-add" />
       <Field label={run.directory.search} value={query} onChangeText={setQuery} autoCorrect={false} autoCapitalize="none" testID="dir-search" />
       <View role="list" className="mt-3" testID="dir-list">
         {list.isPending ? (
@@ -354,6 +455,16 @@ export function PlayersDirectory() {
           </Sheet>
         </ScrollView>
       )}
+      {adding ? (
+        <AddSheet
+          onClose={() => setAdding(false)}
+          onDone={(m, made) => {
+            setAdding(false);
+            choose(made);
+            notice.show(m);
+          }}
+        />
+      ) : null}
       {notice.notice}
     </View>
   );

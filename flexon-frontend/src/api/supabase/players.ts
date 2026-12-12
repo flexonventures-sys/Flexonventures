@@ -79,6 +79,14 @@ export const players = {
     throw new NotImplemented('players.update');
   },
   /**
+   * Edge Function: `create-player` checks no `player_contacts.mobile`/`users.mobile` or email has the values
+   * (`conflict`), inserts `players`, `player_contacts` (unverified) and `users`, and writes `audit_log`
+   * (`player_edit`). Access: organiser role (`is_organiser()`). Realtime: none.
+   */
+  create: () => {
+    throw new NotImplemented('players.create');
+  },
+  /**
    * Edge Function: `change-mobile` checks no other `player_contacts.mobile` has the number (`conflict`), updates
    * `player_contacts.mobile`, `users.mobile` and the auth identity, ends that user's sessions, writes `audit_log`
    * (`player_edit`, reason), and queues `login_changed` in `outbox` to the old and the new number and the profile

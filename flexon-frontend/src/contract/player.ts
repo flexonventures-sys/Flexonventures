@@ -56,6 +56,11 @@ export const PlayerContactSchema = z.object({
    * Their profile, entries and results are kept. Absent means shown.
    */
   isHidden: z.boolean().optional(),
+  /**
+   * Set only by the platform owner in the database: the account is kept (its login, profile and history still
+   * work for the player), but it is left out of every list, the organiser's directory included. Absent means listed.
+   */
+  isArchived: z.boolean().optional(),
 });
 export type PlayerContact = z.infer<typeof PlayerContactSchema>;
 
@@ -105,7 +110,7 @@ export const PlayerTournamentSchema = z.object({
 
 export const MyProfileSchema = z.object({ player: PlayerSchema, contact: PlayerContactSchema });
 
-/** ORG-064: the organiser's directory, by name, mobile or area. */
+/** ORG-064: the organiser's directory, by name, mobile, email or area. */
 export const PlayerDirectoryFilterSchema = z.object({ query: z.string().max(60).optional() });
 /** ORG-064: the organiser changes a player's details; only the fields sent change. The mobile has its own method. */
 export const UpdatePlayerInputSchema = z.object({
@@ -113,6 +118,23 @@ export const UpdatePlayerInputSchema = z.object({
   /** The player's own fields, and `isHidden` (public player lists), which only an organiser sets. */
   patch: z.lazy(() => UpdateMyProfileInputSchema.extend({ isHidden: z.boolean().optional() })),
 });
+/**
+ * ORG-064: the organiser makes a player account by hand, with a mobile, an email or both. Nothing is verified:
+ * the mobile and email are proven when the player logs in with them, which opens this same account. A mobile or
+ * email another account has is `conflict`, so one number is never two accounts.
+ */
+export const CreatePlayerInputSchema = z
+  .object({
+    name: PlayerSchema.shape.name,
+    mobile: PhoneSchema.nullable(),
+    email: EmailSchema.nullable(),
+    gender: GenderSchema,
+    area: PlayerSchema.shape.area.optional(),
+    dateOfBirth: LocalDateSchema.nullable().optional(),
+    club: z.string().max(80).nullable().optional(),
+  })
+  .refine((p) => p.mobile !== null || p.email !== null, { message: 'Give a mobile number or an email', path: ['mobile'] });
+export type CreatePlayerInput = z.infer<typeof CreatePlayerInputSchema>;
 /** ORG-064 step 4: a new login mobile for a player, with a reason; the old number no longer logs in. */
 export const ChangeMobileInputSchema = z.object({ playerId: PlayerIdSchema, mobile: PhoneSchema, reason: z.string().trim().min(3).max(200) });
 export type MyProfile = z.infer<typeof MyProfileSchema>;

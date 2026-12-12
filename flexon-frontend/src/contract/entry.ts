@@ -125,7 +125,13 @@ export const WithdrawEntryInputSchema = z.object({ entryId: EntryIdSchema, reaso
 export const DeskEntryInputSchema = z.object({
   tournamentId: TournamentIdSchema,
   categoryId: CategoryIdSchema,
+  /** Players by name and mobile: each mobile must belong to an existing account (`not_found` otherwise). */
   players: z.array(PersonSchema).max(2),
+  /**
+   * Existing player accounts, verified or made by the organiser and not yet verified; when sent, `players` is
+   * ignored. A player already entered in the category is `duplicate_entry`.
+   */
+  playerIds: z.array(PlayerIdSchema).max(2).optional(),
   teamName: z.string().min(2).max(60).nullable(),
   isPaidAtDesk: z.boolean(),
   /**

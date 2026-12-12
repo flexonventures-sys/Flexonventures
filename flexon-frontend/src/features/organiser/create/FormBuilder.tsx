@@ -172,6 +172,9 @@ export function FormBuilder({
   return (
     <View testID="form-builder">
       <Heading title={f.fieldsTitle} />
+      <Text variant="body-sm" tone="muted" className="mb-1">
+        {f.fieldsNote}
+      </Text>
       <View role="list">
         {value.fields.map((field) => {
           const name = f.fieldNames[field.key];
@@ -210,6 +213,9 @@ export function FormBuilder({
       </View>
 
       <Heading title={f.questionsTitle} />
+      <Text variant="body-sm" tone="muted" className="mb-1">
+        {value.questions.length === 0 ? f.noQuestions : f.questionsNote}
+      </Text>
       <View role="list" testID="questions">
         {value.questions.map((q) => (
           <View

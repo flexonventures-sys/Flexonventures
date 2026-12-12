@@ -6,7 +6,7 @@
 import type { ChannelName } from '../../../contract';
 import { buildSeed } from '../seed';
 
-import { AARAV, KABIR, MINUTE, NOON, TANVI, type TestMock, codeOf, createTestMock, draft, must, playOut, refusal } from './harness';
+import { AARAV, KABIR, MINUTE, NOON, TANVI, type TestMock, accounts, codeOf, createTestMock, draft, must, playOut, refusal } from './harness';
 
 const HOUR = 60 * MINUTE;
 const seed = buildSeed(new Date(NOON));
@@ -53,6 +53,7 @@ describe('state machine 1: tournament', () => {
     expect(await codeOf(api.tournaments.publishResults({ tournamentId: cup.id }))).toBe('invalid_state');
 
     const pairs = [['Om Rai', '+919876500011', 'Dev Rai', '+919876500012'], ['Jai Sethi', '+919876500013', 'Ravi Sethi', '+919876500014']] as const;
+    await accounts(api, pairs.flatMap(([a, am, b, bm]) => [[a, am], [b, bm]] as const));
     for (const [a, am, b, bm] of pairs) await must(api.entries.addAtDesk({ tournamentId: cup.id, categoryId, players: [{ name: a, mobile: am }, { name: b, mobile: bm }], teamName: null, isPaidAtDesk: true }));
 
     // Close, reopen (a closing date in the future), close again.
@@ -314,6 +315,7 @@ describe('state machine 3: entry', () => {
     const cup = await must(api.tournaments.create(draft({ categories: [{ ...draft().categories[0], name: "Men's doubles", discipline: 'doubles', eligibility: 'men', maxEntries: 2, feePaise: 100_000, feeUnit: 'pair' }] })));
     const categoryId = cup.categories[0]?.id ?? '';
     const deskPair = (n: number) => ({ tournamentId: cup.id, categoryId, players: [{ name: `Player ${n}A`, mobile: `+9198765010${n}1` }, { name: `Player ${n}B`, mobile: `+9198765010${n}2` }], teamName: null, isPaidAtDesk: true });
+    await accounts(api, [1, 2, 3, 4].flatMap((n) => [[`Player ${n}A`, `+9198765010${n}1`], [`Player ${n}B`, `+9198765010${n}2`]] as const));
     const heard = listen(mock, ['organiser:entries', `tournament:${cup.id}`]);
     const first = await must(api.entries.addAtDesk(deskPair(1)));
     expect([first.status, first.isPaidAtDesk]).toEqual(['confirmed', true]);
@@ -370,6 +372,7 @@ describe('state machine 3: entry', () => {
     await mock.organiser();
     const cup = await must(api.tournaments.create(draft({ categories: [{ ...draft().categories[0], name: "Men's doubles", discipline: 'doubles', eligibility: 'men', maxEntries: 2, feePaise: 100_000, feeUnit: 'pair' }] })));
     const categoryId = cup.categories[0]?.id ?? '';
+    await accounts(api, [['Player 1A', '+919876501011'], ['Player 1B', '+919876501012']]);
     const first = await must(api.entries.addAtDesk({ tournamentId: cup.id, categoryId, players: [{ name: 'Player 1A', mobile: '+919876501011' }, { name: 'Player 1B', mobile: '+919876501012' }], teamName: null, isPaidAtDesk: true }));
     const enter = (partner: { name: string; mobile: string }) => api.entries.create({ tournamentId: cup.id, categoryId, answers: {}, partner, wantsPartner: false, team: null, acceptsRules: true });
     const position = async (entryId: string) => (await must(api.entries.get({ entryId }))).waitlistPosition;

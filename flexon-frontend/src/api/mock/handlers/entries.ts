@@ -205,10 +205,16 @@ export const entries: Handlers<'entries'> = {
     // Desk entries are taken after entries close, until the category's draw is confirmed (ORG-029).
     if (isDrawConfirmed(ctx, category.id) || db.ties.some((t) => t.tournamentId === tournament.id)) fail('invalid_state', 'The draw is confirmed: no more entries');
     const isTeam = category.discipline === 'team';
-    if (isTeam ? !input.teamName : input.players.length === 0) fail('validation', isTeam ? 'Give the team a name' : 'Give at least one player', isTeam ? 'teamName' : 'players');
-    if (!isTeam && input.players.length !== (category.discipline === 'singles' ? 1 : 2)) fail('validation', 'Give every player of the entry', 'players');
-    const gender = category.eligibility === 'women' ? 'F' : 'M';
-    const players = isTeam ? [] : input.players.map((person, i) => findOrCreatePlayer(ctx, person, category.eligibility === 'mixed' && i === 1 ? 'F' : gender));
+    // The organiser tags existing accounts (verified, or made by the organiser and not yet verified): never a new one.
+    const count = input.playerIds?.length ?? input.players.length;
+    if (isTeam ? !input.teamName : count === 0) fail('validation', isTeam ? 'Give the team a name' : 'Give at least one player', isTeam ? 'teamName' : 'players');
+    if (!isTeam && count !== (category.discipline === 'singles' ? 1 : 2)) fail('validation', 'Give every player of the entry', 'players');
+    const players = isTeam
+      ? []
+      : input.playerIds
+        ? input.playerIds.map((id) => need(db.players.find((p) => p.id === id && !db.contacts.some((c) => c.playerId === id && c.isArchived === true)), 'player'))
+        : input.players.map((person) => need(db.players.find((p) => db.contacts.some((c) => c.playerId === p.id && c.mobile === person.mobile)), 'player account with this mobile'));
+    if (new Set(players.map((p) => p.id)).size !== players.length) fail('validation', 'Pick two different players', 'players');
     if (players.some((p) => hasEntryIn(db, p.id, category.id))) fail('duplicate_entry', 'One of these players is already entered in this category', 'players');
     // ORG-029 step 6: a desk entry may go past the limit, unless the tournament closes a full category.
     if (formOf(db, tournament.id).controls.whenFull === 'close' && isCategoryFull(db, { tournamentId: tournament.id, categoryId: category.id })) fail('category_full', 'This category is full and set to close when full', 'categoryId');
