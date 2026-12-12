@@ -218,6 +218,8 @@ export const WizardDraftSchema = z.object({
   form: FormItemSchema,
   /** Production: set when the builder edits a published tournament (Save changes in place of Publish). */
   editing: z.object({ id: z.string(), leagueCategoryId: z.string().nullable() }).nullable().default(null),
+  /** Production: the organiser's own rules lines for players (Rules tab), after the derived ones. */
+  ownRules: z.array(z.object({ label: z.string().max(40), text: z.string().max(200) })).max(20).default([]),
 });
 export type WizardDraft = z.infer<typeof WizardDraftSchema>;
 export type WizardErrors = Record<string, string>;
@@ -383,6 +385,7 @@ export function createDraft(type: TournamentType, clientId: string, today: strin
     goldenAt: '',
     restMinutes: '10',
     form: defaultForm(type, today),
+    ownRules: [],
   };
 }
 
@@ -523,7 +526,7 @@ export const venueDate = (instant: string) =>
  */
 export function extraRulesOf(
   draft: Pick<WizardDraft, 'thirdPlace' | 'restMinutes' | 'format'> &
-    Partial<Pick<WizardDraft, 'golden' | 'rules' | 'categories'>>,
+    Partial<Pick<WizardDraft, 'golden' | 'goldenAt' | 'rules' | 'categories' | 'ownRules'>>,
 ): { label: string; text: string }[] {
   const lines: { label: string; text: string }[] = [];
   const r = oc.rulesLines;
@@ -535,20 +538,26 @@ export function extraRulesOf(
       ),
     ];
     const distinct = [...new Set(targets)];
+    const rules = draft.rules;
+    const at = (t: number) => goldenFor({ rules, golden: true, goldenAt: draft.goldenAt ?? '' }, t);
     lines.push({
       label: r.goldenLabel,
       text:
         distinct.length === 1
-          ? r.golden(draft.rules.target - 1)
-          : distinct.map((t) => r.goldenTo(t - 1, t)).join(' '),
+          ? r.golden(at(rules.target))
+          : distinct.map((t) => r.goldenTo(at(t), t)).join(' '),
     });
   }
   if (draft.format.stage !== 'rr' && draft.thirdPlace !== 'none')
     lines.push({ label: r.thirdPlaceLabel, text: r.thirdPlace[draft.thirdPlace] });
   const rest = wholeOf(draft.restMinutes);
   if (Number.isFinite(rest) && rest > 0) lines.push({ label: r.restLabel, text: r.rest(rest) });
+  for (const own of draft.ownRules ?? []) if (own.label.trim() && own.text.trim()) lines.push({ label: own.label.trim(), text: own.text.trim() });
   return lines;
 }
+
+/** The labels of the rules lines the builder derives; every other line is the organiser's own. */
+const derivedLabels = (): string[] => [oc.rulesLines.thirdPlaceLabel, oc.rulesLines.restLabel, oc.rulesLines.goldenLabel];
 
 const tieMatch = (key: TieKey): LeagueTieMatch => ({
   ...TIE[key],
@@ -935,6 +944,7 @@ export function draftFromTournament(
     rules,
     golden: first.goldenPointAt !== undefined,
     goldenAt: first.goldenPointAt !== undefined && first.goldenPointAt !== first.target - 1 ? String(first.goldenPointAt) : '',
+    ownRules: source.extraRules.filter((l) => !derivedLabels().includes(l.label)).slice(0, 20),
     thirdPlace:
       source.format.thirdPlace && source.format.thirdPlace !== 'none'
         ? source.format.thirdPlace

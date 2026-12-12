@@ -391,6 +391,17 @@ export const oc = {
     categoryRules: (name: string, rules: string) => `${name}: ${rules}`,
   },
 
+  ownRules: {
+    title: 'Your own rules (optional)',
+    intro: 'Lines players read on the Rules tab, after the scoring and format: eligibility, grace time, prizes, conduct.',
+    label: (n: number) => `Rule ${n} heading`,
+    labelPlaceholder: 'e.g. Eligibility',
+    text: (n: number) => `Rule ${n}`,
+    add: 'Add a rule',
+    remove: (label: string) => `Remove ${label}`,
+    removeShort: 'Remove',
+  },
+
   rulesLines: {
     thirdPlaceLabel: 'Third place',
     thirdPlace: {

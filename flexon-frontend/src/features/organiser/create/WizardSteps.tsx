@@ -192,6 +192,57 @@ export function StepDetails({
           label: d.courtsOption(i + 1),
         }))}
       />
+      <Heading title={oc.ownRules.title} />
+      <Text variant="body-sm" tone="muted">
+        {oc.ownRules.intro}
+      </Text>
+      <View className="gap-3" testID="own-rules">
+        {draft.ownRules.map((rule, i) => {
+          const setRule = (patch: Partial<typeof rule>) =>
+            update((x) => ({ ...x, ownRules: x.ownRules.map((r, j) => (j === i ? { ...r, ...patch } : r)) }));
+          return (
+            <View key={i} className="gap-2 border-b border-line pb-3" testID={`own-rule-${i}`}>
+              <Field
+                testID={`own-rule-${i}-label`}
+                label={oc.ownRules.label(i + 1)}
+                value={rule.label}
+                placeholder={oc.ownRules.labelPlaceholder}
+                onChangeText={(label) => setRule({ label })}
+                maxLength={40}
+              />
+              <Field
+                testID={`own-rule-${i}-text`}
+                label={oc.ownRules.text(i + 1)}
+                value={rule.text}
+                onChangeText={(text) => setRule({ text })}
+                maxLength={200}
+                multiline
+              />
+              <View className="flex-row">
+                <Button
+                  label={oc.ownRules.removeShort}
+                  accessibilityLabel={oc.ownRules.remove(rule.label || oc.ownRules.text(i + 1))}
+                  variant="secondary"
+                  size="sm"
+                  onPress={() => update((x) => ({ ...x, ownRules: x.ownRules.filter((_, j) => j !== i) }))}
+                  testID={`own-rule-${i}-remove`}
+                />
+              </View>
+            </View>
+          );
+        })}
+        {draft.ownRules.length < 20 ? (
+          <View className="flex-row">
+            <Button
+              testID="own-rule-add"
+              label={oc.ownRules.add}
+              icon="plus"
+              variant="secondary"
+              onPress={() => update((x) => ({ ...x, ownRules: [...x.ownRules, { label: '', text: '' }] }))}
+            />
+          </View>
+        ) : null}
+      </View>
       <Heading title={oc.photos.title} />
       <PhotosEditor
         ownerId={draft.clientId}

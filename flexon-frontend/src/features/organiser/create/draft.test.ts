@@ -190,6 +190,18 @@ describe('wizard draft', () => {
     const lines = extraRulesOf({ ...make(), golden: true });
     expect(lines.find((l) => l.label === 'Golden point')?.text).toBe('Golden point at 10–10.');
     expect(extraRulesOf(make()).some((l) => l.label === 'Golden point')).toBe(false);
+    // A golden point the organiser set later than one below the target (DPL: 14–14 in a game to 11).
+    expect(extraRulesOf({ ...make(), golden: true, goldenAt: '14' }).find((l) => l.label === 'Golden point')?.text).toBe('Golden point at 14–14.');
+  });
+
+  it('adds the organiser’s own rules lines after the derived ones, skips blank ones, and reads them back on copy', () => {
+    const d = { ...make(), ownRules: [{ label: 'Eligibility', text: 'Members of a Calcutta social club.' }, { label: ' ', text: '' }, { label: 'Prizes', text: 'Gold Cup winner ₹60,000.' }] };
+    const lines = extraRulesOf(d);
+    expect(lines.slice(-2)).toEqual([{ label: 'Eligibility', text: 'Members of a Calcutta social club.' }, { label: 'Prizes', text: 'Gold Cup winner ₹60,000.' }]);
+    const p = toPayload({ ...ready(), startsOn: '2026-12-13', endsOn: '2026-12-14' });
+    const copy = draftFromTournament({ ...p, venue: { name: p.venueName }, extraRules: lines, categories: [] }, RegistrationFormSchema.parse(p.form), 'client-copy-000001');
+    expect(copy.ownRules.map((r) => r.label)).toEqual(['Eligibility', 'Prizes']);
+    expect(WizardDraftSchema.parse({ ...make(), ownRules: undefined }).ownRules).toEqual([]);
   });
 
   it('carries a rating ceiling and an age group, and checks them (ORG-077)', () => {
