@@ -199,7 +199,7 @@ describe('wizard draft', () => {
     const lines = extraRulesOf(d);
     expect(lines.slice(-2)).toEqual([{ label: 'Eligibility', text: 'Members of a Calcutta social club.' }, { label: 'Prizes', text: 'Gold Cup winner ₹60,000.' }]);
     const p = toPayload({ ...ready(), startsOn: '2026-12-13', endsOn: '2026-12-14' });
-    const copy = draftFromTournament({ ...p, venue: { name: p.venueName }, extraRules: lines, categories: [] }, RegistrationFormSchema.parse(p.form), 'client-copy-000001');
+    const copy = draftFromTournament({ ...p, league: null, venue: { name: p.venueName }, extraRules: lines, categories: [] }, RegistrationFormSchema.parse(p.form), 'client-copy-000001');
     expect(copy.ownRules.map((r) => r.label)).toEqual(['Eligibility', 'Prizes']);
     expect(WizardDraftSchema.parse({ ...make(), ownRules: undefined }).ownRules).toEqual([]);
   });

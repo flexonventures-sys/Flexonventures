@@ -55,6 +55,14 @@ export function CourtQrPrintScreen() {
             </View>
           )}
         </View>
+      ) : hydrated ? (
+        // Opened without a court (an old or typed link): say how to get one instead of a blank page.
+        <View className="items-center gap-4" testID="qr-print-pick">
+          <Text variant="body-lg" tone="ink" className="max-w-[32ch] text-center">
+            {orgOps.courts.printPick}
+          </Text>
+          <Button label={orgOps.setup.back} variant="slab" onPress={() => router.navigate('/organiser/setup/courts')} testID="qr-print-back" />
+        </View>
       ) : null}
     </View>
   );

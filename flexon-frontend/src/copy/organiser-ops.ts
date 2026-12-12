@@ -472,6 +472,7 @@ export const orgOps = {
     qrLabel: (n: number) => `QR code that opens the Court ${n} referee login`,
     print: 'Print QR',
     printTitle: (n: number) => `Court ${n}`,
+    printPick: 'Choose a court in Setup, Courts, then Print QR.',
     printLead: 'Referees: scan to open the scorer, then enter your PIN.',
     printNote: 'FLEXON referee login',
     printNow: 'Print',
