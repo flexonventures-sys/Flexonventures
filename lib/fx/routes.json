@@ -54,6 +54,10 @@
    "destination": "/organiser/board.html"
   },
   {
+   "source": "/organiser/iv-ai",
+   "destination": "/organiser/iv-ai.html"
+  },
+  {
    "source": "/organiser/setup",
    "destination": "/organiser/setup/index.html"
   },

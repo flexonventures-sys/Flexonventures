@@ -31,6 +31,7 @@ export * from './site';
 export * from './settings';
 export * from './system';
 export * from './realtime';
+export * from './guide';
 
 export {
   BracketMatchSchema,

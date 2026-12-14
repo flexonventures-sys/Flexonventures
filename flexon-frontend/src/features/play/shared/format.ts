@@ -2,6 +2,7 @@ import type { Href } from 'expo-router';
 
 import { isRated } from '@/contract';
 import { play } from '@/copy/play';
+import { sportNames } from '@/copy/sports';
 import { formatDate, formatDateRange, formatTime, groupLabel } from '@/lib/format';
 import { formatInr } from '@/lib/money';
 import type { ScoreLinesProps, TournamentTileProps } from '@/ui';
@@ -110,7 +111,7 @@ export function tileProps(t: TournamentView, onPress: () => void, onEnter: () =>
   const [day, month] = formatDate(t.startsOn).split(' ');
   return {
     name: t.name,
-    meta: `${dates}, ${t.venue.name}`,
+    meta: t.sport === 'pickleball' ? `${dates}, ${t.venue.name}` : `${sportNames[t.sport]} · ${dates}, ${t.venue.name}`,
     status: tileStatus(t),
     stamp: t.status === 'live' && t.day ? { dayOfEvent: String(t.day.number) } : { day: day ?? '', month: month ?? '' },
     art: t.status === 'live' ? 'perspective' : t.type === 'league' ? 'close' : 'full',

@@ -3,6 +3,7 @@
  * Rules maths stays in `src/lib/scoring`; this only reads the state the API returns.
  */
 import { matchCopy, roundCopy } from '@/copy/play-match';
+import { unitOf } from '@/copy/sports';
 import type { FeedItem, MatchView, Round } from '@/contract';
 import type { MatchState, Pair, ScoringRules, Side as EngineSide } from '@/contract/rules';
 import { formatTime } from '@/lib/format';
@@ -45,7 +46,7 @@ export const sideNamesOf = (m: Pick<MatchView, 'sideNames'>, tbd: string): [stri
  */
 export function pointFlag(
   state: MatchState,
-  rules: Pick<ScoringRules, 'scoring' | 'target' | 'winBy' | 'goldenPointAt' | 'bestOf'>,
+  rules: Pick<ScoringRules, 'scoring' | 'target' | 'winBy' | 'goldenPointAt' | 'bestOf' | 'decidingTarget'>,
 ): { gamePoint: Side | 'both' | null; matchPoint: boolean } {
   const sides = gamePoint(state, rules);
   const first = sides[0];
@@ -59,7 +60,7 @@ export function pointFlag(
 export function statusLine(m: Pick<MatchView, 'score' | 'rules'>, names: readonly [string, string]): string {
   const { score, rules } = m;
   const server = usesServerNumber(rules) ? score.serverNumber : 0;
-  return matchCopy.gameStatus(score.gameNumber, matchCopy.serving(names[score.server], server));
+  return matchCopy.gameStatus(score.gameNumber, matchCopy.serving(names[score.server], server), unitOf(rules));
 }
 
 /** The game a feed item's rally was played in. */

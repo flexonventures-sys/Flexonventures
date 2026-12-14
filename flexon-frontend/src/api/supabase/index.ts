@@ -26,6 +26,7 @@ import { realtime } from './realtime';
 import { schedule } from './schedule';
 import { scoring } from './scoring';
 import { setup } from './setup';
+import { guide } from './guide';
 import { site } from './site';
 import { system } from './system';
 import { teams } from './teams';
@@ -53,5 +54,6 @@ export const supabaseClient: ApiClient = {
   organiser: resolving(organiser),
   system: resolving(system),
   site: resolving(site),
+  guide: resolving(guide),
   realtime,
 };

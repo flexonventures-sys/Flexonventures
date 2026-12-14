@@ -33,6 +33,12 @@ export const tournaments = {
     throw new NotImplemented('tournaments.countByFormat');
   },
   /**
+   * Tables: `tournaments` grouped by `sport` (published, not cancelled). Access: RLS select for anyone. Realtime: none.
+   */
+  countBySport: () => {
+    throw new NotImplemented('tournaments.countBySport');
+  },
+  /**
    * Tables: `sports` (six fixed rows). Access: RLS select for anyone. Realtime: none.
    */
   listSports: () => {

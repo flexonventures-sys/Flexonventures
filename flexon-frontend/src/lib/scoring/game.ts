@@ -2,6 +2,20 @@ import type { MatchState, Pair, ScoringRules, Side, TimeoutKind } from '@/contra
 
 type GameRules = Pick<ScoringRules, 'target' | 'winBy' | 'goldenPointAt'>;
 
+type DecidingRules = GameRules & { bestOf?: number; decidingTarget?: number | undefined };
+
+/**
+ * The rules of the game about to be played or being played, from the games each side has won: the deciding game
+ * of a best-of match is played to `decidingTarget` (win by 2, no golden point) when the rules set one.
+ */
+export function rulesForGame<R extends DecidingRules>(rules: R, gamesWon: Pair): R {
+  if (rules.decidingTarget === undefined || rules.bestOf === undefined || rules.bestOf === 1) return rules;
+  const last = Math.ceil(rules.bestOf / 2) - 1;
+  if (gamesWon[0] !== last || gamesWon[1] !== last) return rules;
+  const { goldenPointAt: _golden, ...rest } = rules;
+  return { ...rest, target: rules.decidingTarget, winBy: 2 } as R;
+}
+
 /** Games a side needs to win the match: 1 for one game, 2 for best of 3, 3 for best of 5. */
 export function gamesNeeded(rules: Pick<ScoringRules, 'bestOf'>): number {
   return Math.ceil(rules.bestOf / 2);
@@ -62,8 +76,9 @@ type PointState = Pick<MatchState, 'points' | 'server' | 'gamesWon' | 'matchOver
  * game point; under rally scoring either side can (14.A), and at a golden
  * point or with win by 1 both are. Empty once the match is over.
  */
-export function gamePoint(state: PointState, rules: GameRules & Pick<ScoringRules, 'scoring'>): Side[] {
+export function gamePoint(state: PointState, all: GameRules & Pick<ScoringRules, 'scoring'> & Partial<Pick<ScoringRules, 'bestOf' | 'decidingTarget'>>): Side[] {
   if (state.matchOver) return [];
+  const rules = rulesForGame(all, state.gamesWon);
   const sides: Side[] = rules.scoring === 'sideout' ? [state.server] : [0, 1];
   return sides.filter((side) => {
     const points: Pair = side === 0 ? [state.points[0] + 1, state.points[1]] : [state.points[0], state.points[1] + 1];

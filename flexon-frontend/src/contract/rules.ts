@@ -67,6 +67,17 @@ export const ScoringRulesSchema = z.object({
    * start plays to `target` with the other side 3 behind: "the men's pair starts at -3". Absent: 0-0.
    */
   startPoints: PairSchema.optional(),
+  /**
+   * Production (tennis and padel match tie-break): the deciding game of a best-of match is played to this many
+   * points, win by 2, with no golden point. Absent: the deciding game is like the others.
+   */
+  decidingTarget: z.number().int().min(1).optional(),
+  /**
+   * Production (table tennis, tennis, padel): under rally scoring the serve passes to the other side every this
+   * many points of a game, and every point once both sides are one short of the target. Absent: the side that
+   * won the rally serves (pickleball rally scoring, badminton, squash).
+   */
+  serveEvery: z.number().int().min(1).optional(),
 });
 export type ScoringRules = z.infer<typeof ScoringRulesSchema>;
 export type ScoringRulesInput = z.input<typeof ScoringRulesSchema>;

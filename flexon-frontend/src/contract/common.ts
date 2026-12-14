@@ -45,6 +45,8 @@ export type Gender = z.infer<typeof GenderSchema>;
 export const SportKeySchema = z.enum(['pickleball', 'padel', 'badminton', 'tennis', 'table_tennis', 'squash']);
 export type SportKey = z.infer<typeof SportKeySchema>;
 export const SportSchema = z.object({ key: SportKeySchema, name: z.string(), isLive: z.boolean() });
+/** Production: how many published tournaments a sport has (the sport switcher's counts). */
+export const SportCountSchema = z.object({ sport: SportKeySchema, tournamentCount: z.number().int().min(0) });
 export type Sport = z.infer<typeof SportSchema>;
 
 /** L-01: the four pillars of the FLEXON home. */

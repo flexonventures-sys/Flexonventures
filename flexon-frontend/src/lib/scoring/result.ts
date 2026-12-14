@@ -2,6 +2,7 @@ import type { GamesCheck, MatchResult, MatchState, Pair, ScoringRules, Side } fr
 
 import { SCORE_DASH } from './call';
 import { gamesNeeded } from './replay';
+import { rulesForGame } from './game';
 
 /** The result of a finished match, or null while it is live. This is what "Confirm result" stores. */
 export function resultOf(
@@ -85,7 +86,7 @@ export function summary(result: Summarised, names: readonly [string, string]): s
   return `${names[winner]} won ${scores.join(', ')}${retired}`;
 }
 
-type FinalRules = Pick<ScoringRules, 'target' | 'winBy' | 'goldenPointAt'>;
+type FinalRules = Pick<ScoringRules, 'target' | 'winBy' | 'goldenPointAt'> & Partial<Pick<ScoringRules, 'decidingTarget'>>;
 
 /**
  * True when a game can end on this score: at the target, or exactly the
@@ -117,7 +118,7 @@ export function resultFromGames(
     if (Math.max(gamesWon[0], gamesWon[1]) === needed) {
       return { ok: false, code: 'game_after_match_end', game: i + 1 };
     }
-    if (!isFinalScore(score, rules)) return { ok: false, code: 'not_a_final_score', game: i + 1 };
+    if (!isFinalScore(score, rulesForGame(rules, gamesWon))) return { ok: false, code: 'not_a_final_score', game: i + 1 };
     gamesWon[score[0] > score[1] ? 0 : 1] += 1;
   }
   if (Math.max(gamesWon[0], gamesWon[1]) < needed) {

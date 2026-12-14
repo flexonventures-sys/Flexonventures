@@ -1,6 +1,7 @@
 /** The set-up in words, shared by the wizard's Review, its live preview and the tournament Overview. */
-import type { Format, ScoringRules, TournamentType } from '@/contract';
+import type { Format, ScoringRules, SportKey, TournamentType } from '@/contract';
 import { oc } from '@/copy/organiser-create';
+import { sportScoringLine } from '@/copy/sports';
 import { formatInr } from '@/lib/money';
 
 export const rupees = (paise: number) => formatInr(paise, { wholeRupees: true });
@@ -22,8 +23,10 @@ export function stageText(
 
 /** "Best of 3 to 11, side-out scoring. Golden point at 10–10". */
 export function rulesText(
-  rules: Pick<ScoringRules, 'bestOf' | 'target' | 'scoring' | 'goldenPointAt'>,
+  rules: Pick<ScoringRules, 'bestOf' | 'target' | 'scoring' | 'goldenPointAt' | 'winBy'> & Partial<Pick<ScoringRules, 'decidingTarget'>>,
+  sport: SportKey = 'pickleball',
 ): string {
+  if (sport !== 'pickleball') return sportScoringLine(sport, rules);
   const base = oc.summary.rules(rules.bestOf, rules.target, oc.format.scoringNames[rules.scoring]);
   return rules.goldenPointAt !== undefined
     ? `${base}. ${oc.summary.golden(rules.goldenPointAt)}`
@@ -33,14 +36,15 @@ export function rulesText(
 /** The scoring of the first category, then one line for each category that plays its own (C-17). */
 export function scoringLines(
   categories: readonly { name: string; rules: ScoringRules }[],
+  sport: SportKey = 'pickleball',
 ): string[] {
   const first = categories[0];
   if (!first) return [];
-  const same = (r: ScoringRules) => rulesText(r) === rulesText(first.rules);
+  const same = (r: ScoringRules) => rulesText(r, sport) === rulesText(first.rules, sport);
   return [
-    rulesText(first.rules),
+    rulesText(first.rules, sport),
     ...categories
       .filter((c) => !same(c.rules))
-      .map((c) => oc.summary.categoryRules(c.name, rulesText(c.rules))),
+      .map((c) => oc.summary.categoryRules(c.name, rulesText(c.rules, sport))),
   ];
 }

@@ -6,9 +6,10 @@ import { call, codeRequest, stripOrigin } from "@/lib/fx/store";
 import { deliver, emailCodeIsRight } from "@/lib/fx/deliver";
 import { ownerInviteEmail, sendEmail } from "@/lib/fx/email";
 import { clientIp, rateLimit } from "@/lib/http";
+import { askIvAi, type GuideInput } from "@/lib/ivai";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 const COOKIE = "fx_session";
 const METHOD = /^[a-z]+\.[a-zA-Z]+$/;
@@ -34,9 +35,18 @@ export async function POST(req: Request) {
     }
   }
 
+  if (method === "guide.ask") {
+    try { rateLimit(`ivai:${ip}`, 30, 60_000); } catch { return NextResponse.json({ ok: false, error: { code: "rate_limited", message: "IV-AI needs a moment: try again in a minute" } }, { status: 429 }); }
+  }
+
   try {
     const outcome = await call({ method, input, sessionKey, origin: ip });
     if (outcome.deliveries.length) await deliver(outcome.deliveries);
+    // IV-AI: the engine checked the organiser and the input and made the offline reply; the model's reply replaces it.
+    if (method === "guide.ask" && outcome.result.ok) {
+      const reply = await askIvAi(input as GuideInput);
+      if (reply) outcome.result = { ok: true, data: { ...(outcome.result.data as object), text: reply, source: "ai" } };
+    }
     // A team owner with an email gets the invite by email (WhatsApp waits for Meta verification).
     if ((method === "teams.assignOwner" || method === "teams.create") && outcome.result.ok) {
       const owner = (input as { owner?: { name?: string; email?: string | null } } | undefined)?.owner;

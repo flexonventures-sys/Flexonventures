@@ -4,7 +4,7 @@
 
 Every view of the web app reads and writes through one typed client, `ApiClient` (`src/api/client.ts`), with two adapters: the mock (in memory, seeded with the Kolkata data) and Supabase (a stub: every method signed and documented, none written yet). This file lists every method and realtime channel with its request and response shapes. The Zod schemas in `src/contract` are the source of truth; this file is generated from them, and a test fails when it is out of date.
 
-162 methods in 18 namespaces, 1 mock-only method, 7 realtime channel families, 371 schemas, 35 error codes.
+164 methods in 19 namespaces, 1 mock-only method, 7 realtime channel families, 376 schemas, 35 error codes.
 
 ## Conventions
 
@@ -57,11 +57,12 @@ Every view of the web app reads and writes through one typed client, `ApiClient`
 
 | Method | Kind | Who | Input | Output | Adds errors |
 |---|---|---|---|---|---|
-| `tournaments.list` | read | anyone | { status?: TournamentStatus; type?: TournamentType; isOpenForEntry?: boolean } & PageRequest | Page<TournamentView> |  |
+| `tournaments.list` | read | anyone | { status?: TournamentStatus; type?: TournamentType; sport?: SportKey; isOpenForEntry?: boolean } & PageRequest | Page<TournamentView> |  |
 | `tournaments.get` | read | anyone | TournamentRefInput | TournamentView |  |
 | `tournaments.getForm` | read | anyone | TournamentRefInput | RegistrationForm |  |
 | `tournaments.countByFormat` | read | anyone | nothing | FormatCount[] |  |
 | `tournaments.listSports` | read | anyone | nothing | Sport[] |  |
+| `tournaments.countBySport` | read | anyone | nothing | SportCount[] |  |
 | `tournaments.create` | write | organiser | TournamentDraft | TournamentView |  |
 | `tournaments.update` | write | organiser | TournamentPatch | TournamentView | `invalid_state` |
 | `tournaments.saveCategories` | write | organiser | SaveCategoriesInput | TournamentView | `conflict` |
@@ -81,8 +82,10 @@ Every view of the web app reads and writes through one typed client, `ApiClient`
   - Backend: Tables: `registration_forms`. Access: RLS select for anyone. Realtime: `tournament:{tournamentId}` (`updated`).
 - **`tournaments.countByFormat`** How many tournaments each format has, for the format filter.
   - Backend: Tables: `tournaments`, `categories`. View `format_counts`. Access: RLS select for anyone. Realtime: none.
-- **`tournaments.listSports`** The six sports; only pickleball is live (L-09).
+- **`tournaments.listSports`** The six racquet sports; every one runs tournaments (production, after L-09).
   - Backend: Tables: `sports` (six fixed rows). Access: RLS select for anyone. Realtime: none.
+- **`tournaments.countBySport`** Production: how many published tournaments each sport has, for the sport switcher.
+  - Backend: Tables: `tournaments` grouped by `sport` (published, not cancelled). Access: RLS select for anyone. Realtime: none.
 - **`tournaments.create`** Publishes a new tournament from the wizard's six steps; photos uploaded for the draft's `clientId` move to it. Organiser only. Safe to repeat: the same `clientId` answers the tournament it made.
   - Backend: RPC: `create_tournament(draft)` writes `tournaments`, `categories`, `registration_forms`, `tournament_photos` and `audit_log` in one transaction, and moves the draft's `media` rows to the new tournament; unique on `tournaments.client_id`. Access: organiser role (`is_organiser()`). Realtime: `tournament:{tournamentId}` (`updated`).
 - **`tournaments.update`** Changes details, format and photos after publishing; only the fields sent change. Photos stay free after the event; a cover or gallery id must be a photo of this tournament for that purpose. Organiser only. Safe to repeat.
@@ -617,6 +620,15 @@ Every view of the web app reads and writes through one typed client, `ApiClient`
 - **`site.updateTickerSettings`** Saves the whole order of messages and fact switches and answers it. Each fact once, each message id once, at most 20 messages of 1 to 120 characters, an end after its start (`validation` naming the field, as `items.2.endsAt`). Logged (`ticker_edit`, before and after) and told on `site:home` (`ticker`). Safe to repeat: the same order is no change and logs nothing. Organiser only.
   - Backend: RPC `update_site_ticker(items jsonb)` (security definer): checks the order (each fact once, messages unique, ends after starts), replaces the rows of `site_ticker_items` in one statement, and writes `audit_log` (`ticker_edit`, before and after) when anything changed. Access: organiser role (`is_organiser()`). Realtime: `site:home` (`ticker`, from the table's trigger).
 
+### guide
+
+| Method | Kind | Who | Input | Output | Adds errors |
+|---|---|---|---|---|---|
+| `guide.ask` | write | organiser | GuideAskInput | GuideReply |  |
+
+- **`guide.ask`** Production: IV-AI, the Tournament Builder Guide. Takes the conversation (and a format file: Word or text as text, a PDF as base64) and answers in Markdown what to pick on each step of the builder and what it cannot do. Answered by the language model when the backend has one (`source: 'ai'`), else by FLEXON's own reading of the text (`offline`). Stores nothing; safe to repeat. Organiser only.
+  - Backend: Next.js API `/api/v1/rpc` (`guide.ask`): the engine's offline reply, replaced by the language model's through OpenRouter when `OPENROUTER_API_KEY` is set. Access: organiser role. Realtime: none.
+
 ### Mock only
 
 Methods the mock adapter has and the Supabase adapter never offers. A view shows its demo helper only when the method is there.
@@ -646,6 +658,7 @@ Whether a role may call a method at all. "yes" still means the row rule in the m
 | `tournaments.getForm` | yes | yes | yes | yes | yes |
 | `tournaments.countByFormat` | yes | yes | yes | yes | yes |
 | `tournaments.listSports` | yes | yes | yes | yes | yes |
+| `tournaments.countBySport` | yes | yes | yes | yes | yes |
 | `tournaments.create` | no | no | no | no | yes |
 | `tournaments.update` | no | no | no | no | yes |
 | `tournaments.saveCategories` | no | no | no | no | yes |
@@ -795,6 +808,7 @@ Whether a role may call a method at all. "yes" still means the row rule in the m
 | `site.getTicker` | yes | yes | yes | yes | yes |
 | `site.getTickerSettings` | no | no | no | no | yes |
 | `site.updateTickerSettings` | no | no | no | no | yes |
+| `guide.ask` | no | no | no | no | yes |
 
 ## Realtime
 
@@ -2056,6 +2070,45 @@ string
   recipientName: string;
   lines: { description: string; amountPaise: Paise; taxablePaise: Paise; cgstPaise: Paise; sgstPaise: Paise; igstPaise: Paise }[];
   totalPaise: Paise;
+}
+```
+
+#### `GuideAskInput`
+
+```ts
+{
+  messages: GuideMessage[];
+  attachment?: GuideAttachment | null;
+}
+```
+
+#### `GuideAttachment`
+
+```ts
+{
+  name: string;
+  kind: 'pdf' | 'text';
+  text?: string;
+  data?: string;
+}
+```
+
+#### `GuideMessage`
+
+```ts
+{
+  role: 'user' | 'assistant';
+  text: string;
+}
+```
+
+#### `GuideReply`
+
+```ts
+{
+  text: string;
+  source: 'ai' | 'offline';
+  sport: SportKey | null;
 }
 ```
 
@@ -3429,6 +3482,15 @@ string
 }
 ```
 
+#### `SportCount`
+
+```ts
+{
+  sport: SportKey;
+  tournamentCount: number;
+}
+```
+
 #### `SportKey`
 
 ```ts
@@ -3796,6 +3858,7 @@ string
 {
   clientId: string;
   name: string;
+  sport?: SportKey (default "pickleball");
   type: TournamentType;
   startsOn: LocalDate;
   endsOn: LocalDate;
@@ -3823,6 +3886,7 @@ string
 {
   status?: TournamentStatus;
   type?: TournamentType;
+  sport?: SportKey;
   isOpenForEntry?: boolean;
 }
 ```
@@ -3856,7 +3920,7 @@ string
 ```ts
 {
   tournamentId: TournamentId;
-  patch: { name?: string; startsOn?: LocalDate; endsOn?: LocalDate; venueName?: string; courtCount?: number; format?: Format; league?: LeagueSettings | null; coverPhotoId?: MediaId | null; galleryIds?: MediaId[]; promoVideo?: PromoVideo | null; extraRules?: { label: string; text: string }[] };
+  patch: { name?: string; sport?: SportKey (default "pickleball"); startsOn?: LocalDate; endsOn?: LocalDate; venueName?: string; courtCount?: number; format?: Format; league?: LeagueSettings | null; coverPhotoId?: MediaId | null; galleryIds?: MediaId[]; promoVideo?: PromoVideo | null; extraRules?: { label: string; text: string }[] };
 }
 ```
 
@@ -4538,6 +4602,8 @@ RallyEvent | TimeoutEvent | { type: 'setup'; tossWinner: Side; choice: 'serve' |
   endChangeAt?: number | null;
   goldenPointAt?: number;
   startPoints?: Pair;
+  decidingTarget?: number;
+  serveEvery?: number;
 }
 ```
 

@@ -11,6 +11,8 @@ import { ApiFailure, useApiMutation, useApiQuery } from '@/api/hooks';
 import { LeaguePointsSchema } from '@/contract';
 import { groupName, leagueRules, leagueUi, planName, pointsLine, tableModeName } from '@/copy/league';
 import { oc } from '@/copy/organiser-create';
+import { sportNames } from '@/copy/sports';
+import { ivAi } from '@/copy/iv-ai';
 import { formatDate, formatDateRange } from '@/lib/format';
 import { Button, Icon, Sheet, Steps, Text, TextLink, TournamentTile, cx } from '@/ui';
 
@@ -147,8 +149,8 @@ function StepReview({ draft, go }: { draft: WizardDraft; go: (step: number) => v
         });
   const rules =
     draft.type === 'league'
-      ? [rulesText(finalRules(draft, null))]
-      : scoringLines(on.map((c) => ({ name: c.name, rules: finalRules(draft, c.override) })));
+      ? [rulesText(finalRules(draft, null), draft.sport)]
+      : scoringLines(on.map((c) => ({ name: c.name, rules: finalRules(draft, c.override) })), draft.sport);
   // The golden point is already in the scoring line.
   const extra = extraRulesOf(draft)
     .filter((l) => l.label !== oc.rulesLines.goldenLabel)
@@ -169,7 +171,7 @@ function StepReview({ draft, go }: { draft: WizardDraft; go: (step: number) => v
       <ReviewRow
         testID="review-type"
         label={r.rows.type}
-        lines={[oc.type.name[draft.type]]}
+        lines={[`${sportNames[draft.sport]} · ${oc.type.name[draft.type]}`]}
         onEdit={() => go(0)}
       />
       <ReviewRow testID="review-dates" label={r.rows.dates} lines={[dates]} onEdit={() => go(1)} />
@@ -430,9 +432,12 @@ export function WizardScreen() {
       <View className="mt-2.5">
         <Steps testID="wizard-steps" steps={w.steps.map((s) => ({ title: s }))} current={step} />
       </View>
-      <Text testID="wizard-step-of" variant="meta" tone="muted" className="mb-4 mt-2">
-        {w.stepOf(step + 1)}
-      </Text>
+      <View className="mb-4 mt-2 flex-row flex-wrap items-center justify-between gap-2">
+        <Text testID="wizard-step-of" variant="meta" tone="muted">
+          {w.stepOf(step + 1)}
+        </Text>
+        <TextLink testID="wizard-ivai" label={ivAi.builderLink} onPress={() => router.push('/organiser/iv-ai' as Href)} />
+      </View>
       {draft.editing ? <Note testID="wizard-editing" text={w.editing(draft.name)} /> : null}
       {state.resumed && step > 0 && !draft.editing ? <Note testID="wizard-resumed" text={w.resumed} /> : null}
       {Object.keys(errors).length > 0 ? (

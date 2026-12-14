@@ -16,6 +16,7 @@ import {
   PromoVideoSchema,
   RefundPolicySchema,
   ScoringRulesSchema,
+  SportKeySchema,
   TournamentDraftSchema,
   TournamentTypeSchema,
   type Category,
@@ -29,11 +30,14 @@ import {
   type LeagueTieMatch,
   type RegistrationForm,
   type ScoringRules,
+  type SportKey,
   type TournamentType,
 } from '@/contract';
 import { onlinePayments } from '@/api/capabilities';
 import { oc } from '@/copy/organiser-create';
-import { defaultRules, timeoutsForTarget } from '@/lib/scoring';
+import { sportRulesLines } from '@/copy/sports';
+import { timeoutsForTarget } from '@/lib/scoring';
+import { goldenDefault, goldenOnByDefault, sportOf, sportRules } from '@/lib/sports';
 
 /** IST has no daylight saving: entries open at 9:00 AM and close at 11:59 PM, venue time. */
 const IST = '+05:30';
@@ -193,6 +197,10 @@ export const WizardDraftSchema = z.object({
   step: z.number().int().min(0).max(5),
   /** Set by Edit on the Review step: Continue then goes back to Review. */
   returnToReview: z.boolean(),
+  /** Production: the racquet sport (step 1). Drafts kept before sports read as pickleball. */
+  sport: SportKeySchema.default('pickleball'),
+  /** Production: tennis and padel's deuce rule, written on the Rules tab. */
+  deuce: z.enum(['advantage', 'golden', 'star']).default('advantage'),
   type: TournamentTypeSchema,
   name: z.string().max(80),
   startsOn: z.string(),
@@ -286,6 +294,29 @@ const category = (
 
 function defaultsFor(
   type: TournamentType,
+  sport: SportKey = 'pickleball',
+): Pick<WizardDraft, 'categories' | 'league' | 'format' | 'rules' | 'golden' | 'goldenAt' | 'thirdPlace' | 'deuce'> {
+  const made = pickleballDefaults(type);
+  if (sport === 'pickleball') return { ...made, goldenAt: '', deuce: 'advantage' };
+  const rules = sportRules(sport, type === 'singles' ? 'singles' : 'doubles');
+  const golden = goldenOnByDefault(sport);
+  const at = goldenDefault(sport, rules.target);
+  const { goldenPointAt: _golden, ...base } = rules;
+  const deuce = sportOf(sport).deuce[0] ?? 'advantage';
+  return {
+    ...made,
+    // Sets take longer than games to 11.
+    format: { ...made.format, matchMinutes: sportOf(sport).unit === 'games' ? 90 : made.format.matchMinutes },
+    league: made.league && !sportOf(sport).hasSingles ? { ...made.league, tieMatches: made.league.tieMatches.filter((k) => TIE[k].players === 2) } : made.league,
+    rules: base,
+    golden,
+    goldenAt: golden && at !== null ? String(at) : '',
+    deuce,
+  };
+}
+
+function pickleballDefaults(
+  type: TournamentType,
 ): Pick<WizardDraft, 'categories' | 'league' | 'format' | 'rules' | 'golden' | 'thirdPlace'> {
   const format: Format = {
     stage: 'groups',
@@ -304,7 +335,7 @@ function defaultsFor(
       ],
       league: null,
       format,
-      rules: defaultRules('singles'),
+      rules: sportRules('pickleball', 'singles'),
       golden: false,
       thirdPlace: 'none',
     };
@@ -329,7 +360,7 @@ function defaultsFor(
         matchMinutes: 40,
         firstMatchTime: '17:00',
       },
-      rules: defaultRules('doubles'),
+      rules: sportRules('pickleball', 'doubles'),
       golden: false,
       thirdPlace: 'none',
     };
@@ -342,7 +373,7 @@ function defaultsFor(
     ],
     league: null,
     format,
-    rules: defaultRules('doubles'),
+    rules: sportRules('pickleball', 'doubles'),
     golden: false,
     thirdPlace: 'none',
   };
@@ -365,13 +396,14 @@ function defaultForm(type: TournamentType, today: string): FormItem {
 }
 
 /** A new draft. `today` is the venue's date (entries open today by default). */
-export function createDraft(type: TournamentType, clientId: string, today: string): WizardDraft {
+export function createDraft(type: TournamentType, clientId: string, today: string, sport: SportKey = 'pickleball'): WizardDraft {
   return {
     version: 1,
     clientId,
     editing: null,
     step: 0,
     returnToReview: false,
+    sport,
     type,
     name: '',
     startsOn: '',
@@ -381,8 +413,7 @@ export function createDraft(type: TournamentType, clientId: string, today: strin
     coverPhotoId: null,
     galleryIds: [],
     promoVideo: null,
-    ...defaultsFor(type),
-    goldenAt: '',
+    ...defaultsFor(type, sport),
     restMinutes: '10',
     form: defaultForm(type, today),
     ownRules: [],
@@ -395,8 +426,24 @@ export function setType(draft: WizardDraft, type: TournamentType): WizardDraft {
   return {
     ...draft,
     type,
-    ...defaultsFor(type),
+    ...defaultsFor(type, draft.sport),
     form: defaultForm(type, draft.form.controls.opensOn),
+  };
+}
+
+/**
+ * Production: a new sport resets the scoring, categories and stage to that sport's defaults. Padel is played in
+ * pairs: a singles draft becomes doubles.
+ */
+export function setSport(draft: WizardDraft, sport: SportKey): WizardDraft {
+  if (draft.sport === sport || draft.editing) return draft;
+  const type: TournamentType = !sportOf(sport).hasSingles && draft.type === 'singles' ? 'doubles' : draft.type;
+  return {
+    ...draft,
+    sport,
+    type,
+    ...defaultsFor(type, sport),
+    form: type === draft.type ? draft.form : defaultForm(type, draft.form.controls.opensOn),
   };
 }
 
@@ -488,12 +535,12 @@ export function firstBadStep(draft: WizardDraft): number | null {
 
 /** A category's rules: the tournament's, with its own scoring, target and best of when it has them. */
 export function finalRules(
-  draft: Pick<WizardDraft, 'rules' | 'golden'> & { goldenAt?: string },
+  draft: Pick<WizardDraft, 'rules' | 'golden'> & { goldenAt?: string; sport?: SportKey },
   override: Override | null,
 ): ScoringRules {
   const target = override?.target ?? draft.rules.target;
   const timeoutsPerGame =
-    override && override.target !== draft.rules.target
+    override && override.target !== draft.rules.target && (draft.sport ?? 'pickleball') === 'pickleball'
       ? timeoutsForTarget(target)
       : draft.rules.timeoutsPerGame;
   const { goldenPointAt: _ignored, ...base } = draft.rules;
@@ -508,9 +555,10 @@ export function finalRules(
 }
 
 /** The golden point of a game to `target`: as typed for the tournament's own target, else one below it. */
-export function goldenFor(draft: Pick<WizardDraft, 'rules' | 'golden'> & { goldenAt?: string }, target: number): number {
+export function goldenFor(draft: Pick<WizardDraft, 'rules' | 'golden'> & { goldenAt?: string; sport?: SportKey }, target: number): number {
   const typed = /^\d{1,2}$/.test((draft.goldenAt ?? '').trim()) ? Number(draft.goldenAt) : NaN;
-  return target === draft.rules.target && typed >= target - 1 && typed <= target + 10 ? typed : target - 1;
+  const fallback = goldenDefault(draft.sport ?? 'pickleball', target) ?? target - 1;
+  return target === draft.rules.target && typed >= Math.min(fallback, target - 1) && typed <= target + 10 ? typed : fallback;
 }
 
 /** An instant for a venue date and time: `2026-12-13`, `09:00` is 03:30 UTC. */
@@ -526,11 +574,15 @@ export const venueDate = (instant: string) =>
  */
 export function extraRulesOf(
   draft: Pick<WizardDraft, 'thirdPlace' | 'restMinutes' | 'format'> &
-    Partial<Pick<WizardDraft, 'golden' | 'goldenAt' | 'rules' | 'categories' | 'ownRules'>>,
+    Partial<Pick<WizardDraft, 'golden' | 'goldenAt' | 'rules' | 'categories' | 'ownRules' | 'sport' | 'deuce'>>,
 ): { label: string; text: string }[] {
   const lines: { label: string; text: string }[] = [];
   const r = oc.rulesLines;
-  if (draft.golden && draft.rules) {
+  const sport = draft.sport ?? 'pickleball';
+  if (draft.golden && draft.rules && sport !== 'pickleball') {
+    const at = goldenFor({ rules: draft.rules, golden: true, goldenAt: draft.goldenAt ?? '', sport }, draft.rules.target);
+    lines.push({ label: sportRulesLines.goldenLabel(sport), text: sportRulesLines.golden(sport, at) });
+  } else if (draft.golden && draft.rules) {
     const targets = [
       draft.rules.target,
       ...(draft.categories ?? []).flatMap((c) =>
@@ -548,6 +600,7 @@ export function extraRulesOf(
           : distinct.map((t) => r.goldenTo(at(t), t)).join(' '),
     });
   }
+  if ((sport === 'tennis' || sport === 'padel') && draft.deuce) lines.push({ label: sportRulesLines.deuceLabel, text: sportRulesLines.deuce[draft.deuce] });
   if (draft.format.stage !== 'rr' && draft.thirdPlace !== 'none')
     lines.push({ label: r.thirdPlaceLabel, text: r.thirdPlace[draft.thirdPlace] });
   const rest = wholeOf(draft.restMinutes);
@@ -557,7 +610,14 @@ export function extraRulesOf(
 }
 
 /** The labels of the rules lines the builder derives; every other line is the organiser's own. */
-const derivedLabels = (): string[] => [oc.rulesLines.thirdPlaceLabel, oc.rulesLines.restLabel, oc.rulesLines.goldenLabel];
+const derivedLabels = (): string[] => [
+  oc.rulesLines.thirdPlaceLabel,
+  oc.rulesLines.restLabel,
+  oc.rulesLines.goldenLabel,
+  sportRulesLines.deuceLabel,
+  sportRulesLines.goldenLabel('badminton'),
+  sportRulesLines.goldenLabel('tennis'),
+];
 
 const tieMatch = (key: TieKey): LeagueTieMatch => ({
   ...TIE[key],
@@ -698,6 +758,24 @@ function extrasFrom(settings: Partial<LeagueSettings>): LeagueExtras {
  * editable afterwards; `custom` puts a plain league back.
  */
 export function applyLeagueTemplate(draft: WizardDraft, template: (typeof LEAGUE_TEMPLATES)[number]): WizardDraft {
+  const next = pickleballTemplate(draft, template);
+  if (draft.sport === 'pickleball' || !next.league) return next;
+  // Other sports keep their own scoring; the templates' games-to-11 stage targets are pickleball's.
+  const pairs = !sportOf(draft.sport).hasSingles;
+  const league = { ...next.league, semiTarget: '', finalTarget: '', finalNoCap: false };
+  return {
+    ...next,
+    rules: draft.rules,
+    golden: draft.golden,
+    goldenAt: draft.goldenAt,
+    format: { ...next.format, matchMinutes: Math.max(next.format.matchMinutes, sportOf(draft.sport).unit === 'games' ? 60 : 20) },
+    league: pairs
+      ? { ...league, tieMatches: league.tieMatches.filter((k) => TIE[k].players === 2), customTies: league.customTies?.map((t) => ({ ...t, players: 2 as const, tiers: t.tiers.length === 1 ? t.tiers + t.tiers : t.tiers })) ?? null }
+      : league,
+  };
+}
+
+function pickleballTemplate(draft: WizardDraft, template: (typeof LEAGUE_TEMPLATES)[number]): WizardDraft {
   if (!draft.league) return draft;
   const base = { ...draft.league, ...plainLeague(), template };
   const t = oc.categories.league.templateTies;
@@ -851,6 +929,7 @@ export function toPayload(draft: WizardDraft): TournamentDraft {
   return {
     clientId: draft.clientId,
     name: draft.name.trim(),
+    sport: draft.sport,
     type: draft.type,
     startsOn: draft.startsOn,
     endsOn: draft.endsOn,
@@ -886,6 +965,7 @@ export function formItemOf(form: RegistrationForm): FormItem {
 
 type Source = {
   name: string;
+  sport?: SportKey;
   type: TournamentType;
   venue: { name: string };
   courtCount: number;
@@ -920,7 +1000,9 @@ export function draftFromTournament(
   form: RegistrationForm,
   clientId: string,
 ): WizardDraft {
-  const base = createDraft(source.type, clientId, '');
+  const base = createDraft(source.type, clientId, '', source.sport ?? 'pickleball');
+  const deuceText = source.extraRules.find((l) => l.label === sportRulesLines.deuceLabel)?.text;
+  const deuce = (['advantage', 'golden', 'star'] as const).find((d) => sportRulesLines.deuce[d] === deuceText) ?? base.deuce;
   const first = source.categories[0]?.rules ?? base.rules;
   const rules: ScoringRules = { ...first, goldenPointAt: undefined };
   const overrideOf = (r: ScoringRules): Override | null =>
@@ -942,6 +1024,7 @@ export function draftFromTournament(
     courtCount: source.courtCount,
     format: source.format,
     rules,
+    deuce,
     golden: first.goldenPointAt !== undefined,
     goldenAt: first.goldenPointAt !== undefined && first.goldenPointAt !== first.target - 1 ? String(first.goldenPointAt) : '',
     ownRules: source.extraRules.filter((l) => !derivedLabels().includes(l.label)).slice(0, 20),
@@ -1032,7 +1115,7 @@ export function draftForEdit(
 export function toEditPayloads(draft: WizardDraft) {
   const payload = toPayload(draft);
   const editing = draft.editing;
-  const { clientId: _client, type: _type, categories: _categories, form, ...rest } = payload;
+  const { clientId: _client, type: _type, sport: _sport, categories: _categories, form, ...rest } = payload;
   const patch = { ...rest, extraRules: extraRulesOf(draft) };
   const every = toPayload({ ...draft, categories: draft.categories.map((c) => ({ ...c, isOffered: true })) }).categories;
   const categories =

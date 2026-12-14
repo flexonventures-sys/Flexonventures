@@ -58,7 +58,8 @@ describe('the mock adapter: every response', () => {
       { type: 'doubles', tournamentCount: 4 },
       { type: 'league', tournamentCount: 1 },
     ]);
-    expect((await must(api.tournaments.listSports())).filter((s) => s.isLive).map((s) => s.key)).toEqual(['pickleball']);
+    expect((await must(api.tournaments.listSports())).filter((s) => s.isLive).map((s) => s.key)).toEqual(['pickleball', 'padel', 'badminton', 'tennis', 'table_tennis', 'squash']);
+    expect((await must(api.tournaments.countBySport())).find((c) => c.sport === 'pickleball')?.tournamentCount).toBeGreaterThan(0);
     expect((await must(api.players.list({ query: 'salt' }))).total).toBe(3);
     expect((await must(api.players.get({ playerId: 'as' }))).liveMatchId).toBe('m101');
     expect((await must(api.players.listResults({ playerId: 'as', limit: 5 }))).items).toHaveLength(5);
@@ -110,6 +111,8 @@ describe('the mock adapter: every response', () => {
     expect((await must(api.site.getTicker())).items.at(-1)).toMatchObject({ type: 'message', id: 'seed-diwali-entries' });
     const ticker = await must(api.site.getTickerSettings());
     expect(ticker.items).toHaveLength(5);
+    // Production: IV-AI answers offline in the mock.
+    expect((await must(api.guide.ask({ messages: [{ role: 'user', text: 'Padel Americano, 16 players, golden point at deuce' }] }))).sport).toBe('padel');
     expect((await must(api.site.updateTickerSettings({ items: ticker.items.map((s) => (s.kind === 'fact' && s.fact === 'matches_today' ? { ...s, enabled: false } : s)) }))).updatedAt).not.toBeNull();
     expect((await must(api.audit.list({ action: 'move' }))).total).toBe(2);
     const board = await must(api.organiser.getDayBoard({}));
@@ -351,6 +354,6 @@ describe('the mock adapter: every response', () => {
 
     expect(misfits).toEqual([]);
     expect([...specs.keys()].filter((id) => !succeeded.has(id))).toEqual([]);
-    expect(specs.size).toBe(163);
+    expect(specs.size).toBe(165);
   });
 });

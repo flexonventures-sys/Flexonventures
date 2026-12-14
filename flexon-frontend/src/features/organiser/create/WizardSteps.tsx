@@ -14,15 +14,19 @@ import {
 import { familyCopy, formatCopy, formatsUi } from '@/copy/formats';
 import { leagueRules, leagueWizard as lw, planName, tableModeName } from '@/copy/league';
 import { oc } from '@/copy/organiser-create';
+import { sportBuilder as sb, sportDetail, sportNames } from '@/copy/sports';
 import { timeoutsForTarget } from '@/lib/scoring';
+import { SPORT_KEYS, goldenDefault, sportOf } from '@/lib/sports';
 import { Button, Checkbox, Chip, DateField, Field, Icon, Seg, Select, Sheet, Text, cx } from '@/ui';
 
 
 import { StructurePreview } from './StructurePreview';
 import {
   applyLeagueTemplate,
+  goldenFor,
   LEAGUE_TEMPLATES,
   PLAYOFF_PLANS,
+  setSport,
   setType,
   TIE_KEYS,
   type CategoryItem,
@@ -84,17 +88,39 @@ function NumberSeg({
 
 export function StepType({ draft, update }: StepProps) {
   const types: TournamentType[] = ['singles', 'doubles', 'league'];
+  const pairsOnly = !sportOf(draft.sport).hasSingles;
   return (
+    <View className="gap-5" testID="step-type">
+      <View className="gap-2" testID="sport-picker">
+        <Label text={sb.sportLabel} />
+        <View role="radiogroup" accessibilityLabel={sb.sportLabel} className="flex-row flex-wrap gap-2">
+          {SPORT_KEYS.map((sport) => (
+            <Chip
+              key={sport}
+              testID={`wizard-sport-${sport}`}
+              label={sportNames[sport]}
+              selected={draft.sport === sport}
+              disabled={!!draft.editing && draft.sport !== sport}
+              accessibilityLabel={`${sportNames[sport]}. ${sportDetail[sport]}`}
+              onPress={() => update((d) => setSport(d, sport))}
+            />
+          ))}
+        </View>
+        <Text testID="sport-detail" variant="body-sm" tone="muted">
+          {draft.editing ? sb.sportLocked : sportDetail[draft.sport]}
+        </Text>
+      </View>
     <View
       role="radiogroup"
       accessibilityLabel={oc.type.label}
       className="gap-2.5"
-      testID="step-type"
     >
       {draft.editing ? <Note testID="type-locked" text={oc.wizard.typeLocked} /> : null}
+      {pairsOnly ? <Note testID="type-pairs-only" text={sb.pairsOnly(sportNames[draft.sport])} /> : null}
       {types.map((type) => {
         const selected = draft.type === type;
         const o = oc.type.options[type];
+        const off = (!!draft.editing && !selected) || (pairsOnly && type === 'singles');
         return (
           <Pressable
             key={type}
@@ -102,12 +128,13 @@ export function StepType({ draft, update }: StepProps) {
             role="radio"
             aria-checked={selected}
             accessibilityLabel={`${o.title}. ${o.detail}`}
-            disabled={!!draft.editing && !selected}
-            aria-disabled={!!draft.editing && !selected}
-            onPress={() => (draft.editing ? undefined : update((d) => setType(d, type)))}
+            disabled={off}
+            aria-disabled={off}
+            onPress={() => (draft.editing || off ? undefined : update((d) => setType(d, type)))}
             className={cx(
               'min-h-[72px] flex-row items-center gap-3.5 rounded-tile border-control px-4 py-3.5',
               selected ? 'border-text bg-bg' : 'border-line bg-bg',
+              off && !selected ? 'opacity-50' : '',
             )}
           >
             <View
@@ -127,6 +154,7 @@ export function StepType({ draft, update }: StepProps) {
           </Pressable>
         );
       })}
+    </View>
     </View>
   );
 }
@@ -403,20 +431,26 @@ export function EligibilityFields({
 export function CategoryFormatFields({
   c,
   onChange,
+  sport = 'pickleball',
 }: {
   c: Pick<CategoryItem, 'key' | 'name' | 'discipline' | 'eligibility' | 'feeUnit' | 'formatId' | 'rounds'>;
   onChange: (patch: Partial<CategoryItem>) => void;
+  sport?: WizardDraft['sport'];
 }) {
   const info = c.formatId ? formatInfo(c.formatId) : null;
   const partner = !!c.formatId && PARTNER_FORMAT_IDS.includes(c.formatId);
+  const popular = sportOf(sport).formats;
+  // The sport's most used formats first, marked; the rest of the library after them.
+  const ordered = [...CATEGORY_FORMATS].sort((a, b) => (popular.includes(a.id) ? popular.indexOf(a.id) : 99) - (popular.includes(b.id) ? popular.indexOf(b.id) : 99));
   const options = [
     { value: 'tournament', label: formatsUi.tournament },
-    ...CATEGORY_FORMATS.map((f) => ({
+    ...ordered.map((f) => ({
       value: f.id,
       label: formatCopy[f.id].name,
-      note: familyCopy[f.family],
+      note: popular.includes(f.id) ? `${familyCopy[f.family]} · ${sb.recommended(sportNames[sport])}` : familyCopy[f.family],
     })),
   ];
+  const pairsOnly = !sportOf(sport).hasSingles;
   return (
     <View className="gap-3" testID={`cat-${c.key}-format-fields`}>
       <Select<string>
@@ -468,7 +502,7 @@ export function CategoryFormatFields({
               )
             }
             options={[
-              { value: 'singles', label: formatsUi.singles },
+              ...(pairsOnly && c.discipline !== 'singles' ? [] : [{ value: 'singles', label: formatsUi.singles }]),
               { value: 'doubles', label: formatsUi.doubles },
             ]}
           />
@@ -484,7 +518,9 @@ function CategoryPanel({
   onChange,
   onRename,
   onRemove,
+  sport,
 }: {
+  sport: WizardDraft['sport'];
   c: CategoryItem;
   errors: WizardErrors;
   onChange: (c: CategoryItem) => void;
@@ -573,7 +609,7 @@ function CategoryPanel({
               ).map((v) => ({ value: v, label: oc.categories.eligibility[v] }))}
             />
           </View>
-          <CategoryFormatFields c={c} onChange={(patch) => onChange({ ...c, ...patch })} />
+          <CategoryFormatFields c={c} sport={sport} onChange={(patch) => onChange({ ...c, ...patch })} />
           <EligibilityFields
             c={c}
             errors={errors}
@@ -598,7 +634,7 @@ const TIER_OPTIONS: Record<1 | 2, string[]> = { 1: ['', 'A', 'B', 'C'], 2: ['', 
 const tierLabel = (t: string) => (t ? t.split('').join(' + ') : lw.anyPlaces);
 
 /** Production: the matches of a tie, one row each: name, who plays, singles or doubles, the places' categories. */
-function TieEditor({ ties, tiered, onChange }: { ties: TieItem[]; tiered: boolean; onChange: (ties: TieItem[]) => void }) {
+function TieEditor({ ties, tiered, onChange, pairsOnly = false }: { ties: TieItem[]; tiered: boolean; onChange: (ties: TieItem[]) => void; pairsOnly?: boolean }) {
   const set = (i: number, patch: Partial<TieItem>) => onChange(ties.map((t, k) => (k === i ? { ...t, ...patch } : t)));
   const nextId = () => {
     for (let n = ties.length + 1; ; n++) if (!ties.some((t) => t.id === `m${n}`)) return `m${n}`;
@@ -632,7 +668,7 @@ function TieEditor({ ties, tiered, onChange }: { ties: TieItem[]; tiered: boolea
                 onChange={(v) => set(i, { players: v === '1' ? 1 : 2, tiers: '' })}
                 options={[
                   { value: '2', label: lw.doubles },
-                  ...(t.category === 'mixed' ? [] : [{ value: '1', label: lw.singles }]),
+                  ...(t.category === 'mixed' || pairsOnly ? [] : [{ value: '1', label: lw.singles }]),
                 ]}
               />
             </View>
@@ -772,7 +808,7 @@ function LeagueSettings({ draft, update, errors }: StepProps) {
           />
         </View>
         {league.customTies ? (
-          <TieEditor ties={league.customTies} tiered={league.tiered} onChange={(customTies) => set({ customTies })} />
+          <TieEditor ties={league.customTies} tiered={league.tiered} pairsOnly={!sportOf(draft.sport).hasSingles} onChange={(customTies) => set({ customTies })} />
         ) : (
           <View
             role="group"
@@ -780,7 +816,7 @@ function LeagueSettings({ draft, update, errors }: StepProps) {
             className="flex-row flex-wrap gap-2"
             testID="league-tie"
           >
-            {TIE_KEYS.map((key) => {
+            {TIE_KEYS.filter((key) => sportOf(draft.sport).hasSingles || (key !== 'ms' && key !== 'ws')).map((key) => {
               const on = league.tieMatches.includes(key);
               return (
                 <Chip
@@ -915,6 +951,7 @@ export function StepCategories(props: StepProps) {
       </Text>
       {draft.categories.map((c) => (
         <CategoryPanel
+          sport={draft.sport}
           key={c.key}
           c={c}
           errors={errors}
@@ -984,19 +1021,20 @@ export function StepCategories(props: StepProps) {
 
 // ---------- step 4: format and scoring ----------
 
-const TARGETS = [11, 15, 21] as const;
-
 function OverrideRow({
   c,
   base,
   onChange,
+  sport,
 }: {
   c: CategoryItem;
   base: Override;
   onChange: (o: Override | null) => void;
+  sport: WizardDraft['sport'];
 }) {
   const f = oc.format;
   const o = c.override;
+  const prof = sportOf(sport);
   return (
     <View testID={`override-${c.key}`} className="border-b border-line py-3">
       <Checkbox
@@ -1007,6 +1045,7 @@ function OverrideRow({
       />
       {o ? (
         <View className="mt-2 gap-3 md:flex-row">
+          {prof.hasSideout ? (
           <View className="min-w-0 gap-1.5 md:flex-1">
             <Label text={f.scoring} />
             <Seg
@@ -1020,18 +1059,21 @@ function OverrideRow({
               }))}
             />
           </View>
+          ) : null}
           <NumberSeg
             testID={`override-${c.key}-target`}
-            label={f.target}
+            label={sb.target(sport)}
             value={o.target}
-            options={TARGETS}
+            options={prof.targets}
+            format={(n) => sb.targetOption(sport, n)}
             onChange={(target) => onChange({ ...o, target })}
           />
           <NumberSeg
             testID={`override-${c.key}-bestof`}
-            label={f.bestOf}
+            label={sb.bestOf(sport)}
             value={o.bestOf}
-            options={[1, 3]}
+            options={sport === 'pickleball' ? [1, 3] : prof.bestOf}
+            format={(n) => sb.bestOfOption(sport, n)}
             onChange={(bestOf) => onChange({ ...o, bestOf })}
           />
         </View>
@@ -1053,6 +1095,22 @@ export function StepFormat({ draft, update, errors }: StepProps) {
   // A league's own playoff plan decides every place, and per-match points replace the points for a tie won.
   const planned = league && !!draft.league?.playoffPlan;
   const perMatch = league && draft.league?.pointsBasis === 'match';
+  const sport = draft.sport;
+  const prof = sportOf(sport);
+  const pickleball = sport === 'pickleball';
+  const goldenAt = goldenFor(draft, rules.target);
+  const setTarget = (target: number) =>
+    update((x) => ({
+      ...x,
+      rules: { ...x.rules, target, ...(pickleball ? { timeoutsPerGame: timeoutsForTarget(target) } : {}) },
+      // Another sport's cap or tie-break moves with the target (29 all in a game to 21, 6 all in a set of 6).
+      ...(pickleball ? {} : { goldenAt: String(goldenDefault(sport, target) ?? '') }),
+    }));
+  const setDeciding = (value: number) =>
+    update((x) => {
+      const { decidingTarget: _old, ...rest } = x.rules;
+      return { ...x, rules: value > 0 ? { ...rest, decidingTarget: value } : rest };
+    });
   return (
     <View className="gap-4" testID="step-format">
       {league ? (
@@ -1087,70 +1145,116 @@ export function StepFormat({ draft, update, errors }: StepProps) {
           />
         </View>
       ) : null}
-      <View className="gap-1.5">
-        <Label text={f.scoring} />
-        <Seg
-          testID="format-scoring"
-          accessibilityLabel={f.scoring}
-          value={rules.scoring}
-          onChange={(scoring) => setRules({ scoring })}
-          options={(['sideout', 'rally'] as const).map((v) => ({
-            value: v,
-            label: f.scoringNames[v],
-          }))}
-        />
-      </View>
+      {prof.hasSideout ? (
+        <View className="gap-1.5">
+          <Label text={f.scoring} />
+          <Seg
+            testID="format-scoring"
+            accessibilityLabel={f.scoring}
+            value={rules.scoring}
+            onChange={(scoring) => setRules({ scoring })}
+            options={(['sideout', 'rally'] as const).map((v) => ({
+              value: v,
+              label: f.scoringNames[v],
+            }))}
+          />
+        </View>
+      ) : null}
+      {sb.scoreUnitNote(sport) ? (
+        <Text testID="format-unit-note" variant="meta" tone="muted">
+          {sb.scoreUnitNote(sport)}
+        </Text>
+      ) : null}
       <View className="flex-row gap-3">
         <NumberSeg
           testID="format-target"
-          label={f.target}
+          label={sb.target(sport)}
           value={rules.target}
-          options={TARGETS}
-          onChange={(target) => setRules({ target, timeoutsPerGame: timeoutsForTarget(target) })}
+          options={prof.targets}
+          format={(n) => sb.targetOption(sport, n)}
+          onChange={setTarget}
         />
         <NumberSeg
           testID="format-bestof"
-          label={f.bestOf}
+          label={sb.bestOf(sport)}
           value={rules.bestOf}
-          options={[1, 3]}
+          options={pickleball ? [1, 3] : prof.bestOf}
+          format={(n) => sb.bestOfOption(sport, n)}
           onChange={(bestOf) => setRules({ bestOf })}
         />
       </View>
-      <View className="gap-1.5">
-        <Label text={f.winBy} />
-        <Seg
-          testID="format-winby"
-          accessibilityLabel={f.winBy}
-          value={draft.golden ? 'golden' : 'two'}
-          onChange={(v) => update((x) => ({ ...x, golden: v === 'golden' }))}
-          options={[
-            { value: 'two', label: f.winBy2 },
-            { value: 'golden', label: f.golden },
-          ]}
-        />
-        {draft.golden ? (
-          <Text testID="format-golden-note" variant="meta" tone="muted">
-            {f.goldenNote(/^\d{1,2}$/.test(draft.goldenAt) ? Number(draft.goldenAt) : rules.target - 1)}
-          </Text>
-        ) : null}
-        {draft.golden ? (
-          <View className="max-w-[260px]">
-            <Field testID="format-golden-at" label={lw.goldenAt} hint={lw.goldenAtHint(rules.target - 1)} value={draft.goldenAt} onChangeText={(goldenAt) => update((x) => ({ ...x, goldenAt }))} inputMode="numeric" keyboardType="number-pad" maxLength={2} />
-          </View>
-        ) : null}
-      </View>
+      {prof.decidingTargets.length > 0 && rules.bestOf > 1 ? (
+        <View className="gap-1.5">
+          <Label text={sb.deciding} />
+          <Seg
+            testID="format-deciding"
+            accessibilityLabel={sb.deciding}
+            value={String(rules.decidingTarget ?? 0)}
+            onChange={(v) => setDeciding(Number(v))}
+            options={[0, ...prof.decidingTargets].map((n) => ({ value: String(n), label: n === 0 ? sb.decidingFull : sb.decidingTo(n) }))}
+          />
+          {rules.decidingTarget !== undefined ? (
+            <Text variant="meta" tone="muted">
+              {sb.decidingNote}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+      {prof.golden !== 'none' ? (
+        <View className="gap-1.5">
+          <Label text={sb.winBy(sport)} />
+          <Seg
+            testID="format-winby"
+            accessibilityLabel={sb.winBy(sport)}
+            value={draft.golden ? 'golden' : 'two'}
+            onChange={(v) =>
+              update((x) => ({
+                ...x,
+                golden: v === 'golden',
+                ...(v === 'golden' && !pickleball && !x.goldenAt ? { goldenAt: String(goldenDefault(sport, x.rules.target) ?? '') } : {}),
+              }))
+            }
+            options={[
+              { value: 'two', label: sb.winBy2(sport) },
+              { value: 'golden', label: sb.golden(sport) },
+            ]}
+          />
+          {draft.golden ? (
+            <Text testID="format-golden-note" variant="meta" tone="muted">
+              {pickleball ? f.goldenNote(goldenAt) : sb.goldenNote(sport, goldenAt)}
+            </Text>
+          ) : null}
+          {draft.golden ? (
+            <View className="max-w-[260px]">
+              <Field testID="format-golden-at" label={pickleball ? lw.goldenAt : sb.goldenAt(sport)} hint={lw.goldenAtHint(goldenDefault(sport, rules.target) ?? rules.target - 1)} value={draft.goldenAt} onChangeText={(value) => update((x) => ({ ...x, goldenAt: value }))} inputMode="numeric" keyboardType="number-pad" maxLength={2} />
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+      {prof.deuce.length > 0 ? (
+        <View className="gap-1.5">
+          <Label text={sb.deuce} />
+          <Seg
+            testID="format-deuce"
+            accessibilityLabel={sb.deuce}
+            value={draft.deuce}
+            onChange={(deuce) => update((x) => ({ ...x, deuce }))}
+            options={prof.deuce.map((d) => ({ value: d, label: sb.deuceNames[d] }))}
+          />
+        </View>
+      ) : null}
       <View className="gap-1">
         <View className="flex-row">
           <NumberSeg
             testID="format-timeouts"
             label={f.timeouts}
             value={rules.timeoutsPerGame}
-            options={[1, 2, 3]}
+            options={pickleball ? [1, 2, 3] : prof.timeouts}
             onChange={(timeoutsPerGame) => setRules({ timeoutsPerGame })}
           />
         </View>
         <Text variant="meta" tone="muted">
-          {f.timeoutsNote}
+          {sb.timeoutsNote(sport)}
         </Text>
       </View>
       {knockout && !planned ? (
@@ -1173,7 +1277,7 @@ export function StepFormat({ draft, update, errors }: StepProps) {
           testID="format-length"
           label={f.matchLength}
           value={format.matchMinutes}
-          options={[15, 20, 30, 40]}
+          options={pickleball ? [15, 20, 30, 40] : prof.unit === 'games' ? [45, 60, 90, 120] : [20, 30, 40, 60]}
           onChange={(matchMinutes) => setFormat({ matchMinutes })}
         />
         {perMatch ? null : (
@@ -1209,6 +1313,7 @@ export function StepFormat({ draft, update, errors }: StepProps) {
               <OverrideRow
                 key={c.key}
                 c={c}
+                sport={sport}
                 base={{ scoring: rules.scoring, target: rules.target, bestOf: rules.bestOf }}
                 onChange={(override) =>
                   update((x) => ({

@@ -57,6 +57,7 @@ function inputsFor(role: RoleName, made: Made): Record<string, unknown> {
     'tournaments.getForm': { tournamentId: 'diwali' },
     'tournaments.countByFormat': undefined,
     'tournaments.listSports': undefined,
+    'tournaments.countBySport': undefined,
     'tournaments.create': draft({ clientId: `wizard-${role}` }),
     'tournaments.update': { tournamentId: 'diwali', patch: { name: 'Diwali Doubles Bash' } },
     'tournaments.saveCategories': { tournamentId: 'diwali', categories: [{ name: 'Seniors', discipline: 'doubles', eligibility: 'open', maxEntries: 8, feePaise: 100_000, feeUnit: 'pair' }] },
@@ -213,6 +214,7 @@ function inputsFor(role: RoleName, made: Made): Record<string, unknown> {
     'site.reorderBusinesses': { keys: ['builds', 'play', 'events', 'venues'] },
     'site.getTicker': undefined,
     'site.getTickerSettings': undefined,
+    'guide.ask': { messages: [{ role: 'user', text: 'Badminton doubles, 4 groups, top 2 to a knockout, best of 3 to 21' }] },
     'site.updateTickerSettings': { items: [{ kind: 'fact', fact: 'live_courts', enabled: true }, { kind: 'fact', fact: 'matches_today', enabled: false }, { kind: 'fact', fact: 'upcoming', enabled: true }, { kind: 'fact', fact: 'entries_open', enabled: true }] },
   };
 }

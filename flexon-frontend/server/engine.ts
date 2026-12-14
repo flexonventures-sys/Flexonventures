@@ -282,3 +282,6 @@ export function methodKind(method: string): 'read' | 'write' {
   const spec = (apiSpec as unknown as Record<string, Record<string, MethodSpec | undefined>>)[namespace]?.[name];
   return spec?.kind === 'read' ? 'read' : 'write';
 }
+
+/** Production: IV-AI's builder knowledge, the language model's instructions (app/api/v1/rpc). */
+export { builderKnowledge } from '../src/copy/iv-ai';

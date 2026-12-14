@@ -8,6 +8,7 @@ import { Platform, View, useWindowDimensions } from 'react-native';
 
 import { useApiQuery, useChannel, useRallyQueue, type Tap } from '@/api/hooks';
 import { scorerCopy as copy, timeoutKindText } from '@/copy/ref';
+import { unitOf } from '@/copy/sports';
 import { channels, type MatchView, type Session } from '@/contract';
 import type { Side } from '@/contract/rules';
 import { formatTime } from '@/lib/format';
@@ -365,7 +366,7 @@ export function Scorer({ matchId, fallback, court, session, next, onLogOut, logg
     main = (
       <Panel
         title={copy.betweenGames(score.gameNumber)}
-        body={lastGame ? `${copy.gameTo(score.gameNumber - 1, sideName(match, winner), copy.pair(lastGame[winner], lastGame[other(winner)]))}. ${copy.betweenEnds}` : copy.betweenEnds}
+        body={lastGame ? `${copy.gameTo(score.gameNumber - 1, sideName(match, winner), copy.pair(lastGame[winner], lastGame[other(winner)]), unitOf(match.rules))}. ${copy.betweenEnds}` : copy.betweenEnds}
         clock={stepClock(120)}
         testID="ref-between"
       >
@@ -373,7 +374,7 @@ export function Scorer({ matchId, fallback, court, session, next, onLogOut, logg
           ? ([0, 1] as Side[]).map((s) => (
               <View key={s} className="gap-1.5" testID={`ref-between-servers-${s}`}>
                 <Text variant="label-strong" tone="on-slab" className="text-[13px]">
-                  {`${copy.startingServerFor(score.gameNumber)}, ${sideName(match, s)}`}
+                  {`${copy.startingServerFor(score.gameNumber, unitOf(match.rules))}, ${sideName(match, s)}`}
                 </Text>
                 <View className="flex-row flex-wrap gap-2">
                   {fullNames(match, s).map((name, i) => (
@@ -396,7 +397,7 @@ export function Scorer({ matchId, fallback, court, session, next, onLogOut, logg
           {copy.startingServerUnchanged}
         </Text>
         <View className="flex-row flex-wrap gap-3">
-          <Button label={copy.startGame(score.gameNumber)} variant="yellow" size="lg" onPress={() => void startNextGame()} testID="ref-start-game" />
+          <Button label={copy.startGame(score.gameNumber, unitOf(match.rules))} variant="yellow" size="lg" onPress={() => void startNextGame()} testID="ref-start-game" />
           <Button label={copy.later} variant="slab" size="lg" className={slabEdge()} onPress={() => later()} testID="ref-between-later" />
         </View>
       </Panel>
@@ -406,7 +407,7 @@ export function Scorer({ matchId, fallback, court, session, next, onLogOut, logg
   // ---- the call ----
   const serverName = playerName(match, score.server, rules.format === 'doubles' ? score.servingPlayer : 0);
   const receiverName = playerName(match, other(score.server), rules.format === 'doubles' ? score.receivingPlayer : 0);
-  const callSub = locked || over ? (line ?? copy.final) : `${copy.callSub(score.gameNumber)}. ${copy.serves(serverName, receiverName)}`;
+  const callSub = locked || over ? (line ?? copy.final) : `${copy.callSub(score.gameNumber, unitOf(match.rules))}. ${copy.serves(serverName, receiverName)}`;
   const callText = over || locked ? copy.final : score.call;
 
   // ---- the controls ----
@@ -535,7 +536,7 @@ export function Scorer({ matchId, fallback, court, session, next, onLogOut, logg
     <View className="flex-1 bg-slab" testID="ref-scorer" style={Platform.OS === 'web' ? ({ height: '100%', overflow: 'hidden' } as object) : undefined}>
       {compact && endsDue ? headerWith(<Button label={copy.changeEndsPill} icon="arrow" variant="yellow" size="sm" onPress={() => void endChange()} testID="ref-ends-due" />) : header}
       {strips}
-      <Call call={callText} sub={callSub} direction={direction} compact={compact} label={locked || over ? `${copy.final}. ${line ?? ''}` : copy.callLabel(score.call, score.gameNumber)} />
+      <Call call={callText} sub={callSub} direction={direction} compact={compact} label={locked || over ? `${copy.final}. ${line ?? ''}` : copy.callLabel(score.call, score.gameNumber, unitOf(match.rules))} />
       {timeoutBar}
       {main}
       {/* The hint line is also where every message shows: it never covers a tap zone, and it keeps at least

@@ -76,6 +76,7 @@ export const STALE_AFTER: Record<ApiNamespace, readonly ApiNamespace[]> = {
   organiser: [],
   system: [],
   site: ['site', 'audit'],
+  guide: [],
 };
 /** Writes that happen many times a minute and are told by realtime: they make nothing stale by themselves. */
-export const QUIET_WRITES: ReadonlySet<string> = new Set(['scoring.submit', 'scoring.heartbeat', 'scoring.claim', 'scoring.release', 'alerts.setPush']);
+export const QUIET_WRITES: ReadonlySet<string> = new Set(['scoring.submit', 'scoring.heartbeat', 'scoring.claim', 'scoring.release', 'alerts.setPush', 'guide.ask']);

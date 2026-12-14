@@ -11,17 +11,19 @@ import { View } from 'react-native';
 
 import { useApiQuery, useSession } from '@/api/hooks';
 import { orgOps } from '@/copy/organiser-ops';
+import { ivAi } from '@/copy/iv-ai';
 import { AppBar, SideRail, TabBar, type NavItem } from '@/ui';
 
 import { CommandPalette } from './CommandPalette';
 
-export type OrganiserTab = 'today' | 'tournaments' | 'entries' | 'setup';
+export type OrganiserTab = 'today' | 'tournaments' | 'entries' | 'setup' | 'ivai';
 
 const tabHref: Record<OrganiserTab, Href> = {
   today: '/organiser/today',
   tournaments: '/organiser/tournaments',
   entries: '/organiser/entries',
   setup: '/organiser/setup',
+  ivai: '/organiser/iv-ai',
 };
 
 /** Which destination a path belongs to. */
@@ -30,6 +32,7 @@ export function tabOf(pathname: string): OrganiserTab | '' {
   if (/^\/organiser\/(tournaments|new|t|players)(\/|$)/.test(pathname)) return 'tournaments';
   if (/^\/organiser\/entries(\/|$)/.test(pathname)) return 'entries';
   if (/^\/organiser\/setup(\/|$)/.test(pathname)) return 'setup';
+  if (/^\/organiser\/iv-ai(\/|$)/.test(pathname)) return 'ivai';
   return '';
 }
 
@@ -87,6 +90,7 @@ function Framed({ children }: { children: ReactNode }) {
     { key: 'tournaments', label: orgOps.shell.tabs.tournaments, icon: 'cal' },
     { key: 'entries', label: orgOps.shell.tabs.entries, icon: 'money', badge: reviews, badgeLabel: orgOps.shell.reviewBadge(reviews) },
     { key: 'setup', label: orgOps.shell.tabs.setup, icon: 'gear' },
+    { key: 'ivai', label: ivAi.railLabel, icon: 'spark' },
   ];
   const go = (key: string) => router.replace(tabHref[key as OrganiserTab]);
   const out = async () => {

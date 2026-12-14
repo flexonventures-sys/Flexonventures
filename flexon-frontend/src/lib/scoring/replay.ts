@@ -21,7 +21,7 @@ import type {
 
 import { usesServerNumber } from './call';
 import { escalate, recordPenalty } from './conduct';
-import { endChangeAtFor, gamesNeeded, isGameWon, timeoutSecondsFor, winningScore } from './game';
+import { endChangeAtFor, gamesNeeded, isGameWon, rulesForGame, timeoutSecondsFor, winningScore } from './game';
 import { otherPlayer, placed, playerOnRight, playersPerSide } from './positions';
 
 export { gamesNeeded } from './game';
@@ -58,7 +58,7 @@ function endChangeOf(state: Pick<MatchState, 'gamesWon' | 'forfeits'>, rules: Sc
   const last = gamesNeeded(rules) - 1;
   if (state.gamesWon[0] !== last || state.gamesWon[1] !== last) return null;
   if (state.forfeits.some((f) => f.game === 1 && f.cause === 'late_arrival')) return null;
-  return rules.endChangeAt === undefined ? endChangeAtFor(rules.target) : rules.endChangeAt;
+  return rules.endChangeAt === undefined ? endChangeAtFor(rulesForGame(rules, state.gamesWon).target) : rules.endChangeAt;
 }
 
 const noTimeouts = (): MatchState['timeoutsUsed'] => ({
@@ -169,7 +169,7 @@ function endGame(
 /** After any change of score: the end-change point, then the end of the game. */
 function scored(state: Draft, rules: ScoringRules): MatchState {
   const { points } = state;
-  if (isGameWon(points, rules)) return endGame(state, points[0] > points[1] ? 0 : 1, points, rules);
+  if (isGameWon(points, rulesForGame(rules, state.gamesWon))) return endGame(state, points[0] > points[1] ? 0 : 1, points, rules);
   const reached = state.endChangeAt !== null && !state.endChangePassed && Math.max(...points) >= state.endChangeAt;
   if (!reached) return placed(state, rules);
   return placed({ ...state, endChangePassed: true, endChangeDue: !state.endChangeDue }, rules);
@@ -180,6 +180,25 @@ function applyRally(state: MatchState, event: RallyEvent, rules: ScoringRules): 
   let { points, server, serverNumber, sideOuts, servingPlayer } = state;
   let note: EventNote;
 
+  if (rules.scoring === 'rally' && rules.serveEvery !== undefined) {
+    // Table tennis, tennis, padel: the winner scores; the serve passes every `serveEvery` points of the game,
+    // and every point once both sides are one short of the game.
+    points = bump(points, rallyWinner, 1);
+    const start = startOf(rules);
+    const played = points[0] - start[0] + points[1] - start[1];
+    const short = rulesForGame(rules, state.gamesWon).target - 1;
+    const turns = played % rules.serveEvery === 0 || (points[0] >= short && points[1] >= short);
+    note = turns ? 'side_out_point' : 'point';
+    if (turns) {
+      server = otherSide(server);
+      sideOuts = bump(sideOuts, server, 1);
+      servingPlayer = playerOnRight({ points, startingServers: state.startingServers }, server, rules);
+    }
+    return scored(
+      { ...state, points, server, serverNumber, servingPlayer, sideOuts, note, counted: state.counted + 1, gameRallies: state.gameRallies + 1, activeTimeout: null },
+      rules,
+    );
+  }
   if (rules.scoring === 'rally' && rallyWinner !== server) {
     // Rally scoring: the receiver scores and takes the serve.
     points = bump(points, rallyWinner, 1);
@@ -299,7 +318,7 @@ function forfeitGame(state: Draft, side: Side, cause: ForfeitCause, reason: stri
   const after = endGame(
     { ...state, forfeits },
     winner,
-    toSide(winner, rules.target),
+    toSide(winner, rulesForGame(rules, state.gamesWon).target),
     rules,
     oneGame ? 'match_forfeit' : 'game_forfeit', // 22.G.2
     reason,
@@ -363,12 +382,12 @@ function applyRetirement(state: MatchState, event: RetirementEvent, rules: Scori
   const winner = otherSide(side);
   const needed = gamesNeeded(rules);
   const loserScore = state.points[side];
-  const current = toSide(winner, winningScore(loserScore, rules));
+  const current = toSide(winner, winningScore(loserScore, rulesForGame(rules, state.gamesWon)));
   current[side] = loserScore;
   const games = [...state.games, current];
   const gamesWon = bump(state.gamesWon, winner, 1);
   while (gamesWon[winner] < needed) {
-    games.push(toSide(winner, rules.target));
+    games.push(toSide(winner, rulesForGame(rules, gamesWon).target));
     gamesWon[winner] += 1;
   }
   return placed(

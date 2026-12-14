@@ -43,6 +43,7 @@ import { players } from './handlers/players';
 import { schedule } from './handlers/schedule';
 import { scoring } from './handlers/scoring';
 import { setup } from './handlers/setup';
+import { guide } from './handlers/guide';
 import { site } from './handlers/site';
 import { teams } from './handlers/teams';
 import { tournaments } from './handlers/tournaments';
@@ -231,7 +232,7 @@ function sessionMemory(): TabMemory {
   };
 }
 
-const handlers = { auth, tournaments, entries, players, teams, matches, scoring, draw, schedule, alerts, payments, setup, enquiries, audit, media, organiser, system, site } satisfies { [N in ApiNamespace]: Handlers<N> };
+const handlers = { auth, tournaments, entries, players, teams, matches, scoring, draw, schedule, alerts, payments, setup, enquiries, audit, media, organiser, system, site, guide } satisfies { [N in ApiNamespace]: Handlers<N> };
 type AnyHandler = (input: unknown, ctx: Ctx) => unknown;
 
 let tabCount = 0;

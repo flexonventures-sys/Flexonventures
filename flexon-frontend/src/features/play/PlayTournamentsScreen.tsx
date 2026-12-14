@@ -3,6 +3,8 @@ import { ScrollView, View } from 'react-native';
 
 import { useApiQuery } from '@/api/hooks';
 import { play } from '@/copy/play';
+import { sportNames } from '@/copy/sports';
+import type { SportKey } from '@/contract';
 import { Chip, ChipRow, Empty, Seg, Text, useHydrated } from '@/ui';
 
 import { LiveTournamentTile } from './shared/cards';
@@ -16,10 +18,11 @@ const formats: Format[] = ['all', 'singles', 'doubles', 'league'];
 const pick = <T extends string>(value: string | string[] | undefined, allowed: readonly T[]): T | null =>
   typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : null;
 
-function List({ status, format }: { status: Status; format: Format }) {
+function List({ status, format, sport }: { status: Status; format: Format; sport: SportKey | null }) {
   const q = useApiQuery('tournaments', 'list', {
     status: status === 'past' ? 'completed' : status,
     ...(format === 'all' ? {} : { type: format }),
+    ...(sport ? { sport } : {}),
     limit: 50,
   });
   if (q.isPending) return <Skeleton rows={2} tall testID="tournaments-loading" />;
@@ -28,7 +31,7 @@ function List({ status, format }: { status: Status; format: Format }) {
   if (items.length === 0) {
     return (
       <View testID="tournaments-empty">
-        <Empty icon="cup" message={play.tournaments.empty(play.tournaments.emptyWords[status], format)} />
+        <Empty icon="cup" message={play.tournaments.empty(play.tournaments.emptyWords[status], format, sport ? sportNames[sport] : null)} />
       </View>
     );
   }
@@ -49,22 +52,24 @@ function List({ status, format }: { status: Status; format: Format }) {
 }
 
 /**
- * Tournaments (NEW-001, PLAY-006 to PLAY-009): the sport switcher (pickleball live, five coming soon),
- * practice mode coming soon, format chips and Live / Upcoming / Past. The filter lives in the URL.
+ * Tournaments (NEW-001, PLAY-006 to PLAY-009): the sport switcher (all sports, or one of the six, each with its
+ * count of tournaments), practice mode coming soon, format chips and Live / Upcoming / Past. The filter lives in the URL.
  */
 export function PlayTournamentsScreen() {
   const router = useRouter();
   const hydrated = useHydrated();
   const params = useLocalSearchParams<{ status?: string; format?: string; sport?: string }>();
   const sports = useApiQuery('tournaments', 'listSports');
-  const anyLive = useApiQuery('tournaments', 'list', { status: 'live', limit: 1 });
+  const counts = useApiQuery('tournaments', 'countBySport');
+  const sportKey = (hydrated ? sports.data?.find((s) => s.key === params.sport)?.key : undefined) ?? null;
+  const anyLive = useApiQuery('tournaments', 'list', { status: 'live', limit: 1, ...(sportKey ? { sport: sportKey } : {}) });
 
   const fromUrl = hydrated ? pick(params.status, statuses) : null;
   const status: Status = fromUrl ?? (anyLive.data && anyLive.data.total === 0 ? 'upcoming' : 'live');
   const format: Format = (hydrated ? pick(params.format, formats) : null) ?? 'all';
-  const sportKey = (hydrated && typeof params.sport === 'string' ? params.sport : null) ?? 'pickleball';
   const sport = sports.data?.find((s) => s.key === sportKey);
   const isSoon = sport !== undefined && !sport.isLive;
+  const countOf = (key: SportKey) => counts.data?.find((c) => c.sport === key)?.tournamentCount;
 
   return (
     <ScrollView testID="tournaments-screen" className="flex-1 bg-bg" contentContainerClassName="pb-12">
@@ -72,17 +77,22 @@ export function PlayTournamentsScreen() {
         <PageTitle title={play.tournaments.title} sub={play.tournaments.sub} />
 
         <ChipRow accessibilityLabel={play.tournaments.sport} testID="sport-switcher">
-          {(sports.data ?? []).map((s) => (
-            <Chip
-              key={s.key}
-              testID={`sport-${s.key}`}
-              label={s.name}
-              selected={s.key === sportKey}
-              note={s.isLive ? undefined : play.tournaments.comingSoon}
-              accessibilityLabel={s.isLive ? s.name : `${s.name}, ${play.tournaments.comingSoon}`}
-              onPress={() => router.setParams({ sport: s.key === 'pickleball' ? undefined : s.key })}
-            />
-          ))}
+          <Chip testID="sport-all" label={play.tournaments.allSports} selected={sportKey === null} onPress={() => router.setParams({ sport: undefined })} />
+          {(sports.data ?? []).map((s) => {
+            const n = countOf(s.key);
+            const note = s.isLive ? (n === undefined ? undefined : String(n)) : play.tournaments.comingSoon;
+            return (
+              <Chip
+                key={s.key}
+                testID={`sport-${s.key}`}
+                label={s.name}
+                selected={s.key === sportKey}
+                note={note}
+                accessibilityLabel={s.isLive ? (n === undefined ? s.name : `${s.name}, ${play.tournaments.count(n)}`) : `${s.name}, ${play.tournaments.comingSoon}`}
+                onPress={() => router.setParams({ sport: s.key })}
+              />
+            );
+          })}
         </ChipRow>
         <View className="mt-2 flex-row">
           <Chip testID="practice-mode" label={play.tournaments.practice} note={play.tournaments.comingSoon} disabled accessibilityLabel={`${play.tournaments.practice}, ${play.tournaments.comingSoon}`} />
@@ -116,7 +126,7 @@ export function PlayTournamentsScreen() {
                 />
               </View>
             </View>
-            <View className="mt-5">{hydrated ? <List status={status} format={format} /> : <Skeleton rows={2} tall />}</View>
+            <View className="mt-5">{hydrated ? <List status={status} format={format} sport={sportKey} /> : <Skeleton rows={2} tall />}</View>
           </>
         )}
       </Wrap>

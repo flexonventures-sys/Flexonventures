@@ -3,6 +3,8 @@ import { View } from 'react-native';
 
 import { groupName, leagueRules, leagueUi, planNote, pointsLine } from '@/copy/league';
 import { play } from '@/copy/play';
+import { sportScoringLine } from '@/copy/sports';
+import type { SportKey } from '@/contract';
 import { Text, TextLink } from '@/ui';
 
 import type { CategoryView, TournamentView } from '../shared/types';
@@ -26,15 +28,16 @@ function RuleLine({ label, text, detail, testID }: { label: string; text: string
 }
 
 /** One line for each distinct set of scoring rules, labelled by its format and naming the categories it covers. */
-function scoringLines(categories: readonly CategoryView[]) {
+function scoringLines(categories: readonly CategoryView[], sport: SportKey) {
   const groups = new Map<string, { rules: CategoryView['rules']; names: string[] }>();
   for (const c of categories) {
-    const key = JSON.stringify([c.rules.format, c.rules.scoring, c.rules.target, c.rules.bestOf, c.rules.winBy, c.rules.goldenPointAt ?? null]);
+    const key = JSON.stringify([c.rules.format, c.rules.scoring, c.rules.target, c.rules.bestOf, c.rules.winBy, c.rules.goldenPointAt ?? null, c.rules.decidingTarget ?? null]);
     const g = groups.get(key);
     if (g) g.names.push(c.name);
     else groups.set(key, { rules: c.rules, names: [c.name] });
   }
   return [...groups.values()].map(({ rules, names }) => {
+    if (sport !== 'pickleball') return { format: rules.format, text: sportScoringLine(sport, rules), names: names.join(', '), timeouts: rules };
     const scoring = play.tournament.scoringWord[rules.scoring] ?? rules.scoring;
     const text =
       rules.format === 'singles'
@@ -89,7 +92,7 @@ function leagueLines(t: TournamentView): { key: string; label: string; text: str
 /** PLAY-014: this tournament's own rules, read from its categories and format, with links into the guide. */
 export function Rules({ t }: { t: TournamentView }) {
   const router = useRouter();
-  const lines = scoringLines(t.categories);
+  const lines = scoringLines(t.categories, t.sport);
   const first = t.categories[0]?.rules;
   return (
     <View testID="tab-rules">
@@ -105,13 +108,13 @@ export function Rules({ t }: { t: TournamentView }) {
         <RuleLine testID="rule-standings" label={play.tournament.standingsLabel} text={play.tournament.standingsRule(t.format.pointsPerWin)} />
       )}
       {t.format.stage === 'groups' ? <RuleLine label={play.tournament.knockoutLabel} text={play.tournament.knockoutRule} /> : null}
-      {first ? <RuleLine label={play.tournament.timeoutsLabel} text={play.tournament.timeoutsRule(first.timeoutsPerGame, first.timeoutSeconds)} /> : null}
+      {first && first.timeoutsPerGame > 0 ? <RuleLine label={play.tournament.timeoutsLabel} text={play.tournament.timeoutsRule(first.timeoutsPerGame, first.timeoutSeconds)} /> : null}
       <RuleLine testID="rule-late" label={play.tournament.lateLabel} text={play.tournament.lateRule(t.format.walkoverAfterMinutes)} />
       {t.extraRules.map((r) => (
         <RuleLine key={r.label} label={r.label} text={r.text} />
       ))}
       <View className="mt-4 gap-1">
-        <TextLink testID="rules-guide-link" label={play.tournament.guideLink} onPress={() => router.push('/play/rules?section=scoring' as Href)} />
+        {t.sport === 'pickleball' ? <TextLink testID="rules-guide-link" label={play.tournament.guideLink} onPress={() => router.push('/play/rules?section=scoring' as Href)} /> : null}
         <TextLink label={play.tournament.guideLinkStandings} onPress={() => router.push('/play/rules?section=flexon' as Href)} />
       </View>
     </View>

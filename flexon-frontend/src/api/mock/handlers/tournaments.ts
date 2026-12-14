@@ -1,6 +1,6 @@
 /** Tournaments and their six steps (state machine 1). */
 import { type Category, CategorySchema, type Champion, type Tournament, TournamentSchema, channels } from '../../../contract';
-import { defaultRules } from '../../../lib/scoring';
+import { sportOf, sportRules } from '../../../lib/sports';
 import { tieResult } from '../../../lib/standings';
 import { type Ctx, alertUsers, audit, emit, fail, formOf, need, notStarted, ownerOf, page, tournamentFollowers, tournamentOf, usersOfEntry } from '../ctx';
 import { isOver, withdrawEntry } from '../domain/entries';
@@ -10,13 +10,14 @@ import { disciplinesOf, phaseOf, resultsOfTie, tournamentView } from '../views';
 
 import type { Handlers } from './types';
 
+/** Production: every sport runs tournaments now. */
 const SPORTS = [
   { key: 'pickleball', name: 'Pickleball', isLive: true },
-  { key: 'padel', name: 'Padel', isLive: false },
-  { key: 'badminton', name: 'Badminton', isLive: false },
-  { key: 'tennis', name: 'Tennis', isLive: false },
-  { key: 'table_tennis', name: 'Table tennis', isLive: false },
-  { key: 'squash', name: 'Squash', isLive: false },
+  { key: 'padel', name: 'Padel', isLive: true },
+  { key: 'badminton', name: 'Badminton', isLive: true },
+  { key: 'tennis', name: 'Tennis', isLive: true },
+  { key: 'table_tennis', name: 'Table tennis', isLive: true },
+  { key: 'squash', name: 'Squash', isLive: true },
 ] as const;
 
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'tournament';
@@ -73,6 +74,7 @@ export const tournaments: Handlers<'tournaments'> = {
     const found = ctx.db.tournaments
       .filter((t) => isVisible(ctx, t))
       .filter((t) => (input.status === undefined || t.status === input.status) && (input.type === undefined || disciplinesOf(t).includes(input.type)))
+      .filter((t) => input.sport === undefined || t.sport === input.sport)
       .filter((t) => input.isOpenForEntry === undefined || (phaseOf(ctx, t.id) === 'open') === input.isOpenForEntry)
       .sort((a, b) => (a.startsOn < b.startsOn ? 1 : a.startsOn > b.startsOn ? -1 : 0));
     const { items, ...rest } = page(found, input);
@@ -94,6 +96,12 @@ export const tournaments: Handlers<'tournaments'> = {
 
   listSports: () => [...SPORTS],
 
+  countBySport: (_input, ctx) =>
+    SPORTS.map((s) => ({
+      sport: s.key,
+      tournamentCount: ctx.db.tournaments.filter((t) => t.publishedAt !== null && t.status !== 'cancelled' && t.sport === s.key).length,
+    })),
+
   create: (input, ctx) => {
     const { db } = ctx;
     const key = `tournament:${input.clientId}`;
@@ -102,13 +110,16 @@ export const tournaments: Handlers<'tournaments'> = {
     if (input.endsOn < input.startsOn) fail('validation', 'The end date is before the start date', 'endsOn');
     if (Date.parse(input.form.controls.closesAt) <= Date.parse(input.form.controls.opensAt)) fail('validation', 'Entries must close after they open', 'form.controls.closesAt');
     if (input.type === 'league' && !input.league) fail('validation', 'A league needs its team and squad settings', 'league');
+    if (!sportOf(input.sport).hasSingles && input.type === 'singles') fail('validation', 'This sport is played in pairs', 'type');
+    // Padel: a category of single players only for partner formats (Americano, Mexicano), whose matches are doubles.
+    if (!sportOf(input.sport).hasSingles && input.categories.some((c) => c.discipline === 'singles' && c.rules?.format !== 'doubles')) fail('validation', 'This sport is played in pairs', 'categories');
     if (input.league && input.league.squadMin > input.league.squadMax) fail('validation', 'The squad minimum is above the maximum', 'league.squadMin');
     let id = slug(input.name);
     for (let n = 2; db.tournaments.some((t) => t.id === id); n += 1) id = `${slug(input.name)}-${n}`;
     const tournament = TournamentSchema.parse({
       id,
       name: input.name,
-      sport: 'pickleball',
+      sport: input.sport,
       type: input.type,
       status: 'upcoming',
       venue: { name: input.venueName, timeZone: db.anchor.timeZone },
@@ -118,7 +129,7 @@ export const tournaments: Handlers<'tournaments'> = {
       format: input.format,
       league: input.type === 'league' ? input.league : null,
       // C-18: singles starts as one game to 15 with rally scoring; everything else as best of 3 to 11, side-out.
-      categories: input.categories.map((c, i) => ({ ...c, id: `${id}-c${i + 1}`, tournamentId: id, isOffered: c.isOffered ?? true, rules: c.rules ?? defaultRules(c.discipline === 'singles' ? 'singles' : 'doubles') })),
+      categories: input.categories.map((c, i) => ({ ...c, id: `${id}-c${i + 1}`, tournamentId: id, isOffered: c.isOffered ?? true, rules: c.rules ?? sportRules(input.sport, c.discipline === 'singles' ? 'singles' : 'doubles') })),
       extraRules: [],
       champions: [],
       coverPhotoId: null,
@@ -196,7 +207,7 @@ export const tournaments: Handlers<'tournaments'> = {
     tournament.categories = input.categories.map((draft): Category => {
       const current = tournament.categories.find((c) => c.id === draft.id);
       if (draft.id && !current) fail('not_found', `There is no category ${draft.id}`);
-      const rules = draft.rules ?? current?.rules ?? defaultRules(draft.discipline === 'singles' ? 'singles' : 'doubles');
+      const rules = draft.rules ?? current?.rules ?? sportRules(tournament.sport, draft.discipline === 'singles' ? 'singles' : 'doubles');
       // A category's scoring is free until it has a result.
       if (current && JSON.stringify(rules) !== JSON.stringify(current.rules) && db.matches.some((m) => m.categoryId === current.id && !notStarted(m))) {
         fail('conflict', `${current.name} has results: its scoring can no longer change`, 'categories');

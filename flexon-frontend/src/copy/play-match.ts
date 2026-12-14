@@ -56,9 +56,9 @@ export const matchCopy = {
   // scoreboard
   serving: (name: string, server: 0 | 1 | 2) =>
     server === 1 ? `${name} serving, first server` : server === 2 ? `${name} serving, second server` : `${name} serving`,
-  gameStatus: (game: number, serving: string) => `Game ${game}. ${serving}`,
+  gameStatus: (game: number, serving: string, unit: 'game' | 'set' = 'game') => `${unit === 'set' ? 'Set' : 'Game'} ${game}. ${serving}`,
   wonLine: (line: string) => line,
-  gameTo: (game: number, name: string, a: number, b: number) => `Game ${game} to ${name}, ${pair(a, b)}`,
+  gameTo: (game: number, name: string, a: number, b: number, unit: 'game' | 'set' = 'game') => `${unit === 'set' ? 'Set' : 'Game'} ${game} to ${name}, ${pair(a, b)}`,
   // rule events (PLAY-042)
   rules: {
     serving: (server: string, receiver: string) => `Serving: ${server}. Receiving: ${receiver}.`,

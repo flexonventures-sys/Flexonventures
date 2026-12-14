@@ -99,6 +99,7 @@ export const routes: readonly RouteEntry[] = [
   { path: '/organiser/new', view: 'organiser', title: 'New tournament' },
   { path: '/organiser/entries', view: 'organiser', title: 'Entries' },
   { path: '/organiser/players', view: 'organiser', title: 'Players' },
+  { path: '/organiser/iv-ai', view: 'organiser', title: 'IV-AI' },
   { path: '/organiser/setup', view: 'organiser', title: 'Setup' },
   { path: '/organiser/setup/courts', view: 'organiser', title: 'Setup: courts' },
   { path: '/organiser/setup/streams', view: 'organiser', title: 'Setup: streams' },

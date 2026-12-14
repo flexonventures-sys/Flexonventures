@@ -8,6 +8,7 @@ import { Pressable, View } from 'react-native';
 
 import { useApiQuery } from '@/api/hooks';
 import { matchCopy } from '@/copy/play-match';
+import { matchFormatLine } from '@/copy/sports';
 import { type MatchView, type PlayerRef, isRated } from '@/contract';
 import { Avatar, FormSquares, Icon, Text, cx } from '@/ui';
 
@@ -40,7 +41,7 @@ export function BeforeMatch({ match, names }: { match: MatchView; names: readonl
             <Text variant="meta" tone="muted">
               {matchCopy.format}
             </Text>
-            <Text variant="label">{matchCopy.formatLine(match.rules.bestOf, match.rules.target, match.rules.scoring)}</Text>
+            <Text variant="label">{matchFormatLine(match.rules) ?? matchCopy.formatLine(match.rules.bestOf, match.rules.target, match.rules.scoring)}</Text>
           </View>
           <View>
             <Text variant="meta" tone="muted">

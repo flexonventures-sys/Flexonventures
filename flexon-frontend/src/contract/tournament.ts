@@ -314,6 +314,8 @@ export type TournamentView = z.infer<typeof TournamentViewSchema>;
 export const TournamentFilterSchema = z.object({
   status: TournamentStatusSchema.optional(),
   type: TournamentTypeSchema.optional(),
+  /** Production: only tournaments of this sport (the sport switcher of the Tournaments list). */
+  sport: SportKeySchema.optional(),
   /** Only tournaments whose entries are open now. */
   isOpenForEntry: z.boolean().optional(),
 });
@@ -332,6 +334,8 @@ export type CategoryDraft = z.infer<typeof CategoryDraftSchema>;
 export const TournamentDraftSchema = z.object({
   clientId: z.string().min(8).max(80),
   name: z.string().min(1).max(80),
+  /** Production: the racquet sport; set once, at publishing. Absent: pickleball. */
+  sport: SportKeySchema.default('pickleball'),
   type: TournamentTypeSchema,
   startsOn: LocalDateSchema,
   endsOn: LocalDateSchema,

@@ -4,6 +4,7 @@
  * state the API and the rally queue return.
  */
 import { roundCopyRef, scorerCopy } from '@/copy/ref';
+import { matchFormatLine } from '@/copy/sports';
 import type { MatchView, Round } from '@/contract';
 import type { MatchState, PenaltyApplied, PenaltyLevel, ScoringRules, Side, TimeoutRecord } from '@/contract/rules';
 import { summary, usesServerNumber } from '@/lib/scoring';
@@ -45,7 +46,8 @@ export const fullLine = (m: Named, side: Side): string => fullNames(m, side).joi
 export const playerName = (m: Named, side: Side, player: number | null | undefined): string => m.players[side][player ?? 0]?.name ?? sideName(m, side);
 
 /** "Best of 3 games to 11, side-out scoring, win by 2". */
-export const formatLine = (rules: Pick<ScoringRules, 'bestOf' | 'target' | 'scoring' | 'winBy'>): string => scorerCopy.format(rules.bestOf, rules.target, rules.scoring, rules.winBy);
+export const formatLine = (rules: Pick<ScoringRules, 'bestOf' | 'target' | 'scoring' | 'winBy'> & Partial<Pick<ScoringRules, 'goldenPointAt' | 'decidingTarget' | 'serveEvery'>>): string =>
+  matchFormatLine(rules) ?? scorerCopy.format(rules.bestOf, rules.target, rules.scoring, rules.winBy);
 
 /** "11–5", "11–5, 8–11": finished games, side A first; null before the first game ends. */
 export const earlierGames = (score: Pick<MatchState, 'games' | 'matchOver'>): string | null => {

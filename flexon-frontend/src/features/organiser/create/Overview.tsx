@@ -10,6 +10,7 @@ import { Image, View } from 'react-native';
 
 import { ApiFailure, useApi, useApiMutation, useApiQuery, type OutputOf } from '@/api/hooks';
 import { oc } from '@/copy/organiser-create';
+import { sportNames } from '@/copy/sports';
 import { formatDate, formatDateRange } from '@/lib/format';
 import { Button, DateField, Icon, Text, cx } from '@/ui';
 
@@ -307,7 +308,7 @@ export function Overview({
   };
   const live = t.status !== 'cancelled';
   const canReopen = live && t.progress.next === 'make_draw' && !t.categories.some((c) => c.hasDraw);
-  const rules = scoringLines(t.categories);
+  const rules = scoringLines(t.categories, t.sport);
   const nameOf = (id: string) => t.categories.find((c) => c.id === id)?.name ?? '';
 
   return (
@@ -396,7 +397,7 @@ export function Overview({
             }
           />
           <View testID="setup-summary">
-            <SummaryRow testID="setup-type" label={o.rows.type} lines={[oc.type.name[t.type]]} />
+            <SummaryRow testID="setup-type" label={o.rows.type} lines={[`${sportNames[t.sport]} · ${oc.type.name[t.type]}`]} />
             <SummaryRow
               testID="setup-dates"
               label={o.rows.dates}

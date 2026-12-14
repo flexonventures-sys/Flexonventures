@@ -9,6 +9,7 @@ import { Platform, Pressable, ScrollView, View, useWindowDimensions } from 'reac
 
 import { useApiInfiniteQuery, useApiQuery } from '@/api/hooks';
 import { matchCopy } from '@/copy/play-match';
+import { matchFormatLine, unitOf } from '@/copy/sports';
 import type { FeedItem, MatchView } from '@/contract';
 import { summary as resultSummary, usesServerNumber } from '@/lib/scoring';
 import { breakpoints } from '@/theme';
@@ -184,7 +185,7 @@ function MatchCentre({ matchId, tab }: { matchId: string; tab: string | null }) 
               <Section title={matchCopy.scorecard} testID="match-scorecard">
                 <ScorecardTable match={match} names={names} />
                 <View className="mt-3 flex-row flex-wrap gap-x-8 gap-y-2">
-                  <Fact label={matchCopy.format} value={matchCopy.formatLine(match.rules.bestOf, match.rules.target, match.rules.scoring)} testID="match-format" />
+                  <Fact label={matchCopy.format} value={matchFormatLine(match.rules) ?? matchCopy.formatLine(match.rules.bestOf, match.rules.target, match.rules.scoring)} testID="match-format" />
                   <Fact label={matchCopy.referee} value={match.refereeName ?? matchCopy.noReferee} testID="match-referee" />
                   {stats.data?.durationSeconds ? <Fact label={matchCopy.duration} value={matchCopy.minutes(Math.round(stats.data.durationSeconds / 60))} /> : null}
                 </View>
@@ -226,7 +227,7 @@ function Header({ match, names, motion, onBoardBottom }: { match: MatchView; nam
   const summaryLine = result ? resultSummary(result, names) : null;
   // The engine's line names walkovers, forfeits, retirements and withdrawals; a game forfeit is added here.
   const finalLine = summaryLine && result?.outcome === 'game_forfeit' ? `${summaryLine}, ${matchCopy.outcomeLabel.game_forfeit?.toLowerCase()}` : summaryLine;
-  const gameLine = live && score.gameEnded ? matchCopy.gameTo(score.gameEnded.number, names[score.gameEnded.winner], Math.max(...score.gameEnded.score), Math.min(...score.gameEnded.score)) : null;
+  const gameLine = live && score.gameEnded ? matchCopy.gameTo(score.gameEnded.number, names[score.gameEnded.winner], Math.max(...score.gameEnded.score), Math.min(...score.gameEnded.score), unitOf(match.rules)) : null;
   const url = () => (Platform.OS === 'web' && typeof window !== 'undefined' ? `${window.location.origin}/play/match/${match.id}` : `/play/match/${match.id}`);
 
   return (

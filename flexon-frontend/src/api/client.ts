@@ -155,6 +155,9 @@ import {
   SetSeedsInputSchema,
   SetTeamAccessInputSchema,
   SportSchema,
+  SportCountSchema,
+  GuideAskInputSchema,
+  GuideReplySchema,
   SquadInviteTokenInputSchema,
   SquadPlayerRefInputSchema,
   StandingsSchema,
@@ -284,8 +287,10 @@ export const apiSpec = {
     getForm: read(TournamentRefInputSchema, RegistrationFormSchema, anyone),
     /** How many tournaments each format has, for the format filter. */
     countByFormat: read(None, z.array(FormatCountSchema), anyone),
-    /** The six sports; only pickleball is live (L-09). */
+    /** The six racquet sports; every one runs tournaments (production, after L-09). */
     listSports: read(None, z.array(SportSchema), anyone),
+    /** Production: how many published tournaments each sport has, for the sport switcher. */
+    countBySport: read(None, z.array(SportCountSchema), anyone),
     /**
      * Publishes a new tournament from the wizard's six steps; photos uploaded for the draft's `clientId` move to it.
      * Organiser only. Safe to repeat: the same `clientId` answers the tournament it made.
@@ -805,6 +810,15 @@ export const apiSpec = {
      */
     updateTickerSettings: write(UpdateTickerSettingsInputSchema, TickerSettingsSchema, organiser),
   },
+  guide: {
+    /**
+     * Production: IV-AI, the Tournament Builder Guide. Takes the conversation (and a format file: Word or text as
+     * text, a PDF as base64) and answers in Markdown what to pick on each step of the builder and what it cannot do.
+     * Answered by the language model when the backend has one (`source: 'ai'`), else by FLEXON's own reading of
+     * the text (`offline`). Stores nothing; safe to repeat. Organiser only.
+     */
+    ask: write(GuideAskInputSchema, GuideReplySchema, organiser),
+  },
 } as const satisfies Record<string, Record<string, MethodSpec>>;
 
 /** Methods only the mock adapter has. The Supabase adapter never offers them. */
@@ -857,6 +871,7 @@ export type MediaApi = Namespace<ApiSpec['media']>;
 export type OrganiserApi = Namespace<ApiSpec['organiser']>;
 export type SystemApi = Namespace<ApiSpec['system']>;
 export type SiteApi = Namespace<ApiSpec['site']>;
+export type GuideApi = Namespace<ApiSpec['guide']>;
 
 export interface ApiClient {
   /** Which adapter this is. Views do not branch on it; demo helpers key off `auth.demoCodeHint` being there. */
@@ -884,5 +899,6 @@ export interface ApiClient {
   readonly organiser: OrganiserApi;
   readonly system: SystemApi;
   readonly site: SiteApi;
+  readonly guide: GuideApi;
   readonly realtime: RealtimeApi;
 }

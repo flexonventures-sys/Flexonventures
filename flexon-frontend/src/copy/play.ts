@@ -85,8 +85,9 @@ export const play = {
   },
   tournaments: {
     title: 'Tournaments',
-    sub: 'Pickleball. Five more sports are on the way.',
+    sub: 'Pickleball, padel, badminton, tennis, table tennis and squash.',
     sport: 'Sport',
+    allSports: 'All sports',
     comingSoon: 'Coming soon',
     sportSoon: (sport: string) => `${sport} is coming soon. Pickleball tournaments are live now.`,
     practice: 'Practice mode',
@@ -96,8 +97,8 @@ export const play = {
     show: 'Show tournaments',
     statuses: { live: 'Live', upcoming: 'Upcoming', past: 'Past' },
     count: (n: number) => `${n} ${n === 1 ? 'tournament' : 'tournaments'}`,
-    empty: (status: string, format: string) =>
-      `There are no ${status} ${format === 'all' ? '' : `${format} `}tournaments right now.`.replace('  ', ' '),
+    empty: (status: string, format: string, sport: string | null = null) =>
+      `There are no ${status} ${sport ? `${sport.toLowerCase()} ` : ''}${format === 'all' ? '' : `${format} `}tournaments right now.`.replace('  ', ' '),
     emptyWords: { live: 'live', upcoming: 'upcoming', past: 'past' },
     enter: (fee: string) => `Enter, ${fee}`,
     waitlist: 'Join the waitlist',
