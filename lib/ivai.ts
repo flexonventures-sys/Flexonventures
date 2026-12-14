@@ -1,6 +1,6 @@
 // IV-AI, the Tournament Builder Guide: the organiser's conversation (and an uploaded format) goes to a language
 // model through OpenRouter, with the builder knowledge of the FLEXON web app (lib/fx/engine.mjs) as its
-// instructions. OPENROUTER_API_KEY switches it on; OPENROUTER_MODEL picks the model (OpenRouter's router by default).
+// instructions. OPENROUTER_API_KEY switches it on; free models only (see FREE_MODELS).
 // Without a key, or when the model fails, the engine's own offline reply stands.
 import * as engine from "./fx/engine.mjs";
 
@@ -9,6 +9,14 @@ type Attachment = { name: string; kind: "pdf" | "text"; text?: string; data?: st
 export type GuideInput = { messages: Message[]; attachment?: Attachment };
 
 const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
+
+// The key has free models only. Picked for speed and answer quality on the IV-AI test cases (first is fastest
+// and best); OPENROUTER_MODEL may override with a comma-separated list. Only ":free" models are ever sent.
+const FREE_MODELS = ["nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-lightning:free"];
+function freeModels(): string[] {
+  const own = (process.env.OPENROUTER_MODEL ?? "").split(",").map((m) => m.trim()).filter((m) => m.endsWith(":free"));
+  return (own.length ? own : FREE_MODELS).slice(0, 3);
+}
 
 export const ivAiConnected = () => !!process.env.OPENROUTER_API_KEY;
 
@@ -30,7 +38,9 @@ export async function askIvAi(input: GuideInput): Promise<string | null> {
   if (a?.kind === "pdf" && a.data) parts.push({ type: "file", file: { filename: a.name, file_data: `data:application/pdf;base64,${a.data}` } });
 
   const body = {
-    model: process.env.OPENROUTER_MODEL || "openrouter/auto",
+    // Free models only: OpenRouter tries them in order and moves on when one is busy or failing.
+    models: freeModels(),
+    reasoning: { enabled: false },
     temperature: 0.2,
     max_tokens: 3000,
     messages: [
