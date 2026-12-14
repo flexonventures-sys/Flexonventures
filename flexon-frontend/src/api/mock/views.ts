@@ -308,7 +308,9 @@ export function playerView(db: Db, player: Player): In<typeof PlayerViewSchema> 
 // ---------- tournaments ----------
 
 const DISCIPLINE_TYPE = { singles: 'singles', doubles: 'doubles', mixed: 'doubles', team: 'league' } as const;
-export const disciplinesOf = (tournament: Tournament) => [...new Set(tournament.categories.map((c) => DISCIPLINE_TYPE[c.discipline]))];
+// A league's player registration is not a draw of its own: the league is one type.
+export const disciplinesOf = (tournament: Tournament) =>
+  tournament.type === 'league' ? ['league' as const] : [...new Set(tournament.categories.map((c) => DISCIPLINE_TYPE[c.discipline]))];
 
 /** Step four is done when every offered category that has entries has a confirmed draw; a league, when its ties exist. */
 export function isDrawDone(db: Db, tournament: Tournament): boolean {
@@ -341,7 +343,9 @@ function actionOf(ctx: Ctx, tournament: Tournament, categories: In<typeof Catego
   const offer = offers.some((c) => c.offer === 'enter') ? 'enter' : offers.some((c) => c.offer === 'waitlist') ? 'waitlist' : null;
   const cheapest = [...offers].sort((a, b) => a.feePaise - b.feePaise)[0];
   if (phase !== 'open' || !offer || !cheapest) return { kind: 'none' };
-  return { kind: 'enter', offer, feeFromPaise: cheapest.feePaise, feeUnit: cheapest.feeUnit, placesLeft: left, closesAt: controls.closesAt };
+  // A league's player registration is the cheapest way in: its places go with its fee.
+  const placesLeft = tournament.type === 'league' ? cheapest.places.left : left;
+  return { kind: 'enter', offer, feeFromPaise: cheapest.feePaise, feeUnit: cheapest.feeUnit, placesLeft, closesAt: controls.closesAt };
 }
 
 export function tournamentView(ctx: Ctx, tournament: Tournament): In<typeof TournamentViewSchema> {
@@ -351,7 +355,8 @@ export function tournamentView(ctx: Ctx, tournament: Tournament): In<typeof Tour
   const counted = placeEntries(db, tournament.id);
   const me = ctx.session?.role === 'player' ? ctx.session.playerId : null;
   const byCategory = places(counted, tournament.categories.map(limitOf)).byCategory;
-  const total = places(counted, tournament.categories.filter((c) => c.isOffered).map(limitOf)).total;
+  // A league's places are its teams; player registrations are counted in their own category.
+  const total = places(counted, tournament.categories.filter((c) => c.isOffered && (tournament.type !== 'league' || c.discipline === 'team')).map(limitOf)).total;
   const categories = tournament.categories.map((category) => {
     const place = byCategory[category.id] ?? { max: category.maxEntries, taken: 0, left: category.maxEntries, waitlisted: 0, isFull: false };
     return {

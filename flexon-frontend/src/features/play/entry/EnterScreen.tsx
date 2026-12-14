@@ -25,13 +25,15 @@ import { Ticket } from './Ticket';
 
 export function EnterScreen() {
   const hydrated = useHydrated();
-  const params = useLocalSearchParams<{ id?: string; partner?: string }>();
+  const params = useLocalSearchParams<{ id?: string; partner?: string; category?: string }>();
   // Static export: read the id only after hydration (CLAUDE.md rule 11).
   const id = hydrated && typeof params.id === 'string' ? params.id : null;
   const partner = hydrated && typeof params.partner === 'string' ? params.partner : null;
+  // `?category=<id>`: a registration's own link (a league's captain or player registration) opens on that category.
+  const only = hydrated && typeof params.category === 'string' ? params.category : null;
   if (!id) return <Loading />;
   if (partner) return <PartnerConfirm tournamentId={id} token={partner} />;
-  return <EntryFlow key={id} tournamentId={id} />;
+  return <EntryFlow key={`${id}:${only ?? ''}`} tournamentId={id} only={only} />;
 }
 
 function Loading() {
@@ -44,7 +46,7 @@ function Loading() {
   );
 }
 
-function EntryFlow({ tournamentId }: { tournamentId: string }) {
+function EntryFlow({ tournamentId, only }: { tournamentId: string; only: string | null }) {
   const router = useRouter();
   const tournament = useApiQuery('tournaments', 'get', { tournamentId });
   const form = useApiQuery('tournaments', 'getForm', { tournamentId });
@@ -76,13 +78,13 @@ function EntryFlow({ tournamentId }: { tournamentId: string }) {
       </Screen>
     );
   }
-  return <Flow tournament={t} form={f} />;
+  return <Flow tournament={t} form={f} only={only} />;
 }
 
 type Draft = Details & { categoryId: string | null; partnerName: string; partnerMobile: string; wantsPartner: boolean; teamName: string; accepted: boolean };
 type Done = { entry: EntryView; payment: Payment | null };
 
-function Flow({ tournament: t, form }: { tournament: TournamentView; form: RegistrationForm }) {
+function Flow({ tournament: t, form, only }: { tournament: TournamentView; form: RegistrationForm; only: string | null }) {
   const router = useRouter();
   const { session } = useSession();
   const isPlayer = session?.role === 'player';
@@ -95,10 +97,14 @@ function Flow({ tournament: t, form }: { tournament: TournamentView; form: Regis
   // entry photo belongs to the logged-in player), just before the entry is made.
   const [photo, setPhoto] = useState<PickedPhoto | null>(null);
 
-  const categories = t.categories.filter((c) => c.isOffered);
+  const offered = t.categories.filter((c) => c.isOffered);
+  const linked = offered.find((c) => c.id === only) ?? null;
+  const categories = linked ? [linked] : offered;
+  // A league with its own player registration: the captain's team entry does not cover them as a player.
+  const playerCategory = t.type === 'league' ? (offered.find((c) => c.discipline !== 'team') ?? null) : null;
   const fields = shownFields(form);
   const [step, setStep] = useState(0);
-  const [draft, setDraft] = useState<Draft>({ categoryId: null, name: '', mobile: '', answers: {}, partnerName: '', partnerMobile: '', wantsPartner: false, teamName: '', accepted: false });
+  const [draft, setDraft] = useState<Draft>({ categoryId: linked?.id ?? null, name: '', mobile: '', answers: {}, partnerName: '', partnerMobile: '', wantsPartner: false, teamName: '', accepted: false });
   const [prefilled, setPrefilled] = useState(false);
   if (me.data && !prefilled) {
     setPrefilled(true);
@@ -124,7 +130,7 @@ function Flow({ tournament: t, form }: { tournament: TournamentView; form: Regis
     setStep(n);
   };
 
-  if (done) return <Ticket tournament={t} entry={done.entry} payment={done.payment} />;
+  if (done) return <Ticket tournament={t} entry={done.entry} payment={done.payment} playerCategory={playerCategory} />;
 
   const next = () => {
     if (step === 0) {
@@ -253,7 +259,7 @@ function Flow({ tournament: t, form }: { tournament: TournamentView; form: Regis
 
           <View className="mt-4">
             {step === 0 ? (
-              <CategoryStep categories={categories} chosen={draft.categoryId} entered={active} onChoose={(id) => { set({ categoryId: id }); setErrors({}); }} error={errors.category} />
+              <CategoryStep categories={categories} chosen={draft.categoryId} entered={active} onChoose={(id) => { set({ categoryId: id }); setErrors({}); }} error={errors.category} captainNote={playerCategory !== null} />
             ) : step === 1 ? (
               <DetailsStep draft={draft} set={set} fields={fields} errors={errors} mobileLocked={verifiedMobile !== null} photo={photo} onPhoto={setPhoto} />
             ) : step === 2 ? (
@@ -301,7 +307,7 @@ function Flow({ tournament: t, form }: { tournament: TournamentView; form: Regis
   );
 }
 
-function CategoryStep({ categories, chosen, entered, onChoose, error }: { categories: CategoryView[]; chosen: string | null; entered: ReadonlySet<string>; onChoose: (id: string) => void; error?: string }) {
+function CategoryStep({ categories, chosen, entered, onChoose, error, captainNote }: { categories: CategoryView[]; chosen: string | null; entered: ReadonlySet<string>; onChoose: (id: string) => void; error?: string; captainNote: boolean }) {
   return (
     <View role="radiogroup" accessibilityLabel={entryCopy.categoryTitle} testID="category-step">
       <Text variant="body" tone="muted" className="mb-3">
@@ -356,6 +362,11 @@ function CategoryStep({ categories, chosen, entered, onChoose, error }: { catego
                 {why ? (
                   <Text variant="meta-strong" className="mt-1.5" testID={`category-reason-${c.id}`}>
                     {why}
+                  </Text>
+                ) : null}
+                {captainNote && c.discipline === 'team' ? (
+                  <Text variant="meta" tone="muted" className="mt-1.5" testID={`category-captain-note-${c.id}`}>
+                    {entryCopy.captainAlsoPlays}
                   </Text>
                 ) : null}
               </PressScale>

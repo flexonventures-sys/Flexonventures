@@ -462,6 +462,12 @@ export const oc = {
     download: 'Download QR',
     downloaded: 'QR code saved',
     previewAsPlayer: 'Preview as a player',
+    byCategory: 'Links for each registration',
+    captainLink: 'Captain registration (team entry)',
+    playerLink: 'Player registration',
+    categoryLink: (name: string) => `${name} registration`,
+    copyThis: (name: string) => `Copy the ${name} link`,
+    copiedThis: (name: string) => `${name} link copied`,
     dismiss: 'Hide',
   },
 

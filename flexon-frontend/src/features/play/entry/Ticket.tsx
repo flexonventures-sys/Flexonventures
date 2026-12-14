@@ -4,14 +4,14 @@ import { Platform, View } from 'react-native';
 
 import { useApiQuery } from '@/api/hooks';
 import { entryCopy, entryStatusCopy, meCopy } from '@/copy/play-match';
-import type { EntryView, Payment, TournamentView } from '@/contract';
+import type { CategoryView, EntryView, Payment, TournamentView } from '@/contract';
 import { formatDateRange } from '@/lib/format';
 import { formatInr } from '@/lib/money';
 import { Ball, Button, Screen, Tag, Text } from '@/ui';
 
 import { ShareButton } from '../match/ShareButton';
 
-export function Ticket({ tournament: t, entry: made, payment }: { tournament: TournamentView; entry: EntryView; payment: Payment | null }) {
+export function Ticket({ tournament: t, entry: made, payment, playerCategory = null }: { tournament: TournamentView; entry: EntryView; payment: Payment | null; playerCategory?: CategoryView | null }) {
   const router = useRouter();
   const fresh = useApiQuery('entries', 'get', { entryId: made.id });
   const entry = fresh.data ?? made;
@@ -66,9 +66,17 @@ export function Ticket({ tournament: t, entry: made, payment }: { tournament: To
             {statusLine}
           </Text>
         ) : null}
+        {isTeam && playerCategory ? (
+          <Text variant="body-strong" className="mt-3" testID="ticket-also-player">
+            {entryCopy.alsoPlayer(playerCategory.name, formatInr(playerCategory.feePaise))}
+          </Text>
+        ) : null}
 
         <View className="mt-6 flex-row flex-wrap gap-2.5">
-          {isTeam ? <Button label={entryCopy.openOwner} variant="primary" onPress={() => router.push('/owner')} testID="ticket-owner" /> : null}
+          {isTeam && playerCategory ? (
+            <Button label={entryCopy.registerAsPlayer} variant="primary" onPress={() => router.push(`/play/enter/${encodeURIComponent(t.id)}?category=${encodeURIComponent(playerCategory.id)}`)} testID="ticket-register-player" />
+          ) : null}
+          {isTeam ? <Button label={entryCopy.openOwner} variant={playerCategory ? 'outline' : 'primary'} onPress={() => router.push('/owner')} testID="ticket-owner" /> : null}
           <Button label={entryCopy.myEntries} variant={isTeam ? 'outline' : 'primary'} onPress={() => router.push('/play/me')} testID="ticket-my-entries" />
           {payment ? (
             <>

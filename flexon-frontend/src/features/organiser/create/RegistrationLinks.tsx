@@ -46,6 +46,19 @@ export function RegistrationLinks({
   const page = `${base}${t.links.page}`;
   const entry = `${base}${t.links.entry}`;
   const p = oc.published;
+  // A league with its own player registration: one link for captains (the team entry) and one for players.
+  const offered = t.categories.filter((c) => c.isOffered);
+  const perCategory =
+    t.type === 'league' && offered.length > 1
+      ? offered.map((c) => ({
+          id: c.id,
+          kind: c.discipline === 'team' ? 'captain' : 'player',
+          label: c.discipline === 'team' ? p.captainLink : c.discipline === 'singles' ? p.playerLink : p.categoryLink(c.name),
+          url: `${entry}?category=${encodeURIComponent(c.id)}`,
+        }))
+      : [];
+  const copyOne = async (label: string, url: string) =>
+    setNote((await copyText(url)) ? { text: p.copiedThis(label), tone: 'ok' } : { text: p.copyFailed, tone: 'live' });
 
   const copy = async () =>
     setNote(
@@ -96,6 +109,28 @@ export function RegistrationLinks({
             onPress={() => router.push(t.links.entry as Href)}
           />
         </View>
+        {perCategory.length > 0 ? (
+          <View className="mt-5" testID={`${testID}-categories`}>
+            <Text variant="label-strong">{p.byCategory}</Text>
+            {perCategory.map((c) => (
+              <View key={c.id} className="flex-row flex-wrap items-end justify-between gap-2 border-b border-line">
+                <View className="min-w-0 flex-1">
+                  <LinkLine label={c.label} url={c.url} testID={`${testID}-cat-${c.kind}`} />
+                </View>
+                <View className="pb-2">
+                  <Button
+                    testID={`${testID}-copy-${c.kind}`}
+                    label={p.copy}
+                    accessibilityLabel={p.copyThis(c.label)}
+                    variant="outline"
+                    size="sm"
+                    onPress={() => void copyOne(c.label, c.url)}
+                  />
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : null}
         <Note testID={`${testID}-note`} text={note?.text ?? null} tone={note?.tone} />
         {t.entryPhase === 'not_open' ? (
           <Text variant="meta" tone="muted" className="mt-2">

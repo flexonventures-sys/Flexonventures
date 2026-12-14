@@ -115,7 +115,7 @@ describe('Tournament Builder: edit and remove', () => {
     const view = await must(api.tournaments.get({ tournamentId: made.id }));
     const form = await must(api.tournaments.getForm({ tournamentId: made.id }));
     const d = draftForEdit(view, RegistrationFormSchema.parse(form));
-    expect(d.editing).toEqual({ id: made.id, leagueCategoryId: view.categories[0]?.id ?? null });
+    expect(d.editing).toEqual({ id: made.id, leagueCategoryId: view.categories[0]?.id ?? null, playerCategoryId: null });
     expect([d.name, d.startsOn, d.form.controls.closesOn]).toEqual(['Template top4', '2027-01-09', '2027-01-05']);
     // The organiser turns it into two groups with cross semi-finals, ten teams, and a new name.
     const changed = applyLeagueTemplate(d, 'two_groups');

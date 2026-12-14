@@ -749,7 +749,7 @@ function LeagueSettings({ draft, update, errors }: StepProps) {
           />
         </View>
         <View className="md:flex-1">
-          <Field testID="league-player-fee" label={lw.playerFee} value={league.playerFee} onChangeText={(playerFee) => set({ playerFee })} error={errors['league.playerFee']} inputMode="numeric" keyboardType="number-pad" />
+          <Field testID="league-player-fee" label={lw.playerFee} hint={lw.playerFeeHint} value={league.playerFee} onChangeText={(playerFee) => set({ playerFee })} error={errors['league.playerFee']} inputMode="numeric" keyboardType="number-pad" />
         </View>
       </View>
       <View className="flex-row gap-2.5">

@@ -34,6 +34,7 @@ import {
   type TournamentType,
 } from '@/contract';
 import { onlinePayments } from '@/api/capabilities';
+import { leagueWizard } from '@/copy/league';
 import { oc } from '@/copy/organiser-create';
 import { sportRulesLines } from '@/copy/sports';
 import { timeoutsForTarget } from '@/lib/scoring';
@@ -225,7 +226,7 @@ export const WizardDraftSchema = z.object({
   restMinutes: z.string().max(4),
   form: FormItemSchema,
   /** Production: set when the builder edits a published tournament (Save changes in place of Publish). */
-  editing: z.object({ id: z.string(), leagueCategoryId: z.string().nullable() }).nullable().default(null),
+  editing: z.object({ id: z.string(), leagueCategoryId: z.string().nullable(), playerCategoryId: z.string().nullable().default(null) }).nullable().default(null),
   /** Production: the organiser's own rules lines for players (Rules tab), after the derived ones. */
   ownRules: z.array(z.object({ label: z.string().max(40), text: z.string().max(200) })).max(20).default([]),
 });
@@ -908,6 +909,21 @@ export function toPayload(draft: WizardDraft): TournamentDraft {
           rules: finalRules(draft, null),
           formatId: league.formatId,
         },
+        // With a player fee, players register on their own (a captain who plays registers here too).
+        ...(wholeOf(league.playerFee) > 0
+          ? [
+              {
+                name: leagueWizard.playerCategory,
+                discipline: 'singles' as const,
+                eligibility: 'open' as const,
+                maxEntries: Math.min(512, league.teamCount * Math.max(1, wholeOf(league.squadMax))),
+                feePaise: wholeOf(league.playerFee) * 100,
+                feeUnit: 'player' as const,
+                isOffered: true,
+                rules: finalRules(draft, null),
+              },
+            ]
+          : []),
       ]
     : draft.categories
         .filter((c) => c.isOffered)
@@ -1103,8 +1119,26 @@ export function draftForEdit(
     promoVideo: source.promoVideo ?? null,
     categories: copy.categories.map((c, i) => ({ ...c, id: source.categories[i]?.id ?? null })),
     form: formItemOf(form),
-    editing: { id: source.id, leagueCategoryId: source.type === 'league' ? (source.categories[0]?.id ?? null) : null },
+    editing: {
+      id: source.id,
+      leagueCategoryId: source.type === 'league' ? (source.categories[0]?.id ?? null) : null,
+      playerCategoryId: source.type === 'league' ? (source.categories[source.categories.findIndex((c) => c.discipline !== 'team')]?.id ?? null) : null,
+    },
   };
+}
+
+/**
+ * A league's categories when saving: the team category keeps its id; the player registration keeps its id, and stays
+ * (switched off) when the player fee is cleared, so its entries are kept.
+ */
+function leagueCategories(made: TournamentDraft['categories'], editing: WizardDraft['editing']) {
+  const [team, players] = made;
+  const playerId = editing?.playerCategoryId ?? null;
+  return [
+    ...(team ? [{ ...team, ...(editing?.leagueCategoryId ? { id: editing.leagueCategoryId } : {}) }] : []),
+    ...(players ? [{ ...players, ...(playerId ? { id: playerId } : {}) }] : []),
+    ...(!players && playerId && team ? [{ ...team, name: leagueWizard.playerCategory, discipline: 'singles' as const, feeUnit: 'player' as const, feePaise: 0, formatId: null, isOffered: false, id: playerId }] : []),
+  ];
 }
 
 /**
@@ -1120,7 +1154,7 @@ export function toEditPayloads(draft: WizardDraft) {
   const every = toPayload({ ...draft, categories: draft.categories.map((c) => ({ ...c, isOffered: true })) }).categories;
   const categories =
     draft.type === 'league'
-      ? payload.categories.map((c) => ({ ...c, ...(editing?.leagueCategoryId ? { id: editing.leagueCategoryId } : {}) }))
+      ? leagueCategories(payload.categories, editing)
       : draft.categories.flatMap((c, i) => {
           const made = every[i];
           if (!made || (!c.isOffered && !c.id)) return [];

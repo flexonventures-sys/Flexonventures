@@ -123,6 +123,8 @@ export const leagueWizard = {
   },
   templateHint: 'A template fills every field below; change anything afterwards.',
   playerFee: 'Fee per player (₹, optional)',
+  playerFeeHint: 'With a fee, players register on their own link as well as the captains. A captain who plays registers as a player too.',
+  playerCategory: 'Player registration',
   squadRules: 'Squad rules',
   squadRulesHint: 'Shown to owners and in the console as checks on each squad. Leave empty for none.',
   minMen: 'Men, at least',
