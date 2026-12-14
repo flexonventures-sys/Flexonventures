@@ -69,9 +69,27 @@ export async function askIvAi(input: GuideInput): Promise<string | null> {
     }
     const content = json?.choices?.[0]?.message?.content;
     const reply = typeof content === "string" ? content : Array.isArray(content) ? content.map((c) => (typeof c === "object" && c && "text" in c ? String((c as { text: unknown }).text) : "")).join("") : "";
-    return reply.trim() || null;
+    return tidy(reply.trim()) || null;
   } catch (error) {
     console.error("IV-AI model failed", (error as Error).message);
     return null;
   }
+}
+
+/**
+ * A step line may still carry a value the builder does not offer (free models slip): "Groups" takes 1, 2 or 4,
+ * "Courts" 1 to 24. Such a line is rewritten to the closest offered value, pointing at the gap section.
+ */
+export function tidy(reply: string): string {
+  const line = (label: string) => new RegExp(`^(\\s*(?:[-*•]\\s+)?(?:\\*\\*)?"?${label}"?(?:\\*\\*)?\\s*:(?:\\*\\*)?\\s*)(\\d+)\\b(.*)$`, "i");
+  return reply
+    .split("\n")
+    .map((l) => {
+      const g = l.match(line("Groups"));
+      if (g && ![1, 2, 4].includes(Number(g[2]))) return `${g[1]}4${g[3] ?? ""} (${g[2]} groups is not offered: the builder takes 1, 2 or 4)`;
+      const c = l.match(line("Courts"));
+      if (c && Number(c[2]) > 24) return `${c[1]}24${c[3] ?? ""} (${c[2]} courts is over the builder's 24)`;
+      return l;
+    })
+    .join("\n");
 }

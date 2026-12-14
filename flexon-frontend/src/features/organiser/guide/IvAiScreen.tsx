@@ -6,7 +6,7 @@
 import Head from 'expo-router/head';
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { ScrollView, View, type ScrollViewInstance, type TextInputProps } from 'react-native';
 
 import { useApiMutation } from '@/api/hooks';
 import type { GuideAttachment, GuideMessage, GuideReply } from '@/contract';
@@ -31,6 +31,14 @@ export function IvAiScreen() {
   const [copied, setCopied] = useState<number | null>(null);
   const ask = useApiMutation('guide', 'ask');
   const scroll = useRef<ScrollViewInstance>(null);
+  const [waited, setWaited] = useState(0);
+
+  // Seconds since the question went: free language models can take a while, so the wait is shown.
+  useEffect(() => {
+    if (!ask.isPending) return;
+    const t = setInterval(() => setWaited((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [ask.isPending]);
 
   useEffect(() => {
     const t = setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 60);
@@ -48,6 +56,7 @@ export function IvAiScreen() {
     }
     if (ask.isPending) return;
     setProblem(null);
+    setWaited(0);
     const messages: GuideMessage[] = [...history(), { role: 'user' as const, text: text.slice(0, 12_000) }].slice(-30);
     const attachment = file;
     setTurns((t) => [...t, { role: 'user', text, file: attachment?.name ?? null }]);
@@ -57,9 +66,24 @@ export function IvAiScreen() {
       { messages, attachment },
       {
         onSuccess: (reply) => setTurns((t) => [...t, { role: 'assistant', reply }]),
-        onError: (error) => setProblem(error.message),
+        onError: () => {
+          // The question goes back in the box (and its file back on it) so one tap sends it again.
+          setTurns((t) => t.slice(0, -1));
+          setDraft(text);
+          setFile(attachment);
+          setProblem(ivAi.failed);
+        },
       },
     );
+  };
+
+  // Web: Enter sends, Shift + Enter keeps a new line.
+  const onKey: NonNullable<TextInputProps['onKeyPress']> = (e) => {
+    const native = e.nativeEvent as { key: string; shiftKey?: boolean; isComposing?: boolean };
+    if (native.key === 'Enter' && !native.shiftKey && !native.isComposing) {
+      e.preventDefault();
+      send();
+    }
   };
 
   const attach = async () => {
@@ -86,14 +110,14 @@ export function IvAiScreen() {
       </Head>
       <ScrollView ref={scroll} className="flex-1" contentContainerClassName="px-4 pb-6 md:px-8">
         <View className="w-full max-w-[880px] self-center">
-          <View className="mt-6 flex-row flex-wrap items-center justify-between gap-3">
-            <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
+          <View className="mt-6 gap-3 md:flex-row md:items-center md:justify-between">
+            <View className="shrink-0 flex-row items-center gap-2.5">
               <Icon name="spark" size={26} />
-              <Text variant="title" heading={1}>
+              <Text variant="title" heading={1} numberOfLines={1}>
                 {ivAi.name}
               </Text>
             </View>
-            <View className="flex-row gap-2">
+            <View className="flex-row flex-wrap gap-2">
               {turns.length > 0 ? <Button label={ivAi.newChat} icon="undo" variant="ghost" size="sm" onPress={restart} testID="ivai-new" /> : null}
               <Button label={ivAi.openBuilder} icon="plus" variant="secondary" size="sm" onPress={() => router.push('/organiser/new' as Href)} testID="ivai-builder" />
             </View>
@@ -101,9 +125,13 @@ export function IvAiScreen() {
           <Text variant="label" tone="muted" className="mt-1">
             {ivAi.title}
           </Text>
-          <Text variant="body" tone="muted" className="mb-5 mt-2 max-w-[640px]">
-            {ivAi.intro}
-          </Text>
+          {turns.length === 0 ? (
+            <Text variant="body" tone="muted" className="mb-5 mt-2 max-w-[640px]">
+              {ivAi.intro}
+            </Text>
+          ) : (
+            <View className="mb-4" />
+          )}
 
           {turns.length === 0 ? (
             <View className="gap-2" testID="ivai-starters">
@@ -153,7 +181,7 @@ export function IvAiScreen() {
               <View className="flex-row items-center gap-2" testID="ivai-thinking">
                 <Icon name="time" size={18} tone="muted" />
                 <Text variant="body" tone="muted">
-                  {ivAi.sending}
+                  {ivAi.thinkingFor(waited)}
                 </Text>
               </View>
             ) : null}
@@ -175,9 +203,11 @@ export function IvAiScreen() {
             </View>
           ) : null}
           <Field
-            label={ivAi.placeholder}
+            label={ivAi.messageLabel}
+            placeholder={ivAi.placeholder}
             value={draft}
             onChangeText={setDraft}
+            onKeyPress={onKey}
             multiline
             maxLength={12_000}
             testID="ivai-input"
@@ -186,7 +216,7 @@ export function IvAiScreen() {
             <View className="flex-row items-center gap-2">
               <Button label={ivAi.attach} icon="download" variant="outline" size="sm" onPress={() => void attach()} testID="ivai-attach" />
               <Text variant="meta" tone="muted" className="hidden md:flex">
-                {ivAi.attachHint}
+                {ivAi.attachHint} · {ivAi.enterHint}
               </Text>
             </View>
             <Button label={ivAi.send} icon="arrow" variant="primary" onPress={() => send()} loading={ask.isPending} testID="ivai-send" />
