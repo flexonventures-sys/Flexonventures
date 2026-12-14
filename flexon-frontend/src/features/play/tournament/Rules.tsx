@@ -16,7 +16,15 @@ function RuleLine({ label, text, detail, testID }: { label: string; text: string
         {label}
       </Text>
       <View className="min-w-0 flex-1">
-        <Text variant="body">{text}</Text>
+        {/* Own rules can run to a handbook section: one paragraph a line, "- " lines as bullet points. */}
+        {text.split('\n').filter((line) => line.trim()).map((line, i) => {
+          const bullet = /^\s*[-*•]\s+/.test(line);
+          return (
+            <Text key={i} variant="body" className={i > 0 ? 'mt-1' : undefined}>
+              {bullet ? `•  ${line.replace(/^\s*[-*•]\s+/, '')}` : line}
+            </Text>
+          );
+        })}
         {detail ? (
           <Text variant="meta" tone="muted" className="mt-0.5">
             {detail}
@@ -110,8 +118,8 @@ export function Rules({ t }: { t: TournamentView }) {
       {t.format.stage === 'groups' ? <RuleLine label={play.tournament.knockoutLabel} text={play.tournament.knockoutRule} /> : null}
       {first && first.timeoutsPerGame > 0 ? <RuleLine label={play.tournament.timeoutsLabel} text={play.tournament.timeoutsRule(first.timeoutsPerGame, first.timeoutSeconds)} /> : null}
       <RuleLine testID="rule-late" label={play.tournament.lateLabel} text={play.tournament.lateRule(t.format.walkoverAfterMinutes)} />
-      {t.extraRules.map((r) => (
-        <RuleLine key={r.label} label={r.label} text={r.text} />
+      {t.extraRules.map((r, i) => (
+        <RuleLine key={`${i}-${r.label}`} label={r.label} text={r.text} />
       ))}
       <View className="mt-4 gap-1">
         {t.sport === 'pickleball' ? <TextLink testID="rules-guide-link" label={play.tournament.guideLink} onPress={() => router.push('/play/rules?section=scoring' as Href)} /> : null}

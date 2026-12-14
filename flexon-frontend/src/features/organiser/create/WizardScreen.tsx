@@ -9,7 +9,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 
 import { ApiFailure, useApiMutation, useApiQuery } from '@/api/hooks';
 import { LeaguePointsSchema } from '@/contract';
-import { groupName, leagueRules, leagueUi, planName, pointsLine, tableModeName } from '@/copy/league';
+import { groupName, leagueRules, leagueUi, leagueWizard, planName, pointsLine, tableModeName } from '@/copy/league';
 import { oc } from '@/copy/organiser-create';
 import { sportNames } from '@/copy/sports';
 import { ivAi } from '@/copy/iv-ai';
@@ -26,13 +26,17 @@ import {
   toEditPayloads,
   toPayload,
   validateStep,
+  venueDate,
+  hasPairs,
+  syncedForm,
   type WizardDraft,
   type WizardErrors,
 } from './draft';
 import { FormBuilder } from './FormBuilder';
 import { StructurePreview } from './StructurePreview';
 import { Crumb, Failed, Loading, Note, Page } from './parts';
-import { feeText, rulesText, scoringLines, stageText } from './summary';
+import { feeText, rulesText, rupees, scoringLines, stageText } from './summary';
+import type { PreviewCategory } from './FormPreview';
 import { useWizardDraft } from './useWizardDraft';
 import { StepCategories, StepDetails, StepFormat, StepType, type StepProps } from './WizardSteps';
 
@@ -48,6 +52,21 @@ function lowestFee(draft: WizardDraft): string {
   return feeText(Number(low.fee) * 100, low.feeUnit);
 }
 const firstFee = (draft: WizardDraft) => lowestFee(draft).replace(/ per \w+$/, '');
+
+/** The entry form preview's categories: each offered one with its own fee (a league: the team and player registrations). */
+function previewCategories(draft: WizardDraft): PreviewCategory[] {
+  const whole = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text) * 100 : 0);
+  if (draft.type === 'league' && draft.league) {
+    const l = draft.league;
+    return [
+      { key: 'team', name: oc.preview.teamEntry, fee: rupees(whole(l.fee)), pair: false },
+      ...(whole(l.playerFee) > 0 ? [{ key: 'player', name: leagueWizard.playerCategory, fee: rupees(whole(l.playerFee)), pair: false }] : []),
+    ];
+  }
+  return draft.categories
+    .filter((c) => c.isOffered)
+    .map((c) => ({ key: c.key, name: c.name || oc.categories.name, fee: rupees(whole(c.fee)), pair: hasPairs({ type: draft.type, categories: [c] }) }));
+}
 
 function ReviewRow({
   label,
@@ -128,16 +147,17 @@ function StepReview({ draft, go }: { draft: WizardDraft; go: (step: number) => v
       ? [
           ...r.league(
             draft.league.teamCount,
-            feeText(Number(draft.league.fee) * 100, 'team').replace(/ per team$/, ''),
+            feeText((Number(draft.league.fee) || 0) * 100, 'team').replace(/ per team$/, ''),
             Number(draft.league.squadMin),
             Number(draft.league.squadMax),
           ),
+          ...(Number(draft.league.playerFee) > 0 ? [r.playerFee(feeText(Number(draft.league.playerFee) * 100, 'player'))] : []),
           ...leagueLines(draftPayload(draft)),
         ]
       : on.map((c) => {
           const line = r.category(
             c.name,
-            `${c.limit} ${unitWord(c.feeUnit)}`,
+            c.limit.trim() ? `${c.limit} ${unitWord(c.feeUnit)}` : `${unitWord(c.feeUnit)}: ${oc.categories.noLimit.toLowerCase()}`,
             feeText(Number(c.fee) * 100, c.feeUnit).replace(/ per \w+$/, ''),
           );
           const who = oc.categories.eligible.line(
@@ -150,16 +170,16 @@ function StepReview({ draft, go }: { draft: WizardDraft; go: (step: number) => v
   const rules =
     draft.type === 'league'
       ? [rulesText(finalRules(draft, null), draft.sport)]
-      : scoringLines(on.map((c) => ({ name: c.name, rules: finalRules(draft, c.override) })), draft.sport);
-  // The golden point is already in the scoring line.
+      : scoringLines(on.map((c) => ({ name: c.name, rules: finalRules(draft, c.override) })), draft.sport, finalRules(draft, null));
+  // The golden point is already in the scoring line; every other rules line shows with its heading.
   const extra = extraRulesOf(draft)
     .filter((l) => l.label !== oc.rulesLines.goldenLabel)
-    .map((l) => l.text);
+    .map((l) => `${l.label}: ${l.text}`);
   const c = draft.form.controls;
   const asked =
     draft.form.fields.filter((f) => f.state !== 'off').length + draft.form.questions.length;
-  const dates = draft.startsOn && draft.endsOn ? formatDateRange(draft.startsOn, draft.endsOn) : '';
-  const opens = c.opensOn ? formatDate(c.opensOn) : '';
+  const dates = draft.startsOn && draft.endsOn ? formatDateRange(draft.startsOn, draft.endsOn, { year: true }) : '';
+  const opens = c.opensOn ? formatDate(c.opensOn, { year: true }) : '';
   return (
     <View testID="step-review">
       <ReviewRow
@@ -200,6 +220,7 @@ function StepReview({ draft, go }: { draft: WizardDraft; go: (step: number) => v
           stageText(draft.format, draft.type),
           ...rules,
           oc.summary.timeouts(draft.rules.timeoutsPerGame),
+          oc.summary.matchLength(draft.format.matchMinutes, draft.format.firstMatchTime, draft.format.walkoverAfterMinutes),
           draft.type === 'league' && draft.league ? `${leagueRules.level}: ${leagueRules.levelLine[draft.league.tieBreaks]}` : oc.summary.standings(draft.format.pointsPerWin),
           ...extra,
         ]}
@@ -209,7 +230,7 @@ function StepReview({ draft, go }: { draft: WizardDraft; go: (step: number) => v
         testID="review-form"
         label={r.rows.form}
         lines={[
-          r.form(asked, opens, c.closesOn ? formatDate(c.closesOn) : ''),
+          r.form(asked, opens, c.closesOn ? formatDate(c.closesOn, { year: true }) : ''),
           r.controls(
             oc.form.approvals[c.approval],
             oc.form.fullOptions[c.whenFull],
@@ -364,7 +385,8 @@ export function WizardScreen() {
 
   const { draft } = state;
   const step = draft.step;
-  const errors: WizardErrors = shown === step ? validateStep(draft, step) : {};
+  const today = venueDate(new Date().toISOString());
+  const errors: WizardErrors = shown === step ? validateStep(draft, step, today) : {};
   const known = photos.data?.items ?? [];
   const coverUrl = draft.coverPhotoId
     ? known.find((m) => m.id === draft.coverPhotoId)?.url
@@ -374,7 +396,7 @@ export function WizardScreen() {
     update((d) => ({ ...d, step: next, returnToReview: fromReview }));
   };
   const next = () => {
-    if (Object.keys(validateStep(draft, step)).length > 0) {
+    if (Object.keys(validateStep(draft, step, today)).length > 0) {
       setShown(step);
       return;
     }
@@ -382,7 +404,7 @@ export function WizardScreen() {
   };
   const publish = async () => {
     setPublishError(null);
-    const bad = firstBadStep(draft);
+    const bad = firstBadStep(draft, today);
     if (bad !== null) {
       go(bad);
       setShown(bad);
@@ -455,11 +477,14 @@ export function WizardScreen() {
             </Text>
             <FormBuilder
               type={draft.type}
-              value={draft.form}
+              value={syncedForm(draft)}
               onChange={(form) => update((d) => ({ ...d, form }))}
               errors={{ opensOn: errors.opensOn, closesOn: errors.closesOn }}
               tournamentName={draft.name}
               fee={firstFee(draft)}
+              hasPairs={hasPairs(draft)}
+              categories={previewCategories(draft)}
+              lastDay={draft.startsOn}
             />
           </View>
         ) : null}

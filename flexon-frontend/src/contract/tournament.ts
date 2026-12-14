@@ -73,13 +73,14 @@ export const CategorySchema = z.object({
   name: z.string().min(1).max(80),
   discipline: DisciplineSchema,
   eligibility: EligibilitySchema,
+  /** 512 (the ceiling) is "no limit": the builder's blank. */
   maxEntries: z.number().int().min(1).max(512),
   feePaise: PaiseSchema,
   feeUnit: FeeUnitSchema,
   isOffered: z.boolean(),
   rules: ScoringRulesSchema,
   /** G-22 (15.A.3.b): the highest Flexon rating the higher-rated player of an entry may have. Absent or null: no ceiling. */
-  ratingCeiling: z.number().min(2).max(6).nullable().optional(),
+  ratingCeiling: z.number().min(1).max(8).nullable().optional(),
   /** G-22: who may enter by age. Absent or null: any age. */
   ageGroup: AgeGroupSchema.nullable().optional(),
   /** Production: this category's format from the Format Library. Absent or null: the tournament's stage. */
@@ -208,6 +209,10 @@ export type PromoVideo = z.infer<typeof PromoVideoSchema>;
  * The stored tournament. Dates are calendar days at the venue; every instant elsewhere is UTC and is shown
  * in `venue.timeZone`. The scoring and standings lines of the Rules tab are derived; `extraRules` is free text.
  */
+/** Production: a rules heading and its text (own rules are no longer cut at 40 and 200 characters). */
+export const RULE_LABEL_MAX = 120;
+export const RULE_TEXT_MAX = 4000;
+
 export const TournamentSchema = z.object({
   id: TournamentIdSchema,
   name: z.string().min(1).max(80),
@@ -221,7 +226,8 @@ export const TournamentSchema = z.object({
   format: FormatSchema,
   league: LeagueSettingsSchema.nullable(),
   categories: z.array(CategorySchema),
-  extraRules: z.array(z.object({ label: z.string().max(40), text: z.string().max(200) })),
+  /** Rules lines: a heading and its text. Long enough for a handbook section; no limit on the number of lines. */
+  extraRules: z.array(z.object({ label: z.string().max(RULE_LABEL_MAX), text: z.string().max(RULE_TEXT_MAX) })),
   champions: z.array(ChampionSchema),
   /** D-25: the photo on tiles, the header and share cards; null shows the court art. */
   coverPhotoId: MediaIdSchema.nullable(),

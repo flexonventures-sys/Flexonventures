@@ -9,8 +9,9 @@ import { sportRules, SPORT_KEYS, SPORTS } from '@/lib/sports';
 
 import { accounts, createTestMock, must, playOut, refusal } from '../../../api/mock/__tests__/harness';
 
-import { applyLeagueTemplate, createDraft, extraRulesOf, finalRules, LEAGUE_TEMPLATES, setSport, setType, toPayload, validateStep, type WizardDraft } from './draft';
+import { applyLeagueTemplate, extraRulesOf, finalRules, LEAGUE_TEMPLATES, setSport, setType, toPayload, validateStep, type WizardDraft } from './draft';
 import { rulesText } from './summary';
+import { fillStarters, starterDraft } from './testing';
 
 const ready = (d: WizardDraft, name: string): WizardDraft => ({
   ...d,
@@ -32,7 +33,7 @@ const PEOPLE = [
 
 describe('the builder starts each sport from its own rules', () => {
   it('a new sport resets the scoring; padel turns singles into doubles', () => {
-    const base = createDraft('singles', 'client-sport-0001', '2026-09-30');
+    const base = starterDraft('singles', 'client-sport-0001', '2026-09-30');
     const padel = setSport(base, 'padel');
     expect([padel.sport, padel.type]).toEqual(['padel', 'doubles']);
     expect(padel.rules).toMatchObject({ scoring: 'rally', target: 6, bestOf: 3, serveEvery: 1 });
@@ -46,12 +47,12 @@ describe('the builder starts each sport from its own rules', () => {
   });
 
   it('a padel league offers no singles matches in a tie', () => {
-    const league = setSport(createDraft('league', 'client-sport-0002', '2026-09-30'), 'padel');
-    expect(league.league?.tieMatches).toEqual(['md', 'wd', 'xd']);
+    const league = fillStarters(setSport(starterDraft('league', 'client-sport-0002', '2026-09-30'), 'padel'));
+    expect(league.league?.tieMatches.some((k) => k === 'ms' || k === 'ws')).toBe(false);
   });
 
   it('tennis with a match tie-break, advantage deuce: the scoring line and the Rules lines', () => {
-    const d = setSport(createDraft('singles', 'client-sport-0003', '2026-09-30'), 'tennis');
+    const d = setSport(starterDraft('singles', 'client-sport-0003', '2026-09-30'), 'tennis');
     const withTb = { ...d, rules: { ...d.rules, decidingTarget: 10 }, deuce: 'advantage' as const };
     expect(rulesText(finalRules(withTb, null), 'tennis')).toBe('Best of 3 sets of 6 games, tie-break at 6–6, a match tie-break to 10 in place of the deciding set');
     expect(extraRulesOf(withTb).map((l) => l.label)).toEqual(['Tie-break', 'Deuce', 'Rest between matches']);
@@ -61,7 +62,7 @@ describe('the builder starts each sport from its own rules', () => {
   it('the backend refuses a singles padel tournament', async () => {
     const mock = createTestMock();
     await mock.organiser();
-    const d = ready(createDraft('doubles', 'client-sport-0004', '2026-09-30', 'padel'), 'Padel Open');
+    const d = ready(starterDraft('doubles', 'client-sport-0004', '2026-09-30', 'padel'), 'Padel Open');
     const payload = TournamentDraftSchema.parse(toPayload(d));
     expect((await refusal(mock.api.tournaments.create({ ...payload, type: 'singles' }))).code).toBe('validation');
   });
@@ -76,7 +77,7 @@ describe('every sport and type runs end to end', () => {
     const mock = createTestMock();
     const { api } = mock;
     await mock.organiser();
-    const d = ready(createDraft(type, `client-${sport}-${type}`, '2026-09-30', sport), `${sport} ${type} open`);
+    const d = ready(starterDraft(type, `client-${sport}-${type}`, '2026-09-30', sport), `${sport} ${type} open`);
     expect(stepErrors(d)).toEqual([]);
     const cup = await must(api.tournaments.create(TournamentDraftSchema.parse(toPayload(d))));
     expect(cup.sport).toBe(sport);
@@ -118,7 +119,7 @@ describe('every sport and type runs end to end', () => {
     const mock = createTestMock();
     const { api } = mock;
     await mock.organiser();
-    const base = ready(createDraft('singles', 'client-tennis-tb', '2026-09-30', 'tennis'), 'Tennis tie-break open');
+    const base = ready(starterDraft('singles', 'client-tennis-tb', '2026-09-30', 'tennis'), 'Tennis tie-break open');
     const d = { ...base, rules: { ...base.rules, decidingTarget: 10 } };
     const cup = await must(api.tournaments.create(TournamentDraftSchema.parse(toPayload(d))));
     expect(cup.categories[0]?.rules).toMatchObject({ target: 6, goldenPointAt: 6, decidingTarget: 10 });
@@ -146,7 +147,7 @@ describe('team leagues in every sport', () => {
     const mock = createTestMock();
     await mock.organiser();
     for (const template of LEAGUE_TEMPLATES) {
-      const base = createDraft('league', `client-${sport}-${template}`, '2026-09-30', sport);
+      const base = starterDraft('league', `client-${sport}-${template}`, '2026-09-30', sport);
       const d = { ...ready(applyLeagueTemplate(base, template), `${sport} ${template} league`), categories: [] };
       expect(stepErrors(d)).toEqual([]);
       const made = await must(mock.api.tournaments.create(TournamentDraftSchema.parse(toPayload(d))));

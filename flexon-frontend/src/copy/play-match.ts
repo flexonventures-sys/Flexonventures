@@ -3,6 +3,7 @@
  * Log in and Me. Sentence case, "web app" never "app", Indian formats (₹1,400, +91, 12-hour times).
  */
 import type { EntryState, IneligibleReason } from '@/contract';
+import { isUnlimited } from './places';
 
 const DASH = '–';
 const pair = (a: number, b: number) => `${a}${DASH}${b}`;
@@ -233,8 +234,8 @@ export const entryCopy = {
   // step 1
   categoryTitle: 'Category',
   categoryHint: 'Choose the category you want to play.',
-  places: (taken: number, max: number) => `${taken} of ${max}`,
-  placesLabel: (taken: number, max: number) => `${taken} of ${max} places taken`,
+  places: (taken: number, max: number) => (isUnlimited(max) ? `${taken} entered` : `${taken} of ${max}`),
+  placesLabel: (taken: number, max: number) => (isUnlimited(max) ? `${taken} entered, no limit` : `${taken} of ${max} places taken`),
   fee: (amount: string, unit: 'player' | 'pair' | 'team') => `${amount} per ${unit}`,
   feeUnit: { player: 'per player', pair: 'per pair', team: 'per team' } as const,
   full: 'Full',

@@ -1,3 +1,4 @@
+import { isUnlimited } from './places';
 /**
  * Strings of the organiser's tournament-running tabs (Players, Teams, Draw, Schedule, the league), the players
  * directory and the printable sheets. Sentence case, Indian formats, "web app" never "app".
@@ -23,7 +24,7 @@ export const run = {
     noSeed: '–',
     empty: 'No entries in this category yet. Add a desk sign-up to start the list.',
     held: 'Entries',
-    placesOf: (taken: number, max: number) => `${taken} of ${max}`,
+    placesOf: (taken: number, max: number) => (isUnlimited(max) ? `${taken} entered` : `${taken} of ${max}`),
     status: {
       confirmed: 'Confirmed',
       pending_partner: 'Waiting for partner to confirm',

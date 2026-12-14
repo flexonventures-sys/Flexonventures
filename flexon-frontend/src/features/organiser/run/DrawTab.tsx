@@ -195,9 +195,11 @@ function CategoryDraw({ tournament, category, locked, show }: { tournament: Tour
   if (drawQ.isPending) return <Loading rows={3} />;
   if (drawQ.isError) return <Failed error={drawQ.error} onRetry={() => void drawQ.refetch()} />;
   const confirmed = draw?.status === 'confirmed';
-  const g: Count = groups ?? (draw?.groupCount as Count | undefined) ?? own?.groupCount ?? (tournament.format.groupCount as Count);
-  const q: Count = through ?? (draw?.qualifiersPerGroup as Count | undefined) ?? own?.qualifiersPerGroup ?? (tournament.format.qualifiersPerGroup === 4 ? 2 : (tournament.format.qualifiersPerGroup as Count));
-  const tp: Third = third ?? draw?.thirdPlace ?? own?.thirdPlace ?? 'none';
+  // The builder's step 4 (groups, who goes through, third place) when the tournament is played in groups; else the format's own.
+  const set = tournament.format.stage === 'groups' ? null : own;
+  const g: Count = groups ?? (draw?.groupCount as Count | undefined) ?? set?.groupCount ?? (tournament.format.groupCount as Count);
+  const q: Count = through ?? (draw?.qualifiersPerGroup as Count | undefined) ?? set?.qualifiersPerGroup ?? (tournament.format.qualifiersPerGroup === 4 ? 2 : (tournament.format.qualifiersPerGroup as Count));
+  const tp: Third = third ?? draw?.thirdPlace ?? own?.thirdPlace ?? tournament.format.thirdPlace ?? 'none';
 
   const doGenerate = () => {
     setError(null);

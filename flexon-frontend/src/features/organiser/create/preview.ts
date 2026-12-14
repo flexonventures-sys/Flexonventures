@@ -4,10 +4,10 @@
  * from the draft alone. Pure: no API, no clock; the screen draws it.
  */
 import { categoryStage, formatInfo } from '@/contract/formats';
-import type { PlayoffPlan, PlayoffSpec, TieSource } from '@/contract/rules';
+import type { Bracket, BracketMatch, BracketSlot, PlayoffPlan, PlayoffSpec, ThirdPlace, TieSource } from '@/contract/rules';
 import { cupName, groupName, playoffTitle, sourceLabel } from '@/copy/league';
 import { formatCopy } from '@/copy/formats';
-import { leaguePlayoffPlan } from '@/lib/draw';
+import { groupKnockout, leaguePlayoffPlan, seededKnockout } from '@/lib/draw';
 
 import { draftPayload, type WizardDraft } from './draft';
 
@@ -37,6 +37,7 @@ export type TournamentPreview = {
 
 const LIMIT_SHOWN = 16;
 const rrMatches = (n: number) => (n * (n - 1)) / 2;
+const isPowerOfTwo = (n: number) => n >= 1 && (n & (n - 1)) === 0;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
 
@@ -72,26 +73,81 @@ function brackets(specs: readonly PlayoffSpec[], label: (s: TieSource) => string
   });
 }
 
-const seedLabel = (word: string) => (s: TieSource) => (s.type === 'rank' ? `${word} ${s.rank}` : sourceLabel(s));
 const groupPlaceLabel = (s: TieSource) =>
   s.type === 'rank' ? (s.group === null ? `${ordinal(s.rank)} in the table` : `${groupName(s.group)}, ${ordinal(s.rank)}`) : sourceLabel(s);
 
-/** A knockout of `entries` seeded entries: the bracket when it is small enough to read, and its matches. */
-function knockoutPart(entries: number, word: string): { brackets: PreviewBracket[]; matches: number; rounds: number } {
-  const rounds = entries < 2 ? 0 : Math.ceil(Math.log2(entries));
-  if (entries < 2) return { brackets: [], matches: 0, rounds };
-  const shown = entries <= LIMIT_SHOWN ? brackets(leaguePlayoffPlan('seeded', { teams: entries, groupCount: 1 }), seedLabel(word)) : [];
-  return { brackets: shown.map((b) => ({ ...b, title: '' })), matches: entries - 1, rounds };
+/** "Final", "Semi-finals", "Quarter-finals", "Round of 16" from the real size of the bracket. */
+export function roundName(round: number, totalRounds: number): string {
+  const fromFinal = totalRounds - round;
+  if (fromFinal <= 0) return 'Final';
+  if (fromFinal === 1) return 'Semi-finals';
+  if (fromFinal === 2) return 'Quarter-finals';
+  return `Round of ${2 ** (fromFinal + 1)}`;
+}
+const shortRound = (round: number, totalRounds: number) => {
+  const fromFinal = totalRounds - round;
+  return fromFinal === 1 ? 'SF' : fromFinal === 2 ? 'QF' : `R${2 ** (fromFinal + 1)}`;
+};
+
+/**
+ * The bracket the draw engine will make (`seededKnockout` / `groupKnockout`), in words: the main rounds named
+ * from their real size, then the third-place match and the consolation rounds when they are asked for. A match
+ * against a bye is not played and not counted.
+ */
+function engineBrackets(bracket: Bracket, seedWord: string): { brackets: PreviewBracket[]; matches: number } {
+  const total = bracket.rounds.length;
+  const titles = new Map<string, string>();
+  bracket.rounds.forEach((round, r) =>
+    round.forEach((m) => titles.set(m.id, r + 1 === total ? 'Final' : `${shortRound(r + 1, total)} ${m.index}`)),
+  );
+  if (bracket.thirdPlace) titles.set(bracket.thirdPlace.id, 'Third place');
+  (bracket.consolation ?? []).forEach((round, r) => round.forEach((m) => titles.set(m.id, `C${r + 1} ${m.index}`)));
+  const label = (slot: BracketSlot): string => {
+    if (slot.bye) return 'Bye';
+    const s = slot.source;
+    if (s.type === 'seed') return `${seedWord} ${s.seed}`;
+    if (s.type === 'group') return `${groupName(s.group)}, ${ordinal(s.position)}`;
+    return `${s.type === 'winner' ? 'Winner' : 'Loser'} ${titles.get(s.matchId) ?? s.matchId}`;
+  };
+  const played = (m: BracketMatch) => !m.slots[0].bye && !m.slots[1].bye;
+  const row = (m: BracketMatch): PreviewMatch => ({ id: m.id, title: titles.get(m.id) ?? m.id, a: label(m.slots[0]), b: label(m.slots[1]) });
+  const main: PreviewRound[] = bracket.rounds.map((round, r) => ({ name: roundName(r + 1, total), matches: round.filter(played).map(row) }));
+  if (bracket.thirdPlace) main.push({ name: 'Third place', matches: [row(bracket.thirdPlace)] });
+  const consolation = (bracket.consolation ?? []).map((round, r, all) => ({
+    name: r + 1 === all.length ? 'Consolation final' : `Consolation round ${r + 1}`,
+    matches: round.filter(played).map(row),
+  }));
+  const every = [...bracket.rounds.flat(), ...(bracket.thirdPlace ? [bracket.thirdPlace] : []), ...(bracket.consolation ?? []).flat()];
+  return {
+    brackets: [
+      { title: '', rounds: main.filter((r) => r.matches.length > 0) },
+      ...(consolation.length > 0 ? [{ title: 'Consolation', rounds: consolation.filter((r) => r.matches.length > 0) }] : []),
+    ],
+    matches: every.filter(played).length,
+  };
 }
 
-/** Group winners (and runners-up) into a knockout: crossed when two go through, seeded by group otherwise. */
-function groupsKnockout(groups: number, perGroup: number): PlayoffSpec[] {
-  if (perGroup === 2 && (groups === 1 || groups % 2 === 0)) return leaguePlayoffPlan('cross_groups', { teams: groups * 2, groupCount: groups });
-  const seeded = leaguePlayoffPlan('seeded', { teams: groups * perGroup, groupCount: 1 });
-  // Seed k is the (ceil(k / groups))th of group ((k - 1) % groups).
-  const relabel = (s: TieSource): TieSource => (s.type === 'rank' ? { type: 'rank', rank: Math.ceil(s.rank / groups), group: (s.rank - 1) % groups } : s);
-  return seeded.map((spec) => ({ ...spec, sources: [relabel(spec.sources[0]), relabel(spec.sources[1])] }));
+/** A knockout of `entries` seeded entries, as the draw engine makes it. */
+function knockoutPart(entries: number, word: string, thirdPlace: ThirdPlace) {
+  if (entries < 2) return { brackets: [], matches: 0, rounds: 0, byes: 0, third: false };
+  const bracket = seededKnockout(Array.from({ length: entries }, (_, i) => String(i + 1)), { thirdPlace });
+  const made = engineBrackets(bracket, word);
+  const size = 2 ** bracket.rounds.length;
+  return {
+    brackets: entries <= LIMIT_SHOWN ? made.brackets : [],
+    matches: made.matches,
+    rounds: bracket.rounds.length,
+    byes: size - entries,
+    third: bracket.thirdPlace !== null || (bracket.consolation?.length ?? 0) > 0,
+  };
 }
+
+const thirdLine = (asked: ThirdPlace, made: boolean): string[] =>
+  asked === 'none'
+    ? []
+    : made
+      ? [asked === 'match' ? 'Third place: a match between the semi-final losers.' : 'Consolation: every loser before the final plays on; its last match is for third place.']
+      : ['No third place: this knockout has no semi-finals.'];
 
 function leaguePart(draft: WizardDraft): PreviewPart | null {
   const payload = draftPayload(draft);
@@ -135,30 +191,47 @@ function categoryParts(draft: WizardDraft): PreviewPart[] {
       const name = info ? formatCopy[info.id].name : null;
       const labels = Array.from({ length: entries }, (_, i) => `${unit} ${i + 1}`);
       const base: PreviewPart = { key: c.key, title: c.name, lines: [], groups: [], brackets: [], matches: 0 };
+      // No entry limit: nothing to draw until the entries come in.
+      if (!c.limit.trim()) return { ...base, lines: [`No limit on entries: the draw is made from the ${unit.toLowerCase()}s that enter.`] };
+      const third: ThirdPlace = info?.thirdPlace ?? draft.thirdPlace;
       if (stage === 'ko') {
-        const ko = knockoutPart(entries, 'Seed');
-        const third = (info?.thirdPlace ?? draft.thirdPlace) === 'match' ? 1 : 0;
+        const ko = knockoutPart(entries, 'Seed', third);
+        const names = Array.from({ length: ko.rounds }, (_, r) => roundName(r + 1, ko.rounds)).join(', ');
         return {
           ...base,
-          lines: [`${name ?? 'Knockout'}: ${units}, ${plural(ko.rounds, 'round', 'rounds')}; seeds get the byes.`, ...(entries > LIMIT_SHOWN ? [`The bracket shows once entries are ${LIMIT_SHOWN} or fewer; here it is ${plural(ko.rounds, 'round', 'rounds')} deep.`] : [])],
+          lines: [
+            `${name ?? 'Knockout'}: ${units}, ${plural(ko.rounds, 'round', 'rounds')} (${names}).`,
+            ...(ko.byes > 0 ? [`The top ${plural(ko.byes, 'seed gets a bye', 'seeds get a bye')} to the second round.`] : []),
+            ...thirdLine(third, ko.third),
+            ...(entries > LIMIT_SHOWN ? [`The bracket shows once entries are ${LIMIT_SHOWN} or fewer.`] : []),
+          ],
           brackets: ko.brackets,
-          matches: ko.matches + third,
+          matches: ko.matches,
         };
       }
       if (stage === 'rr') {
         return { ...base, lines: [`${name ?? 'Round robin'}: ${units}, everyone plays everyone once.`], matches: rrMatches(entries) };
       }
       if (stage === 'groups') {
-        const groupCount = Math.max(1, Math.min(info?.groupCount ?? draft.format.groupCount, Math.floor(entries / 2) || 1));
-        const perGroup = info?.qualifiersPerGroup ?? draft.format.qualifiersPerGroup;
+        // Step 4's groups and qualifiers when the tournament is played in groups; else the format's own.
+        const own = draft.format.stage === 'groups' ? null : info;
+        const groupCount = Math.max(1, Math.min(own?.groupCount ?? draft.format.groupCount, Math.floor(entries / 2) || 1));
+        const perGroup = own?.qualifiersPerGroup ?? (draft.format.qualifiersPerGroup === 1 ? 1 : 2);
         const groups = snakeGroups(labels, groupCount);
-        const specs = entries >= groupCount * 2 ? groupsKnockout(groupCount, perGroup) : [];
+        const knockout = entries >= groupCount * 2 && isPowerOfTwo(groupCount) ? groupKnockout(groupCount, perGroup, { thirdPlace: third }) : null;
+        const made = knockout && knockout.rounds.length > 0 ? engineBrackets(knockout, 'Seed') : { brackets: [], matches: 0 };
+        const madeThird = !!knockout && (knockout.thirdPlace !== null || (knockout.consolation?.length ?? 0) > 0);
         return {
           ...base,
-          lines: [`${name ?? 'Groups, then a knockout'}: ${units} in ${plural(groupCount, 'group', 'groups')}; the top ${perGroup} of each go through.`],
+          lines: [
+            `${name ?? 'Groups, then a knockout'}: ${units} in ${plural(groupCount, 'group', 'groups')}; ${
+              made.matches === 0 ? 'the table decides, no knockout' : groupCount === 1 ? `the top ${perGroup} go through` : `the top ${perGroup} of each go through`
+            }.`,
+            ...(made.matches > 0 ? thirdLine(third, madeThird) : []),
+          ],
           groups: entries <= 32 ? groups.map((list, g) => ({ name: groupName(g), entries: list })) : [],
-          brackets: brackets(specs, groupPlaceLabel).map((b) => ({ ...b, title: '' })),
-          matches: groups.reduce((sum, g) => sum + rrMatches(g.length), 0) + specs.length,
+          brackets: made.brackets,
+          matches: groups.reduce((sum, g) => sum + rrMatches(g.length), 0) + made.matches,
         };
       }
       // Rounds formats: the pairings are made round by round from the results.

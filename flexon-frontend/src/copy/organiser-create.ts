@@ -1,3 +1,4 @@
+import { isUnlimited } from './places';
 /**
  * Strings of the organiser's tournament views: the Tournaments list, the six-step wizard, the "Registration is
  * open" page and the tournament view (Overview and Registration). Sentence case, Indian formats, "web app" never "app".
@@ -6,6 +7,11 @@ type TypeKey = 'singles' | 'doubles' | 'league';
 type StageKey = 'rr' | 'ko' | 'groups' | 'rr_playoffs';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** "17:30" as "5:30 PM". */
+export const clock12 = (hhmm: string) => {
+  const [h = 0, m = 0] = hhmm.split(':').map(Number);
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+};
 
 export const oc = {
   states: {
@@ -159,10 +165,12 @@ export const oc = {
 
   categories: {
     title: 'Categories',
-    intro: 'Switch on the categories you run, with the entry limit and the fee.',
+    intro: 'Add each category you run: Singles or Doubles, who may enter, the entry limit and the fee. Nothing is filled in for you.',
     offered: (name: string) => `Offer ${name}`,
     name: 'Name',
     limit: { pair: 'Max pairs', player: 'Max players', team: 'Max teams' },
+    limitHint: 'Leave blank for no limit.',
+    noLimit: 'No limit',
     fee: 'Fee (₹)',
     who: 'Who may enter',
     eligibility: { men: 'Men', women: 'Women', mixed: 'Mixed pair', open: 'Open' },
@@ -170,7 +178,7 @@ export const oc = {
     eligible: {
       ceiling: 'Rating ceiling (optional)',
       ceilingHint: 'The highest Flexon rating the higher-rated player may have. Empty: no ceiling.',
-      ceilingPlaceholder: '3.50',
+      ceilingPlaceholder: 'No ceiling',
       age: 'Age group (optional)',
       minAge: 'Youngest age',
       maxAge: 'Oldest age',
@@ -253,6 +261,19 @@ export const oc = {
     restHint: 'The schedule reports any side that cannot get it.',
     matchLength: 'Match length (minutes)',
     minutes: (n: number) => `${n} min`,
+    typed: {
+      whole: 'Type a whole number.',
+      range: (min: number, max: number) => `Type a number from ${min} to ${max}.`,
+      odd: 'Best of is an odd number: 1, 3, 5 …',
+      picks: (label: string) => `Quick picks for ${label}`,
+    },
+    winByLead: 'Win by',
+    winByHint: 'The lead needed to win a game. 2 is the rulebook; 1 means the first to the target wins.',
+    firstMatch: 'First match of each day',
+    firstMatchHint: 'Venue time, 24-hour (e.g. 17:30 for 5:30 PM).',
+    firstMatchError: 'Type a time like 09:00 or 17:30.',
+    walkover: 'Walkover after (minutes)',
+    walkoverHint: 'A side not on court this many minutes after the call loses the match by walkover.',
     pointsPerWin: 'Points for a win',
     points: (n: number) => plural(n, 'point', 'points'),
     overrides: 'Scoring for one category',
@@ -333,6 +354,9 @@ export const oc = {
     intro: (name: string) => `What a player sees when entering ${name}.`,
     optional: '(optional)',
     pay: (fee: string) => `Pay ${fee}`,
+    category: 'Category',
+    teamEntry: 'Team entry (captain)',
+    categoryOption: (name: string, fee: string) => `${name} · ${fee}`,
     payNote: 'The preview does not take payments. Nothing typed here is saved.',
     close: 'Close preview',
     choose: 'Choose one',
@@ -367,6 +391,7 @@ export const oc = {
       `${teams} teams, ${fee} per team`,
       min === max ? `Teams of ${min} players` : `Teams of ${min} to ${max} players`,
     ],
+    playerFee: (fee: string) => `Player registration: ${fee}, on its own link (a captain who plays registers too)`,
     tie: (names: string) => `Each tie: ${names}`,
     form: (fields: number, opens: string, closes: string) =>
       `${plural(fields, 'field', 'fields')}, entries ${opens} to ${closes}`,
@@ -389,6 +414,8 @@ export const oc = {
       `${plural(points, 'point', 'points')} a win. Ties split by head to head, then point difference (official order)`,
     courts: (n: number, minutes: number) => `${n}, ${minutes} minutes a match`,
     categoryRules: (name: string, rules: string) => `${name}: ${rules}`,
+    matchLength: (minutes: number, firstMatch: string, walkover: number) =>
+      `${minutes} minutes a match, first match at ${clock12(firstMatch)}; a walkover after ${plural(walkover, 'minute', 'minutes')}`,
   },
 
   ownRules: {
@@ -400,6 +427,9 @@ export const oc = {
     add: 'Add a rule',
     remove: (label: string) => `Remove ${label}`,
     removeShort: 'Remove',
+    moveUp: 'Move up',
+    moveUpOf: (label: string) => `Move ${label} up`,
+    textHint: 'Any length. Start a line with "- " for a bullet point.',
   },
 
   rulesLines: {
@@ -420,16 +450,21 @@ export const oc = {
     startsOn: 'Choose the first day.',
     endsOn: 'Choose the last day.',
     endBeforeStart: 'The tournament cannot end before it starts.',
+    startInPast: 'The first day is in the past. Choose today or a later day.',
+    tooManyGroups: (most: number) => `Each group needs at least two teams: choose ${most} groups or fewer.`,
+    crossGroups: 'Group winners against runners-up needs 2, 4 or 8 groups. Change the groups or the playoffs.',
+    playoffTeams: (n: number) => `These playoffs need at least ${n} teams in the league.`,
+    closeAfterStart: 'Entries must close on or before the first playing day.',
     venue: 'Give the venue.',
     noCategory: 'Pick at least one category.',
     categoryName: 'Give the category a name.',
-    limit: 'The limit must be at least 1.',
+    limit: 'The limit is a whole number from 1 to 512, or blank for no limit.',
     fee: 'Enter the fee in rupees, for example 1400.',
     squad: 'Enter a number of players.',
     squadOrder: 'The fewest players cannot be more than the most.',
     tie: 'Choose at least one match for each tie.',
     rest: 'Rest must be between 0 and 60 minutes.',
-    ceiling: 'A rating ceiling is a number from 2.00 to 6.00.',
+    ceiling: 'A rating ceiling is a number from 1.00 to 8.00.',
     age: 'An age is a whole number from 5 to 99.',
     ageOrder: 'The lowest age is above the highest.',
     opensOn: 'Choose the day entries open.',
@@ -502,7 +537,7 @@ export const oc = {
       publish_schedule: 'Publish the schedule',
       results: 'Results published',
     },
-    placesTaken: (taken: number, max: number) => `${taken} of ${max} places taken`,
+    placesTaken: (taken: number, max: number) => (isUnlimited(max) ? `${taken} entered, no limit` : `${taken} of ${max} places taken`),
     opensOn: (date: string) => `Opens on ${date}`,
     actions: {
       close_entries: 'Close entries',
@@ -739,7 +774,7 @@ export const oc = {
     open: 'Entries open',
     closed: 'Entries closed',
     notOpen: 'Not open yet',
-    places: (max: number) => `of ${max} places`,
+    places: (max: number) => (isUnlimited(max) ? 'entered, no limit' : `of ${max} places`),
     dates: (opens: string, closes: string) => `Opens ${opens}, closes ${closes}`,
     previewForm: 'Preview form',
     copyEntry: 'Copy entry link',

@@ -14,7 +14,7 @@ import { Button, Checkbox, DateField, Field, Seg, Select, Sheet, Tag, Text } fro
 import { useFormErrors } from '../errors';
 
 import type { FormItem, QuestionItem } from './draft';
-import { FormPreview } from './FormPreview';
+import { FormPreview, type PreviewCategory } from './FormPreview';
 import { Heading, Note } from './parts';
 
 type FieldState = FormItem['fields'][number]['state'];
@@ -147,6 +147,12 @@ export type FormBuilderProps = {
   /** For the preview: the tournament's name and the first category's fee ("₹1,400"). */
   tournamentName: string;
   fee: string;
+  /** A doubles category is offered: partner requests can be switched on. Absent: as the type says. */
+  hasPairs?: boolean;
+  /** For the preview: the categories a player picks from, each with its own fee. */
+  categories?: readonly PreviewCategory[];
+  /** The first playing day: entries close by it. */
+  lastDay?: string;
 };
 
 export function FormBuilder({
@@ -156,6 +162,9 @@ export function FormBuilder({
   errors = {},
   tournamentName,
   fee,
+  hasPairs,
+  categories,
+  lastDay,
 }: FormBuilderProps) {
   const [asking, setAsking] = useState(false);
   const [previewing, setPreviewing] = useState(false);
@@ -269,6 +278,7 @@ export function FormBuilder({
               testID="controls-closes"
               label={f.closes}
               value={controls.closesOn}
+              max={lastDay || undefined}
               onChange={(closesOn) => setControls({ closesOn })}
               error={errors.closesOn}
             />
@@ -312,7 +322,7 @@ export function FormBuilder({
           disabled={!onlinePayments}
           onChange={(collectsFee) => setControls({ collectsFee })}
         />
-        {type === 'doubles' ? (
+        {(hasPairs ?? type === 'doubles') ? (
           <Checkbox
             testID="controls-partner"
             label={f.partnerRequests}
@@ -351,6 +361,7 @@ export function FormBuilder({
         form={value}
         tournamentName={tournamentName}
         fee={fee}
+        categories={categories}
       />
     </View>
   );

@@ -33,16 +33,20 @@ export function rulesText(
     : base;
 }
 
-/** The scoring of the first category, then one line for each category that plays its own (C-17). */
+/**
+ * The tournament's scoring (`base`; absent: the first category's), then one line for each category that plays
+ * its own (C-17), named.
+ */
 export function scoringLines(
   categories: readonly { name: string; rules: ScoringRules }[],
   sport: SportKey = 'pickleball',
+  base?: ScoringRules,
 ): string[] {
-  const first = categories[0];
+  const first = base ?? categories[0]?.rules;
   if (!first) return [];
-  const same = (r: ScoringRules) => rulesText(r, sport) === rulesText(first.rules, sport);
+  const same = (r: ScoringRules) => rulesText(r, sport) === rulesText(first, sport);
   return [
-    rulesText(first.rules, sport),
+    rulesText(first, sport),
     ...categories
       .filter((c) => !same(c.rules))
       .map((c) => oc.summary.categoryRules(c.name, rulesText(c.rules, sport))),

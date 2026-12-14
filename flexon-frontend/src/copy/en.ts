@@ -1,3 +1,4 @@
+import { isUnlimited } from './places';
 /**
  * Strings that live inside the component kit (src/ui). Screens pass their own
  * copy as props; these are the kit's defaults and its spoken labels, kept here
@@ -74,7 +75,7 @@ export const kit = {
     todo: 'to do',
   },
   progress: {
-    places: (taken: number, total: number) => `${taken} of ${total} places taken`,
+    places: (taken: number, total: number) => (isUnlimited(total) ? `${taken} entered, no limit` : `${taken} of ${total} places taken`),
   },
   rail: {
     swipe: (title: string) => `${title}, swipe sideways`,

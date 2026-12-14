@@ -41,7 +41,22 @@ function Picked({
   );
 }
 
-function Body({ form, tournamentName }: { form: FormItem; tournamentName: string }) {
+/** A category the preview offers: its name, its fee ("₹1,400") and whether it is played in pairs. */
+export type PreviewCategory = { key: string; name: string; fee: string; pair: boolean };
+
+function Body({
+  form,
+  tournamentName,
+  categories,
+  chosen,
+  onChoose,
+}: {
+  form: FormItem;
+  tournamentName: string;
+  categories: readonly PreviewCategory[];
+  chosen: PreviewCategory | null;
+  onChoose: (key: string) => void;
+}) {
   const [mobile, setMobile] = useState('');
   const [partnerMobile, setPartnerMobile] = useState('');
   const [gender, setGender] = useState<string>(p.genders[0]);
@@ -53,8 +68,28 @@ function Body({ form, tournamentName }: { form: FormItem; tournamentName: string
       <Text variant="body" tone="muted">
         {p.intro(tournamentName || p.noTournamentName)}
       </Text>
+      {categories.length > 0 ? (
+        <View testID="preview-categories" className="gap-1.5">
+          <Text variant="label-strong" className="text-[13px]">
+            {p.category}
+          </Text>
+          <View role="radiogroup" accessibilityLabel={p.category} className="flex-row flex-wrap gap-2">
+            {categories.map((c) => (
+              <Chip
+                key={c.key}
+                testID={`preview-category-${c.key}`}
+                label={p.categoryOption(c.name, c.fee)}
+                selected={chosen?.key === c.key}
+                onPress={() => onChoose(c.key)}
+              />
+            ))}
+          </View>
+        </View>
+      ) : null}
       {form.fields
         .filter((f) => f.state !== 'off')
+        // The partner is asked only for a category played in pairs.
+        .filter((f) => f.key !== 'partner' || !chosen || chosen.pair)
         .map((f) => {
           const name = label(oc.form.fieldNames[f.key], f.state);
           const id = `preview-field-${f.key}`;
@@ -141,22 +176,26 @@ export function FormPreview({
   form,
   tournamentName,
   fee,
+  categories = [],
 }: {
   visible: boolean;
   onClose: () => void;
   form: FormItem;
   tournamentName: string;
   fee: string;
+  categories?: readonly PreviewCategory[] | undefined;
 }) {
+  const [key, setKey] = useState<string | null>(null);
+  const chosen = categories.find((c) => c.key === key) ?? categories[0] ?? null;
   return (
     <Sheet
       visible={visible}
       onClose={onClose}
       title={p.title}
       testID="form-preview"
-      footer={<Button testID="preview-pay" label={p.pay(fee)} fullWidth disabled />}
+      footer={<Button testID="preview-pay" label={p.pay(chosen?.fee ?? fee)} fullWidth disabled />}
     >
-      {visible ? <Body form={form} tournamentName={tournamentName} /> : null}
+      {visible ? <Body form={form} tournamentName={tournamentName} categories={categories} chosen={chosen} onChoose={setKey} /> : null}
     </Sheet>
   );
 }

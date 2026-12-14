@@ -1,3 +1,4 @@
+import { isUnlimited } from './places';
 /**
  * Strings of the FLEXON PLAY browse views: the shell, home, tournaments, the tournament page, players,
  * profiles, alerts, the court link and the rules guide. Sentence case, Indian formats, "web app" never "app".
@@ -36,8 +37,8 @@ export const play = {
     perUnit: (amount: string, unit: 'player' | 'pair' | 'team') => `${amount} per ${unit}`,
   },
   places: {
-    left: (left: number, max: number) => `${left} of ${max} places left`,
-    leftCloses: (left: number, max: number, date: string) => `${left} of ${max} places left, closes ${date}`,
+    left: (left: number, max: number) => (isUnlimited(max) ? 'Places open, no limit' : `${left} of ${max} places left`),
+    leftCloses: (left: number, max: number, date: string) => (isUnlimited(max) ? `No limit on places, closes ${date}` : `${left} of ${max} places left, closes ${date}`),
     full: 'Full',
     waitlist: (n: number) => `Full. ${n} on the waitlist`,
     teams: (taken: number, max: number) => `${taken} of ${max} teams`,
@@ -121,7 +122,7 @@ export const play = {
     },
     categories: 'Categories',
     categoryFee: (fee: string) => fee,
-    categoryPlaces: (left: number, max: number) => `${left} of ${max} places left`,
+    categoryPlaces: (left: number, max: number) => (isUnlimited(max) ? 'No limit on places' : `${left} of ${max} places left`),
     champions: 'Champions',
     finals: 'Finals',
     finalLine: (winner: string, loser: string) => `${winner} beat ${loser}`,

@@ -7,10 +7,11 @@ import { RegistrationFormSchema, TournamentDraftSchema } from '@/contract';
 
 import { createTestMock, must } from '../../../api/mock/__tests__/harness';
 
-import { applyLeagueTemplate, createDraft, draftFromTournament, toPayload, validateStep, type WizardDraft } from './draft';
+import { applyLeagueTemplate, draftFromTournament, toPayload, validateStep, type WizardDraft } from './draft';
+import { starterDraft } from './testing';
 
 function built(template: 'cups' | 'tiers', run: number, change: (d: WizardDraft) => WizardDraft = (d) => d): WizardDraft {
-  const base = applyLeagueTemplate(createDraft('league', `client-${template}-${run}-0001`, '2026-12-06'), template);
+  const base = applyLeagueTemplate(starterDraft('league', `client-${template}-${run}-0001`, '2026-12-06'), template);
   return change({
     ...base,
     name: `Builder test ${template} ${run}`,

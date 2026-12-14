@@ -18,7 +18,8 @@ type Slot = { date: string; clock: string; court: number };
 function SlotPicker({ tournament, value, onChange, step, first }: { tournament: TournamentView; value: Slot; onChange: (p: Slot) => void; step: number; first: string }) {
   const dates = datesBetween(tournament.startsOn, tournament.endsOn);
   const clocks = useMemo(() => {
-    const list = clocksFrom(first < '08:00' ? first : '08:00', step);
+    // The day's hours (from the first match time to the end of play), in steps of the slot length.
+    const list = clocksFrom(first, step);
     return list.includes(value.clock) ? list : [...list, value.clock].sort();
   }, [first, step, value.clock]);
   return (
@@ -155,7 +156,7 @@ export function MoveMatchSheet({ tournament, match, onClose, onDone }: { tournam
       <Text variant="meta" tone="muted" className="mb-4" numeric>
         {`${match.categoryName}, ${formatDate(match.scheduledAt)}, ${formatTime(match.scheduledAt)}, ${run.schedule.court(match.court)}`}
       </Text>
-      <SlotPicker tournament={tournament} value={pick} onChange={setPick} step={30} first={tournament.format.firstMatchTime} />
+      <SlotPicker tournament={tournament} value={pick} onChange={setPick} step={tournament.format.matchMinutes} first={tournament.format.firstMatchTime} />
       <View className="mt-4" role="status">
         {preview.isError ? (
           <Note tone="warn" testID="move-clash">

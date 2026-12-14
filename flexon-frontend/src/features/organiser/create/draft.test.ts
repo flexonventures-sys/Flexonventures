@@ -1,7 +1,6 @@
 import { RegistrationFormSchema } from '@/contract';
 
 import {
-  createDraft,
   draftFromTournament,
   extraRulesOf,
   finalRules,
@@ -10,8 +9,9 @@ import {
   validateStep,
   WizardDraftSchema,
 } from './draft';
+import { fillStarters, starterDraft } from './testing';
 
-const make = () => createDraft('doubles', 'client-123456', '2026-11-27');
+const make = () => starterDraft('doubles', 'client-123456', '2026-11-27');
 /** A draft that can become a payload: entry dates set. */
 const ready = () => {
   const d = make();
@@ -52,19 +52,15 @@ describe('wizard draft', () => {
     const d = { ...make(), name: 'Winter Open' };
     const singles = setType(d, 'singles');
     expect(singles.name).toBe('Winter Open');
-    expect(singles.categories.map((c) => c.name)).toEqual(["Men's singles", "Women's singles"]);
+    // No presets (Part A rule 3): a new type starts with no categories.
+    expect(singles.categories).toEqual([]);
     expect(singles.rules).toMatchObject({ scoring: 'rally', target: 15, bestOf: 1 });
     expect(singles.form.fields.some((f) => f.key === 'partner')).toBe(false);
     expect(singles.form.controls.allowsPartnerRequests).toBe(false);
     const league = setType(d, 'league');
     expect(league.format.stage).toBe('rr');
-    expect(league.league).toMatchObject({
-      teamCount: 8,
-      fee: '9600',
-      squadMin: '6',
-      squadMax: '10',
-    });
-    expect(league.league?.tieMatches).toEqual(['md', 'wd', 'xd']);
+    expect(league.league).toMatchObject({ fee: '', squadMin: '', squadMax: '' });
+    expect(league.league?.tieMatches).toEqual([]);
     expect(league.form.fields.filter((f) => f.isLocked).map((f) => f.key)).toEqual([
       'name',
       'mobile',
@@ -97,11 +93,11 @@ describe('wizard draft', () => {
     const bad = { ...d, categories: [{ ...d.categories[0]!, name: '', limit: '0' }] };
     const errors = validateStep(bad, 2);
     expect(errors[`cat.${bad.categories[0]!.key}.name`]).toBe('Give the category a name.');
-    expect(errors[`cat.${bad.categories[0]!.key}.limit`]).toBe('The limit must be at least 1.');
+    expect(errors[`cat.${bad.categories[0]!.key}.limit`]).toBe('The limit is a whole number from 1 to 512, or blank for no limit.');
   });
 
   it('checks the league squad and the tie', () => {
-    const d = setType(make(), 'league');
+    const d = fillStarters(setType(make(), 'league'));
     const league = d.league!;
     expect(validateStep({ ...d, league: { ...league, squadMin: '11' } }, 2).squadMin).toBe(
       'The fewest players cannot be more than the most.',
@@ -218,10 +214,10 @@ describe('wizard draft', () => {
     const bad = make();
     const key0 = bad.categories[0]!.key;
     const key1 = bad.categories[1]!.key;
-    bad.categories[0] = { ...bad.categories[0]!, ceiling: '7' };
+    bad.categories[0] = { ...bad.categories[0]!, ceiling: '9' };
     bad.categories[1] = { ...bad.categories[1]!, minAge: '40', maxAge: '30' };
     const errors = validateStep(bad, 2);
-    expect(errors[`cat.${key0}.ceiling`]).toBe('A rating ceiling is a number from 2.00 to 6.00.');
+    expect(errors[`cat.${key0}.ceiling`]).toBe('A rating ceiling is a number from 1.00 to 8.00.');
     expect(errors[`cat.${key1}.age`]).toBe('The lowest age is above the highest.');
   });
 

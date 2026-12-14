@@ -15,6 +15,8 @@ import {
   FormFieldSchema,
   PromoVideoSchema,
   RefundPolicySchema,
+  RULE_LABEL_MAX,
+  RULE_TEXT_MAX,
   ScoringRulesSchema,
   SportKeySchema,
   TournamentDraftSchema,
@@ -35,6 +37,7 @@ import {
 } from '@/contract';
 import { onlinePayments } from '@/api/capabilities';
 import { leagueWizard } from '@/copy/league';
+import { NO_ENTRY_LIMIT } from '@/copy/places';
 import { oc } from '@/copy/organiser-create';
 import { sportRulesLines } from '@/copy/sports';
 import { timeoutsForTarget } from '@/lib/scoring';
@@ -228,7 +231,7 @@ export const WizardDraftSchema = z.object({
   /** Production: set when the builder edits a published tournament (Save changes in place of Publish). */
   editing: z.object({ id: z.string(), leagueCategoryId: z.string().nullable(), playerCategoryId: z.string().nullable().default(null) }).nullable().default(null),
   /** Production: the organiser's own rules lines for players (Rules tab), after the derived ones. */
-  ownRules: z.array(z.object({ label: z.string().max(40), text: z.string().max(200) })).max(20).default([]),
+  ownRules: z.array(z.object({ label: z.string().max(RULE_LABEL_MAX), text: z.string().max(RULE_TEXT_MAX) })).default([]),
 });
 export type WizardDraft = z.infer<typeof WizardDraftSchema>;
 export type WizardErrors = Record<string, string>;
@@ -267,7 +270,8 @@ export function defaultFields(type: TournamentType): FormItem['fields'] {
   ];
 }
 
-const category = (
+/** A new category as the builder holds it. */
+export const category = (
   key: string,
   name: string,
   discipline: Discipline,
@@ -330,10 +334,7 @@ function pickleballDefaults(
   };
   if (type === 'singles') {
     return {
-      categories: [
-        category('ms', "Men's singles", 'singles', 'men', 32, 800, 'player'),
-        category('ws', "Women's singles", 'singles', 'women', 16, 800, 'player'),
-      ],
+      categories: [],
       league: null,
       format,
       rules: sportRules('pickleball', 'singles'),
@@ -344,12 +345,13 @@ function pickleballDefaults(
   if (type === 'league') {
     return {
       categories: [],
+      // Nothing pre-filled (no presets): the organiser types the teams, fee, squads and picks the matches.
       league: {
         teamCount: 8,
-        fee: '9600',
-        squadMin: '6',
-        squadMax: '10',
-        tieMatches: ['md', 'wd', 'xd'],
+        fee: '',
+        squadMin: '',
+        squadMax: '',
+        tieMatches: [],
         formatId: 'team_custom',
         ...plainLeague(),
       },
@@ -367,11 +369,7 @@ function pickleballDefaults(
     };
   }
   return {
-    categories: [
-      category('md', "Men's doubles", 'doubles', 'men', 24, 1400, 'pair'),
-      category('wd', "Women's doubles", 'doubles', 'women', 16, 1400, 'pair'),
-      category('xd', 'Mixed doubles', 'mixed', 'mixed', 24, 1400, 'pair'),
-    ],
+    categories: [],
     league: null,
     format,
     rules: sportRules('pickleball', 'doubles'),
@@ -409,7 +407,7 @@ export function createDraft(type: TournamentType, clientId: string, today: strin
     name: '',
     startsOn: '',
     endsOn: '',
-    venueName: 'Flexon Arena, Salt Lake',
+    venueName: '',
     courtCount: 4,
     coverPhotoId: null,
     galleryIds: [],
@@ -452,13 +450,13 @@ const isWhole = (text: string) => /^\d{1,6}$/.test(text.trim());
 const wholeOf = (text: string) => Number.parseInt(text.trim(), 10);
 /** D-C27: the contract takes 0 to 60 minutes of rest. */
 const MAX_REST = 60;
-/** A typed rating ceiling: null when empty, undefined when not a rating from 2.00 to 6.00. */
+/** A typed rating ceiling: null when empty, undefined when not a rating from 1.00 to 8.00 (DUPR runs 2 to 8). */
 export function ceilingOf(text: string): number | null | undefined {
   const t = text.trim();
   if (!t) return null;
   if (!/^\d(\.\d{1,2})?$/.test(t)) return undefined;
   const n = Number(t);
-  return n >= 2 && n <= 6 ? n : undefined;
+  return n >= 1 && n <= 8 ? n : undefined;
 }
 /** A typed age bound: null when empty, undefined when not a whole age from 5 to 99. */
 export function ageOf(text: string): number | null | undefined {
@@ -473,13 +471,17 @@ const ageGroupOf = (c: Pick<CategoryItem, 'minAge' | 'maxAge'>) => {
   return minAge === null && maxAge === null ? null : { minAge, maxAge };
 };
 
-/** The errors of one step (empty when it may continue), keyed by field. */
-export function validateStep(draft: WizardDraft, step: number): WizardErrors {
+/**
+ * The errors of one step (empty when it may continue), keyed by field. `today` is the venue's date: a new
+ * tournament may not start in the past (a published one being edited may already have started).
+ */
+export function validateStep(draft: WizardDraft, step: number, today?: string): WizardErrors {
   const errors: WizardErrors = {};
   const e = oc.errors;
   if (step === 1) {
     if (!draft.name.trim()) errors.name = e.name;
     if (!draft.startsOn) errors.startsOn = e.startsOn;
+    else if (today && !draft.editing && draft.startsOn < today) errors.startsOn = e.startInPast;
     if (!draft.endsOn) errors.endsOn = e.endsOn;
     else if (draft.startsOn && draft.endsOn < draft.startsOn) errors.endsOn = e.endBeforeStart;
     if (!draft.venueName.trim()) errors.venueName = e.venue;
@@ -487,7 +489,7 @@ export function validateStep(draft: WizardDraft, step: number): WizardErrors {
   if (step === 2) {
     if (draft.type === 'league' && draft.league) {
       const l = draft.league;
-      if (!isWhole(l.fee)) errors.leagueFee = e.fee;
+      if (l.fee.trim() && !isWhole(l.fee)) errors.leagueFee = e.fee;
       if (!isWhole(l.squadMin) || wholeOf(l.squadMin) < 1) errors.squadMin = e.squad;
       if (!isWhole(l.squadMax) || wholeOf(l.squadMax) < 1) errors.squadMax = e.squad;
       if (!errors.squadMin && !errors.squadMax && wholeOf(l.squadMin) > wholeOf(l.squadMax))
@@ -503,8 +505,8 @@ export function validateStep(draft: WizardDraft, step: number): WizardErrors {
       for (const c of draft.categories) {
         if (!c.isOffered) continue;
         if (!c.name.trim()) errors[`cat.${c.key}.name`] = e.categoryName;
-        if (!isWhole(c.limit) || wholeOf(c.limit) < 1) errors[`cat.${c.key}.limit`] = e.limit;
-        if (!isWhole(c.fee)) errors[`cat.${c.key}.fee`] = e.fee;
+        if (c.limit.trim() && (!isWhole(c.limit) || wholeOf(c.limit) < 1 || wholeOf(c.limit) > NO_ENTRY_LIMIT)) errors[`cat.${c.key}.limit`] = e.limit;
+        if (c.fee.trim() && !isWhole(c.fee)) errors[`cat.${c.key}.fee`] = e.fee;
         const ceiling = ceilingOf(c.ceiling);
         if (ceiling === undefined) errors[`cat.${c.key}.ceiling`] = e.ceiling;
         const [min, max] = [ageOf(c.minAge), ageOf(c.maxAge)];
@@ -514,6 +516,16 @@ export function validateStep(draft: WizardDraft, step: number): WizardErrors {
     }
   }
   if (step === 3) {
+    const l = draft.type === 'league' ? draft.league : null;
+    if (l) {
+      const plan = l.playoffPlan ?? (draft.format.stage === 'rr_playoffs' ? 'seeded' : 'none');
+      const groups = l.groupCount;
+      if (groups > 1 && groups * 2 > l.teamCount) errors['league.groups'] = e.tooManyGroups(Math.floor(l.teamCount / 2));
+      else if (plan === 'cross_groups' && ![1, 2, 4, 8].includes(groups)) errors['league.playoffs'] = e.crossGroups;
+      else if (plan === 'page' && l.teamCount < 4) errors['league.playoffs'] = e.playoffTeams(4);
+      else if (plan === 'gold_silver' && l.teamCount < 10) errors['league.playoffs'] = e.playoffTeams(10);
+      else if (plan === 'seeded' && l.playoffTeams > l.teamCount) errors['league.playoffs'] = e.playoffTeams(l.playoffTeams);
+    }
     const rest = draft.restMinutes.trim();
     if (!/^-?\d{1,4}$/.test(rest) || wholeOf(rest) < 0 || wholeOf(rest) > MAX_REST)
       errors.restMinutes = e.rest;
@@ -523,14 +535,16 @@ export function validateStep(draft: WizardDraft, step: number): WizardErrors {
     if (!opensOn) errors.opensOn = e.opensOn;
     if (!closesOn) errors.closesOn = e.closesOn;
     else if (opensOn && closesOn <= opensOn) errors.closesOn = e.closeAfterOpen;
+    // Entries close by the first playing day (the draw is made from them).
+    else if (draft.startsOn && closesOn > draft.startsOn) errors.closesOn = e.closeAfterStart;
   }
-  if (step === 5) for (const s of [1, 2, 3, 4]) Object.assign(errors, validateStep(draft, s));
+  if (step === 5) for (const s of [1, 2, 3, 4]) Object.assign(errors, validateStep(draft, s, today));
   return errors;
 }
 
 /** The first step with an error, for Publish. */
-export function firstBadStep(draft: WizardDraft): number | null {
-  for (const s of [1, 2, 3, 4]) if (Object.keys(validateStep(draft, s)).length > 0) return s;
+export function firstBadStep(draft: WizardDraft, today?: string): number | null {
+  for (const s of [1, 2, 3, 4]) if (Object.keys(validateStep(draft, s, today)).length > 0) return s;
   return null;
 }
 
@@ -550,7 +564,8 @@ export function finalRules(
     ...(override ?? {}),
     target,
     timeoutsPerGame,
-    winBy: 2,
+    // Win by 2 (the rulebook) unless the organiser typed another lead.
+    winBy: draft.rules.winBy ?? 2,
     ...(draft.golden ? { goldenPointAt: goldenFor(draft, target) } : {}),
   };
 }
@@ -625,6 +640,28 @@ const tieMatch = (key: TieKey): LeagueTieMatch => ({
   name: oc.categories.league.tieNames[key],
 });
 
+/** A category played in pairs is offered (a league's entries are teams and players, never pairs). */
+export const hasPairs = (draft: Pick<WizardDraft, 'type' | 'categories'>): boolean =>
+  draft.type !== 'league' && draft.categories.some((c) => c.isOffered && c.discipline !== 'singles' && !(c.formatId && PARTNER_FORMAT_IDS.includes(c.formatId)));
+
+/**
+ * The form as it follows the categories: the partner fields are asked when a doubles category is offered (in any
+ * type of tournament), and never when every category is singles; partner requests likewise.
+ */
+export function syncedForm(draft: Pick<WizardDraft, 'type' | 'categories' | 'form'>): FormItem {
+  const pairs = hasPairs(draft);
+  const has = draft.form.fields.some((f) => f.key === 'partner');
+  const without = draft.form.fields.filter((f) => f.key !== 'partner');
+  const at = without.findIndex((f) => f.key === 'rules');
+  const fields = pairs
+    ? has
+      ? draft.form.fields
+      : [...without.slice(0, at < 0 ? without.length : at), field('partner', 'required', true), ...(at < 0 ? [] : without.slice(at))]
+    : without;
+  const controls = pairs ? draft.form.controls : { ...draft.form.controls, allowsPartnerRequests: false };
+  return fields === draft.form.fields && controls === draft.form.controls ? draft.form : { ...draft.form, fields, controls };
+}
+
 export function toForm(form: FormItem): FormInput {
   const c = form.controls;
   return {
@@ -645,6 +682,8 @@ export function toForm(form: FormItem): FormInput {
 }
 
 const optionalWhole = (text: string): number | null => (/^\d{1,6}$/.test(text.trim()) ? wholeOf(text) : null);
+/** A fee as typed in whole rupees, in paise; blank is free. */
+const feeOf = (text: string): number => (optionalWhole(text) ?? 0) * 100;
 const TIER_SETS: Record<string, ('A' | 'B' | 'C')[]> = { A: ['A'], B: ['B'], C: ['C'], AB: ['A', 'B'], AA: ['A', 'A'], BB: ['B', 'B'], BC: ['B', 'C'], CC: ['C', 'C'], AC: ['A', 'C'] };
 /** A builder tie match as the contract's: ids made safe, places only when the squads are tiered. */
 export const tieOf = (item: TieItem, tiered: boolean): LeagueTieMatch => {
@@ -676,6 +715,8 @@ function leagueSettings(draft: WizardDraft, league: LeagueItem, plan: (typeof PL
   const trump = n(league.trump, 0);
   const mixedAdvantage = n(league.mixedAdvantage, 0);
   const playerFee = optionalWhole(league.playerFee);
+  // "Per tie won" with a sweep bonus or a trump still writes the points (else the bonus would be lost).
+  const basis = league.pointsBasis ?? (n(league.sweepBonus, 0) > 0 || trump > 0 ? 'tie' : null);
   return {
     teamCount: league.teamCount,
     squadMin: wholeOf(league.squadMin),
@@ -685,10 +726,10 @@ function leagueSettings(draft: WizardDraft, league: LeagueItem, plan: (typeof PL
     playoffTeamCount: Math.min(16, playoffTeamCount),
     ...(groups > 1 ? { groupCount: groups, tableMode: league.tableMode } : {}),
     ...(league.playoffPlan && plan !== 'none' ? { playoffPlan: plan } : {}),
-    ...(league.pointsBasis
+    ...(basis
       ? {
           points: {
-            basis: league.pointsBasis,
+            basis,
             tieWin: draft.format.pointsPerWin,
             tieDraw: 1,
             matchWin: n(league.matchWin, 3),
@@ -903,7 +944,7 @@ export function toPayload(draft: WizardDraft): TournamentDraft {
           discipline: 'team',
           eligibility: 'open',
           maxEntries: league.teamCount,
-          feePaise: wholeOf(league.fee) * 100,
+          feePaise: feeOf(league.fee),
           feeUnit: 'team',
           isOffered: true,
           rules: finalRules(draft, null),
@@ -931,8 +972,9 @@ export function toPayload(draft: WizardDraft): TournamentDraft {
           name: c.name.trim(),
           discipline: c.discipline,
           eligibility: c.eligibility,
-          maxEntries: wholeOf(c.limit),
-          feePaise: wholeOf(c.fee) * 100,
+          // Blank: no limit (the contract's ceiling).
+          maxEntries: c.limit.trim() ? Math.min(NO_ENTRY_LIMIT, wholeOf(c.limit)) : NO_ENTRY_LIMIT,
+          feePaise: feeOf(c.fee),
           feeUnit: c.feeUnit,
           isOffered: true,
           // Players who change partners every round play doubles matches.
@@ -954,7 +996,7 @@ export function toPayload(draft: WizardDraft): TournamentDraft {
     format,
     league: league ? leagueSettings(draft, league, plan) : null,
     categories,
-    form: toForm(draft.form),
+    form: toForm(syncedForm(draft)),
     coverPhotoId: draft.coverPhotoId,
     galleryIds: draft.galleryIds,
     promoVideo: draft.promoVideo,
@@ -1043,7 +1085,7 @@ export function draftFromTournament(
     deuce,
     golden: first.goldenPointAt !== undefined,
     goldenAt: first.goldenPointAt !== undefined && first.goldenPointAt !== first.target - 1 ? String(first.goldenPointAt) : '',
-    ownRules: source.extraRules.filter((l) => !derivedLabels().includes(l.label)).slice(0, 20),
+    ownRules: source.extraRules.filter((l) => !derivedLabels().includes(l.label)),
     thirdPlace:
       source.format.thirdPlace && source.format.thirdPlace !== 'none'
         ? source.format.thirdPlace
@@ -1064,7 +1106,7 @@ export function draftFromTournament(
             name: c.name,
             discipline: c.discipline,
             eligibility: c.eligibility,
-            limit: String(c.maxEntries),
+            limit: c.maxEntries >= NO_ENTRY_LIMIT ? '' : String(c.maxEntries),
             fee: String(Math.round(c.feePaise / 100)),
             feeUnit: c.feeUnit,
             isOffered: c.isOffered,

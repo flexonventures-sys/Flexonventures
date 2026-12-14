@@ -1,3 +1,4 @@
+import { isUnlimited } from './places';
 /**
  * Strings of the organiser operations views: login, the shell, Today, the court board, match control,
  * Entries and Setup. Sentence case, Indian formats, "web app" never "app".
@@ -355,7 +356,7 @@ export const orgOps = {
     fees: 'Razorpay fees',
     refunded: 'Refunded',
     places: 'Places taken',
-    placesLine: (taken: number, max: number) => `${taken} of ${max}`,
+    placesLine: (taken: number, max: number) => (isUnlimited(max) ? `${taken} entered` : `${taken} of ${max}`),
     tabs: { review: 'To review', confirmed: 'Confirmed', refunds: 'Refunds' },
     reviewTab: (n: number) => `To review, ${n}`,
     loading: 'Loading entries',

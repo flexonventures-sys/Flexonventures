@@ -6,8 +6,9 @@ import { RegistrationFormSchema, TournamentDraftSchema } from '@/contract';
 
 import { createTestMock, must, refusal } from '../../../api/mock/__tests__/harness';
 
-import { applyLeagueTemplate, createDraft, draftForEdit, LEAGUE_TEMPLATES, toEditPayloads, toPayload, validateStep, type WizardDraft } from './draft';
+import { applyLeagueTemplate, draftForEdit, LEAGUE_TEMPLATES, toEditPayloads, toPayload, validateStep, type WizardDraft } from './draft';
 import { previewOf, snakeGroups } from './preview';
+import { starterDraft } from './testing';
 
 const ready = (d: WizardDraft, name: string): WizardDraft => ({
   ...d,
@@ -17,7 +18,7 @@ const ready = (d: WizardDraft, name: string): WizardDraft => ({
   form: { ...d.form, controls: { ...d.form.controls, opensOn: '2026-12-06', closesOn: '2027-01-05' } },
 });
 const league = (template: (typeof LEAGUE_TEMPLATES)[number]) =>
-  ready(applyLeagueTemplate(createDraft('league', `client-${template}-0001`, '2026-12-06'), template), `Template ${template}`);
+  ready(applyLeagueTemplate(starterDraft('league', `client-${template}-0001`, '2026-12-06'), template), `Template ${template}`);
 const stepErrors = (d: WizardDraft) => [1, 2, 3, 4, 5].flatMap((s) => Object.entries(validateStep(d, s)));
 const outline = (d: WizardDraft) => previewOf(d).parts.flatMap((p) => p.brackets.flatMap((b) => b.rounds.map((r) => `${r.name}: ${r.matches.map((m) => `${m.a} v ${m.b}`).join(' | ')}`)));
 
@@ -36,11 +37,11 @@ describe('Tournament Builder: every league template makes a tournament', () => {
 describe('Tournament Builder: the preview', () => {
   it('works on a draft that has no dates yet (the Format step comes before the entry form)', () => {
     for (const template of LEAGUE_TEMPLATES) {
-      const fresh = applyLeagueTemplate(createDraft('league', 'client-fresh-0001', ''), template);
+      const fresh = applyLeagueTemplate(starterDraft('league', 'client-fresh-0001', ''), template);
       const blank = { ...fresh, startsOn: '', endsOn: '', form: { ...fresh.form, controls: { ...fresh.form.controls, opensOn: '', closesOn: '' } } };
       expect(previewOf(blank).matches).toBeGreaterThan(0);
     }
-    const doubles = createDraft('doubles', 'client-fresh-0002', '');
+    const doubles = starterDraft('doubles', 'client-fresh-0002', '');
     expect(previewOf({ ...doubles, form: { ...doubles.form, controls: { ...doubles.form.controls, opensOn: '', closesOn: '' } } }).parts).toHaveLength(3);
   });
 
@@ -81,7 +82,7 @@ describe('Tournament Builder: the preview', () => {
   });
 
   it('works out each category of a doubles tournament from its own format', () => {
-    const base = ready(createDraft('doubles', 'client-doubles-0001', '2026-12-06'), 'Doubles preview');
+    const base = ready(starterDraft('doubles', 'client-doubles-0001', '2026-12-06'), 'Doubles preview');
     const d: WizardDraft = {
       ...base,
       categories: base.categories.map((c, i) => ({
@@ -92,7 +93,7 @@ describe('Tournament Builder: the preview', () => {
     };
     const [ko, rr, pools] = previewOf(d).parts;
     expect(ko?.matches).toBe(7 + 1); // seven knockout matches and the third-place match
-    expect(ko?.brackets[0]?.rounds.map((r) => r.name)).toEqual(['Quarter-final', 'Semi-final', 'Final']);
+    expect(ko?.brackets[0]?.rounds.map((r) => r.name)).toEqual(['Quarter-finals', 'Semi-finals', 'Final', 'Third place']);
     expect(rr?.matches).toBe(28);
     expect(pools?.groups).toHaveLength(2);
     expect(pools?.matches).toBe(6 + 6 + 3);
@@ -136,7 +137,7 @@ describe('Tournament Builder: edit and remove', () => {
     const mock = createTestMock();
     await mock.organiser();
     const { api } = mock;
-    const made = await must(api.tournaments.create(TournamentDraftSchema.parse(toPayload(ready(createDraft('doubles', 'client-edit-dbl-01', '2026-12-06'), 'Doubles to edit')))));
+    const made = await must(api.tournaments.create(TournamentDraftSchema.parse(toPayload(ready(starterDraft('doubles', 'client-edit-dbl-01', '2026-12-06'), 'Doubles to edit')))));
     const view = await must(api.tournaments.get({ tournamentId: made.id }));
     const d = draftForEdit(view, RegistrationFormSchema.parse(await must(api.tournaments.getForm({ tournamentId: made.id }))));
     const first = d.categories[0];

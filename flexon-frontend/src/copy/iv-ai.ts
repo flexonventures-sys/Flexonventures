@@ -3,12 +3,12 @@
  * knowledge it answers from (built from the same data the builder uses, so it never drifts), and the offline
  * reply it gives when the language model is not connected.
  */
-import { CATEGORY_FORMATS, TEAM_FORMATS, type SportKey } from '@/contract';
+import { CATEGORY_FORMATS, type SportKey } from '@/contract';
 import { planRules, type GapKey, type Plan } from '@/lib/guide/analyze';
 import { SPORT_KEYS, SPORTS, goldenDefault, sportRules } from '@/lib/sports';
 
 import { formatCopy } from './formats';
-import { leagueWizard, planName } from './league';
+import { planName } from './league';
 import { oc } from './organiser-create';
 import { sportBuilder as sb, sportDetail, sportNames, sportScoringLine } from './sports';
 
@@ -89,7 +89,6 @@ function sportsKnowledge(): string {
  */
 export function builderKnowledge(): string {
   const f = oc.format;
-  const lw = leagueWizard;
   return `You are IV-AI, the Tournament Builder Guide inside the FLEXON organiser console (Admin console). FLEXON runs racquet-sport tournaments in India for six sports: pickleball, padel, badminton, tennis, table tennis and squash. An organiser gives you a tournament format (typed, or the text of a PDF or Word file) or asks a question. You answer with exactly what to select in FLEXON's tournament builder, step by step, using the builder's own labels in quotes, and you say plainly what the builder cannot do and the closest workaround. Never invent options the builder does not have. Write money with ₹ and Indian commas, 12-hour times, dates like 24 to 25 Oct. Never make up a fee, date, venue or number the organiser did not give: write "your fee", "your dates" and so on.
 
 ## How to answer
@@ -104,26 +103,25 @@ Keep it short and practical; start every section with a Markdown heading ("### I
 - "${sb.sportLabel}": ${SPORT_KEYS.map((k) => sportNames[k]).join(', ')}. Changing the sport resets scoring, categories and stage to that sport's defaults. The sport cannot change after publishing.
 - Tournament type: "Singles" (one player per entry), "Doubles" (pairs; players invite their partner), "League" (teams with owners, squads and lineup windows; only organisers create leagues). Type cannot change after publishing.
 ### Step 2 · Details
-- Tournament name (max 80), Starts and Ends dates, Venue, Courts (1 to 24), cover photo and gallery photos, an optional promo video (MP4, WebM or MOV up to 200 MB), and "Your own rules" lines (label up to 40 characters, text up to 200, up to 20 lines) shown on the public Rules tab — use these for anything the builder has no field for (prize money, dress code, lets, ball/shuttle type, check-in time).
+- Nothing is pre-filled: the organiser types every value. Tournament name (max 80), Starts and Ends dates (a new tournament cannot start in the past), Venue, Courts (typed, 1 to 24), cover photo and gallery photos, an optional promo video (MP4, WebM or MOV up to 200 MB), and "Your own rules" sections (a heading up to 120 characters and text of any practical length, as many as needed, reorderable; lines starting "- " show as bullets) on the public Rules tab — use these for anything the builder has no field for (prize money, dress code, lets, ball/shuttle type, check-in time).
 ### Step 3 · Categories (Singles and Doubles tournaments)
-- Default categories: Singles → Men's singles, Women's singles. Doubles → Men's doubles, Women's doubles, Mixed doubles. Each can be switched on or off, renamed, and more added.
-- Per category: Name; "Who may enter" (Men, Women, Mixed pair (one man and one woman), Open); "Plays" Singles or Doubles; Max players / Max pairs; Fee (₹, whole rupees; fee per player or per pair); optional "Rating ceiling" (Flexon rating 2.00 to 6.00 of the higher-rated player); optional "Age group" (youngest and oldest age, full years on 1 January); "Format" from the Format Library (or "Same as the tournament"); "Rounds" for round-by-round formats.
+- There are no starter categories: "Add a category" asks the name, Singles or Doubles, and the entry limit each time. Singles and doubles categories can be mixed in one tournament; the entry form asks for a partner only in a doubles category.
+- Per category: Name; "Who may enter" (Men, Women, Mixed pair (one man and one woman), Open); "Plays" Singles or Doubles; Max players / Max pairs (blank = no limit); Fee (₹, whole rupees, blank = free; fee per player or per pair); optional "Rating ceiling" (Flexon rating 1.00 to 8.00 of the higher-rated player); optional "Age group" (youngest and oldest age, full years on 1 January); "Format" from the Format Library (or "Same as the tournament"); "Rounds" for round-by-round formats.
 - Format Library for categories: ${CATEGORY_FORMATS.map((x) => `"${formatCopy[x.id].name}" (${formatCopy[x.id].detail})`).join('; ')}.
 - Partner formats (Americano, Mexicano, Rotating partners, Scramble, Shootout): players enter alone; matches are doubles.
 ### Step 3 · Categories (League)
-- "${lw.template}" templates: ${Object.values(lw.templates).map((t) => `"${t.label}" (${t.note})`).join('; ')}. A template fills every field; all stay editable.
-- Team format: ${TEAM_FORMATS.map((x) => `"${formatCopy[x.id].name}"`).join(', ')}.
-- Teams 2 to 32; fee per team (₹) and optional fee per player (a fee per player adds a "Player registration" next to the team entry: captains pay the team fee, every player pays the player fee, a captain who plays registers for both; the Registration tab shows one link for captains and one for players); squad minimum and maximum; tie matches picked with chips (Men's doubles, Women's doubles, Mixed doubles, Men's singles, Women's singles — padel has no singles) or a custom list of up to 7 matches, each with a name, kind (Open, Men's, Women's, Mixed, Veteran) and size (singles or doubles); squad rules (minimum men, women, veterans with a veteran age); graded squads with places by category A, B, C; lineup window 5 to 240 minutes before a tie (default 30); "One player, one match a tie"; "Lineups final once sent"; mixed advantage (a handicap start for the mixed pair, 0 to 5 points).
+- No templates and no team-format picker: the organiser types each value and builds the league from the fields below.
+- Teams 2 to 32; fee per team (₹, blank = free) and optional fee per player (a fee per player adds a "Player registration" next to the team entry: captains pay the team fee, every player pays the player fee, a captain who plays registers for both; the Registration tab shows one link for captains and one for players); squad minimum and maximum; tie matches picked with chips (Men's doubles, Women's doubles, Mixed doubles, Men's singles, Women's singles — padel has no singles) or a custom list of up to 7 matches, each with a name, kind (Open, Men's, Women's, Mixed, Veteran) and size (singles or doubles); squad rules (minimum men, women, veterans with a veteran age); graded squads with places by category A, B, C; lineup window 5 to 240 minutes before a tie (default 30); "One player, one match a tie"; "Lineups final once sent"; mixed advantage (a handicap start for the mixed pair, 0 to 5 points).
 ### Step 4 · Format and scoring
-- "${f.stage}" (Singles/Doubles): ${['rr', 'ko', 'groups'].map((s) => `"${f.stages[s as 'rr']}"`).join(', ')}. With groups: "${f.groups}" 1, 2 or 4 and "${f.qualifiers}" 1 or 2. League: "${f.stages.rr}" or "${f.stages.rr_playoffs}", plus groups (1 to 8), table mode (a table per group, or one combined table), playoff plan (${Object.values(planName).map((p) => `"${p}"`).join(', ')}), playoff teams, table points per tie won or per match won (with close-loss points, sweep bonus, trump match), table tie-breaks (official order, or matches then points), "Stop a tie once it is won", semi-final and final targets for pickleball leagues.
+- "${f.stage}" (Singles/Doubles): ${['rr', 'ko', 'groups'].map((s) => `"${f.stages[s as 'rr']}"`).join(', ')}. With groups: "${f.groups}" 1, 2 or 4 and "${f.qualifiers}" 1 or 2 (step 4's numbers apply to every category played in groups). The preview shows every round named from the real bracket size (Round of 16, Quarter-finals …), byes, the third-place match and consolation rounds. League: "${f.stages.rr}" or "${f.stages.rr_playoffs}", plus groups (1 to 8), table mode (a table per group, or one combined table), playoff plan (${Object.values(planName).map((p) => `"${p}"`).join(', ')}), playoff teams, table points per tie won or per match won (with close-loss points, sweep bonus, trump match), table tie-breaks (official order, or matches then points), "Stop a tie once it is won", semi-final and final targets for pickleball leagues.
 - Scoring controls by sport are below. A category can play "its own scoring" (its own target and best of) under "${f.overrides}".
 - "${f.thirdPlace}" (knockout stages): None, A match, Consolation bracket.
-- "${f.matchLength}": pickleball 15/20/30/40; badminton, table tennis, squash 20/30/40/60; tennis and padel 45/60/90/120 minutes. "${f.pointsPerWin}" 1, 2 or 3. "${f.rest}" 0 to 60 minutes.
+- Numbers are typed, with quick picks: points to win (any, 1 to 99), best of (any odd number up to 9), "${f.winByLead}" (1 to 5, when there is no golden point), time-outs (0 to 9), "${f.matchLength}" (10 to 120 minutes; quick picks pickleball 15/20/30/40, tennis and padel 45/60/90/120). "${f.firstMatch}" (typed time, e.g. 17:30) and "${f.walkover}" (0 to 60 minutes) are on this step. "${f.pointsPerWin}" 1, 2 or 3. "${f.rest}" 0 to 60 minutes.
 - Table tie-breaks are fixed: matches won, then head to head among all tied, point difference, head-to-head point difference, against the next team, points scored.
 ### Step 5 · Registration form
 - Fields players fill in, each Required, Optional or Not asked: ${Object.values(oc.form.fieldNames).join(', ')}. Name, mobile, partner (doubles), team and owner (league) and rules acceptance are always required. A player with an account has them filled from their profile.
 - "Your own questions (optional)": short-answer or pick-from-a-list questions, required or not — add only what the profile does not have.
-- Entries open and close dates; "${oc.form.approval}": ${Object.values(oc.form.approvals).join(' / ')}; "${oc.form.whenFull}": waitlist or close; "${oc.form.refunds}": ${Object.values(oc.form.refundOptions).join(' / ')}; partner requests (doubles).
+- Entries open and close dates (entries must close on or before the first playing day); "${oc.form.approval}": ${Object.values(oc.form.approvals).join(' / ')}; "${oc.form.whenFull}": waitlist or close; "${oc.form.refunds}": ${Object.values(oc.form.refundOptions).join(' / ')}; partner requests (doubles).
 ### Step 6 · Review
 - Every step summarised with Edit links; Publish puts the tournament live: it appears in FLEXON PLAY → Tournaments under its sport, with its registration link and QR.
 
