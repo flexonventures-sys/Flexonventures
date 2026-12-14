@@ -24,6 +24,7 @@ import { alerts } from '../src/api/mock/handlers/alerts';
 import { auth } from '../src/api/mock/handlers/auth';
 import { draw } from '../src/api/mock/handlers/draw';
 import { entries } from '../src/api/mock/handlers/entries';
+import { guide } from '../src/api/mock/handlers/guide';
 import { matches } from '../src/api/mock/handlers/matches';
 import { media } from '../src/api/mock/handlers/media';
 import { audit, enquiries, organiser, system } from '../src/api/mock/handlers/misc';
@@ -41,7 +42,7 @@ import { venueDate } from '../src/api/mock/time';
 export type { Db };
 export { SeedSchema, RuntimeSchema };
 
-const handlers = { auth, tournaments, entries, players, teams, matches, scoring, draw, schedule, alerts, payments, setup, enquiries, audit, media, organiser, system, site } as unknown as Record<
+const handlers = { auth, tournaments, entries, players, teams, matches, scoring, draw, schedule, alerts, payments, setup, enquiries, audit, media, organiser, system, site, guide } as unknown as Record<
   string,
   Record<string, ((input: unknown, ctx: Ctx) => unknown) | undefined>
 >;
