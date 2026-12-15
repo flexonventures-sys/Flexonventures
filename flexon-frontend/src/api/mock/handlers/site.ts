@@ -4,7 +4,7 @@
  */
 import type { z } from 'zod';
 
-import { type Business, type SiteTickerItemSchema, type TickerSlot, channels } from '../../../contract';
+import { type Business, type LiveStreamSettings, type SiteLiveStream, type SiteTickerItemSchema, type TickerSlot, channels, youtubeSourceOf } from '../../../contract';
 import { type Ctx, audit, emit, fail, need } from '../ctx';
 import { mediaRefById } from '../domain/media';
 import type { BusinessRecord } from '../seed';
@@ -71,6 +71,21 @@ function tickerOf(ctx: Ctx) {
   return { items, watch: [...live, ...next].map((t) => t.id) };
 }
 
+/** Live on PLAY as set; a store saved before it existed has none, which reads as off. */
+const streamsOf = (ctx: Ctx): LiveStreamSettings => ctx.db.siteStreams ?? { isOn: false, streams: [], updatedAt: null };
+
+/** What PLAY's home plays now: nothing while the switch is off, else each video that is on, in order. */
+function liveStreamsOf(ctx: Ctx): { streams: SiteLiveStream[] } {
+  const settings = streamsOf(ctx);
+  if (!settings.isOn) return { streams: [] };
+  return {
+    streams: settings.streams.flatMap((s) => {
+      const source = s.enabled ? youtubeSourceOf(s.url) : null;
+      return source ? [{ id: s.id, title: s.title, source }] : [];
+    }),
+  };
+}
+
 export const site: Handlers<'site'> = {
   getHome: (_input, ctx) => homeOf(ctx),
 
@@ -113,5 +128,21 @@ export const site: Handlers<'site'> = {
     audit(ctx, 'ticker_edit', { before: { items: before }, after: { items: input.items } });
     emit(ctx, channels.siteHome, { type: 'ticker' });
     return ctx.db.siteTicker;
+  },
+
+  getLiveStreams: (_input, ctx) => liveStreamsOf(ctx),
+
+  getLiveStreamSettings: (_input, ctx) => streamsOf(ctx),
+
+  updateLiveStreamSettings: (input, ctx) => {
+    const before = streamsOf(ctx);
+    const was = { isOn: before.isOn, streams: before.streams };
+    const next = { isOn: input.isOn, streams: input.streams };
+    // The same list again changes nothing and logs nothing.
+    if (JSON.stringify(was) === JSON.stringify(next)) return before;
+    ctx.db.siteStreams = { ...next, updatedAt: ctx.at };
+    audit(ctx, 'site_edit', { before: { liveStreams: was }, after: { liveStreams: next } });
+    emit(ctx, channels.siteHome, { type: 'streams' });
+    return ctx.db.siteStreams;
   },
 };

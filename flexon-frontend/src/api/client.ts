@@ -191,6 +191,9 @@ import {
   BusinessSchema,
   SiteHomeSchema,
   SiteTickerSchema,
+  SiteLiveStreamsSchema,
+  LiveStreamSettingsSchema,
+  UpdateLiveStreamSettingsInputSchema,
   TickerSettingsSchema,
   UpdateBusinessInputSchema,
   UpdateTickerSettingsInputSchema,
@@ -809,6 +812,19 @@ export const apiSpec = {
      * change and logs nothing. Organiser only.
      */
     updateTickerSettings: write(UpdateTickerSettingsInputSchema, TickerSettingsSchema, organiser),
+    /**
+     * Live on PLAY: the YouTube videos FLEXON PLAY's home plays now, in the organiser's order, each as a video or channel
+     * id (never the pasted link). Empty while the switch is off or no video is on. Anyone, no login.
+     */
+    getLiveStreams: read(None, SiteLiveStreamsSchema, anyone),
+    /** Live on PLAY as the organiser set it: the switch and every video (on or off), in order. Organiser only. */
+    getLiveStreamSettings: read(None, LiveStreamSettingsSchema, organiser),
+    /**
+     * Saves the switch and the whole list of videos and answers it. At most 6 videos, each id once, a title of 2 to 60
+     * characters, a link YouTube can play (`validation` naming the field, as `streams.1.url`). Logged (`site_edit`,
+     * before and after) and told on `site:home` (`streams`). Safe to repeat: the same list is no change. Organiser only.
+     */
+    updateLiveStreamSettings: write(UpdateLiveStreamSettingsInputSchema, LiveStreamSettingsSchema, organiser),
   },
   guide: {
     /**

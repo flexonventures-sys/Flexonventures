@@ -135,6 +135,7 @@ export function createBuilder(now: Date) {
     enquiries: [],
     site: [],
     siteTicker: { items: [], updatedAt: null },
+    siteStreams: { isOn: false, streams: [], updatedAt: null },
     media: [],
     mediaData: {},
     settings: {

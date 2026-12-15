@@ -113,9 +113,9 @@ export type OrganiserEvent = z.infer<typeof OrganiserEventSchema>;
 
 /**
  * `site:home`: the FLEXON home's businesses changed (`home`, D-31; `site.getHome` reads them again), or its sliding
- * text did (`ticker`, D-35; `site.getTicker` reads it again).
+ * text did (`ticker`, D-35; `site.getTicker` reads it again), or Live on PLAY did (`streams`; `site.getLiveStreams` reads it again).
  */
-export const SiteEventSchema = z.discriminatedUnion('type', [z.object({ type: z.literal('home') }), z.object({ type: z.literal('ticker') })]);
+export const SiteEventSchema = z.discriminatedUnion('type', [z.object({ type: z.literal('home') }), z.object({ type: z.literal('ticker') }), z.object({ type: z.literal('streams') })]);
 export type SiteEvent = z.infer<typeof SiteEventSchema>;
 
 /** Event schema by channel prefix (the part before the colon). */
@@ -174,7 +174,7 @@ export const channelCatalogue: { [P in ChannelPrefix]: { pattern: string; access
   site: {
     pattern: 'site:home',
     access: 'Anyone may listen (`select` for `anon` and `authenticated` on the topic `site:home`). Nobody may send.',
-    backend: 'Private channel. `home` from a trigger on `site_businesses` (`realtime.broadcast_changes`) after `site.updateBusiness` or `site.reorderBusinesses`; `ticker` from a trigger on `site_ticker_items` after `site.updateTickerSettings`.',
+    backend: 'Private channel. `home` from a trigger on `site_businesses` (`realtime.broadcast_changes`) after `site.updateBusiness` or `site.reorderBusinesses`; `ticker` from a trigger on `site_ticker_items` after `site.updateTickerSettings`; `streams` from a trigger on `site_live_streams` after `site.updateLiveStreamSettings`.',
   },
 };
 

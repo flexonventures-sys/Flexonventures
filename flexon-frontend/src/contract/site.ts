@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { InstantSchema, PaiseSchema } from './common';
+import { InstantSchema, PaiseSchema, UrlSchema } from './common';
 import { MatchIdSchema, MediaIdSchema, TournamentIdSchema } from './ids';
 import { MediaRefSchema } from './media';
 import { RoundSchema } from './round';
@@ -180,3 +180,90 @@ export type SiteTickerItem = z.infer<typeof SiteTickerItemSchema>;
  */
 export const SiteTickerSchema = z.object({ items: z.array(SiteTickerItemSchema), watch: z.array(TournamentIdSchema) });
 export type SiteTicker = z.infer<typeof SiteTickerSchema>;
+
+/**
+ * Live on PLAY: YouTube live videos the organiser shows on FLEXON PLAY's home. The organiser pastes each link,
+ * switches each on or off, and switches the whole strip off at once. YouTube picks the picture quality itself
+ * (its automatic setting serves the best the viewer's screen and connection carry), so no quality is stored.
+ */
+export const LIVE_STREAMS_MAX = 6;
+export const LIVE_STREAM_TITLE_MAX = 60;
+
+/** What a link plays: one video (a live or a recording), or a channel's current live stream. */
+export const YouTubeSourceSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('video'), id: z.string().regex(/^[\w-]{11}$/) }),
+  z.object({ kind: z.literal('channel'), id: z.string().regex(/^UC[\w-]{22}$/) }),
+]);
+export type YouTubeSource = z.infer<typeof YouTubeSourceSchema>;
+
+const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be', 'www.youtu.be']);
+const VIDEO_ID = /^[\w-]{11}$/;
+const CHANNEL_ID = /^UC[\w-]{22}$/;
+
+/**
+ * What a pasted YouTube link plays, or null: `youtu.be/ID`, `watch?v=ID`, `/live/ID`, `/embed/ID`, `/shorts/ID`,
+ * or a channel's `/channel/UC…` (its live stream). A `/@handle` link names no video, so it is null.
+ */
+export function youtubeSourceOf(link: string): YouTubeSource | null {
+  let url: URL;
+  try {
+    url = new URL(link.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' || !YOUTUBE_HOSTS.has(url.hostname.toLowerCase())) return null;
+  const parts = url.pathname.split('/').filter(Boolean);
+  const video = (id: string | undefined | null): YouTubeSource | null => (id && VIDEO_ID.test(id) ? { kind: 'video', id } : null);
+  if (url.hostname.toLowerCase().endsWith('youtu.be')) return video(parts[0]);
+  if (parts[0] === 'watch') return video(url.searchParams.get('v'));
+  if (parts[0] === 'live' || parts[0] === 'embed' || parts[0] === 'shorts' || parts[0] === 'v') return video(parts[1]);
+  if (parts[0] === 'channel' && parts[1] && CHANNEL_ID.test(parts[1])) return { kind: 'channel', id: parts[1] };
+  return null;
+}
+
+/** A pasted link that plays something (`youtubeSourceOf`). */
+export const LiveStreamLinkSchema = UrlSchema.refine((link) => youtubeSourceOf(link) !== null, { message: 'Use a YouTube video or live link' });
+
+export const LiveStreamIdSchema = z.string().regex(/^[a-z0-9-]{4,60}$/).brand<'LiveStreamId'>();
+export type LiveStreamId = z.infer<typeof LiveStreamIdSchema>;
+
+/** One live video as the organiser set it. `enabled` off keeps the link but takes it off PLAY. */
+export const LiveStreamSlotSchema = z.object({
+  id: LiveStreamIdSchema,
+  title: z.string().trim().min(2).max(LIVE_STREAM_TITLE_MAX),
+  url: LiveStreamLinkSchema,
+  enabled: z.boolean(),
+});
+export type LiveStreamSlot = z.infer<typeof LiveStreamSlotSchema>;
+
+const LiveStreamSlotsSchema = z
+  .array(LiveStreamSlotSchema)
+  .max(LIVE_STREAMS_MAX)
+  .superRefine((streams, ctx) => {
+    const seen = new Set<string>();
+    streams.forEach((s, i) => {
+      if (seen.has(s.id)) ctx.addIssue({ code: 'custom', message: 'Each video once', path: [i, 'id'] });
+      seen.add(s.id);
+    });
+  });
+
+/** Live on PLAY as the organiser set it (organiser only). `isOn` off hides every video at once. */
+export const LiveStreamSettingsSchema = z.object({
+  isOn: z.boolean(),
+  streams: LiveStreamSlotsSchema,
+  /** When it was last changed; null while nothing was ever saved. */
+  updatedAt: InstantSchema.nullable(),
+});
+export type LiveStreamSettings = z.infer<typeof LiveStreamSettingsSchema>;
+
+/** The whole list, in order, and the switch. Safe to repeat: the same list is no change. */
+export const UpdateLiveStreamSettingsInputSchema = z.object({ isOn: z.boolean(), streams: LiveStreamSlotsSchema });
+export type UpdateLiveStreamSettingsInput = z.infer<typeof UpdateLiveStreamSettingsInputSchema>;
+
+/** One video PLAY shows now: its title and what to play. Never the organiser's raw link. */
+export const SiteLiveStreamSchema = z.object({ id: LiveStreamIdSchema, title: z.string(), source: YouTubeSourceSchema });
+export type SiteLiveStream = z.infer<typeof SiteLiveStreamSchema>;
+
+/** What PLAY's home shows now, in the organiser's order: empty while the switch is off or no video is on. */
+export const SiteLiveStreamsSchema = z.object({ streams: z.array(SiteLiveStreamSchema) });
+export type SiteLiveStreams = z.infer<typeof SiteLiveStreamsSchema>;

@@ -34,6 +34,10 @@
    "destination": "/organiser/setup/home.html"
   },
   {
+   "source": "/organiser/setup/live",
+   "destination": "/organiser/setup/live.html"
+  },
+  {
    "source": "/organiser/setup/qr",
    "destination": "/organiser/setup/qr.html"
   },

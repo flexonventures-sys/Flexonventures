@@ -4,7 +4,7 @@
 
 Every view of the web app reads and writes through one typed client, `ApiClient` (`src/api/client.ts`), with two adapters: the mock (in memory, seeded with the Kolkata data) and Supabase (a stub: every method signed and documented, none written yet). This file lists every method and realtime channel with its request and response shapes. The Zod schemas in `src/contract` are the source of truth; this file is generated from them, and a test fails when it is out of date.
 
-164 methods in 19 namespaces, 1 mock-only method, 7 realtime channel families, 376 schemas, 35 error codes.
+167 methods in 19 namespaces, 1 mock-only method, 7 realtime channel families, 384 schemas, 35 error codes.
 
 ## Conventions
 
@@ -606,6 +606,9 @@ Every view of the web app reads and writes through one typed client, `ApiClient`
 | `site.getTicker` | read | anyone | nothing | SiteTicker |  |
 | `site.getTickerSettings` | read | organiser | nothing | TickerSettings |  |
 | `site.updateTickerSettings` | write | organiser | UpdateTickerSettingsInput | TickerSettings |  |
+| `site.getLiveStreams` | read | anyone | nothing | SiteLiveStreams |  |
+| `site.getLiveStreamSettings` | read | organiser | nothing | LiveStreamSettings |  |
+| `site.updateLiveStreamSettings` | write | organiser | UpdateLiveStreamSettingsInput | LiveStreamSettings |  |
 
 - **`site.getHome`** The FLEXON home's four businesses in the organiser's order (D-31): name, one line, status, picture, action label. Anyone, no login.
   - Backend: Tables: `site_businesses` ordered by `position`, with each `photo_media_id`'s public URL from the `site-media` bucket. Access: anyone (`select` for `anon` and `authenticated`). Realtime: `site:home` (`home`).
@@ -619,6 +622,12 @@ Every view of the web app reads and writes through one typed client, `ApiClient`
   - Backend: Table: `site_ticker_items` ordered by `position`, every row. Access: organiser role (`select` with `is_organiser()`). Realtime: `site:home` (`ticker`).
 - **`site.updateTickerSettings`** Saves the whole order of messages and fact switches and answers it. Each fact once, each message id once, at most 20 messages of 1 to 120 characters, an end after its start (`validation` naming the field, as `items.2.endsAt`). Logged (`ticker_edit`, before and after) and told on `site:home` (`ticker`). Safe to repeat: the same order is no change and logs nothing. Organiser only.
   - Backend: RPC `update_site_ticker(items jsonb)` (security definer): checks the order (each fact once, messages unique, ends after starts), replaces the rows of `site_ticker_items` in one statement, and writes `audit_log` (`ticker_edit`, before and after) when anything changed. Access: organiser role (`is_organiser()`). Realtime: `site:home` (`ticker`, from the table's trigger).
+- **`site.getLiveStreams`** Live on PLAY: the YouTube videos FLEXON PLAY's home plays now, in the organiser's order, each as a video or channel id (never the pasted link). Empty while the switch is off or no video is on. Anyone, no login.
+  - Backend: RPC `site_live_streams()` (security definer, stable): reads `site_live_stream_settings.is_on` and, when on, the enabled rows of `site_live_streams` in `position` order, each as its parsed `source` (video or channel id), never the raw link. Access: anyone (`execute` for `anon` and `authenticated`; the tables are organiser only). Realtime: `site:home` (`streams`).
+- **`site.getLiveStreamSettings`** Live on PLAY as the organiser set it: the switch and every video (on or off), in order. Organiser only.
+  - Backend: Tables: `site_live_stream_settings` (one row: `is_on`, `updated_at`) and `site_live_streams` ordered by `position`, every row. Access: organiser role (`select` with `is_organiser()`). Realtime: `site:home` (`streams`).
+- **`site.updateLiveStreamSettings`** Saves the switch and the whole list of videos and answers it. At most 6 videos, each id once, a title of 2 to 60 characters, a link YouTube can play (`validation` naming the field, as `streams.1.url`). Logged (`site_edit`, before and after) and told on `site:home` (`streams`). Safe to repeat: the same list is no change. Organiser only.
+  - Backend: RPC `update_site_live_streams(is_on, streams jsonb)` (security definer): checks at most 6, ids unique, titles 2 to 60 characters and each link a YouTube video or channel link, replaces the rows in one statement, and writes `audit_log` (`site_edit`, before and after) when anything changed. Access: organiser role (`is_organiser()`). Realtime: `site:home` (`streams`, from the tables' trigger).
 
 ### guide
 
@@ -808,6 +817,9 @@ Whether a role may call a method at all. "yes" still means the row rule in the m
 | `site.getTicker` | yes | yes | yes | yes | yes |
 | `site.getTickerSettings` | no | no | no | no | yes |
 | `site.updateTickerSettings` | no | no | no | no | yes |
+| `site.getLiveStreams` | yes | yes | yes | yes | yes |
+| `site.getLiveStreamSettings` | no | no | no | no | yes |
+| `site.updateLiveStreamSettings` | no | no | no | no | yes |
 | `guide.ask` | no | no | no | no | yes |
 
 ## Realtime
@@ -902,12 +914,13 @@ Whether a role may call a method at all. "yes" still means the row rule in the m
 ### `site:home`
 
 - Who may listen: Anyone may listen (`select` for `anon` and `authenticated` on the topic `site:home`). Nobody may send.
-- Backend: Private channel. `home` from a trigger on `site_businesses` (`realtime.broadcast_changes`) after `site.updateBusiness` or `site.reorderBusinesses`; `ticker` from a trigger on `site_ticker_items` after `site.updateTickerSettings`.
+- Backend: Private channel. `home` from a trigger on `site_businesses` (`realtime.broadcast_changes`) after `site.updateBusiness` or `site.reorderBusinesses`; `ticker` from a trigger on `site_ticker_items` after `site.updateTickerSettings`; `streams` from a trigger on `site_live_streams` after `site.updateLiveStreamSettings`.
 
 | Event | Payload |
 |---|---|
 | `home` | none |
 | `ticker` | none |
+| `streams` | none |
 
 ## Schemas
 
@@ -2205,6 +2218,39 @@ string (datetime)
 }
 ```
 
+#### `LiveStreamId`
+
+```ts
+string
+```
+
+#### `LiveStreamLink`
+
+```ts
+string (url)
+```
+
+#### `LiveStreamSettings`
+
+```ts
+{
+  isOn: boolean;
+  streams: LiveStreamSlot[];
+  updatedAt: Instant | null;
+}
+```
+
+#### `LiveStreamSlot`
+
+```ts
+{
+  id: LiveStreamId;
+  title: string;
+  url: LiveStreamLink;
+  enabled: boolean;
+}
+```
+
 #### `LocalDate`
 
 ```ts
@@ -3456,7 +3502,7 @@ string
 #### `SiteEvent`
 
 ```ts
-{ type: 'home' } | { type: 'ticker' }
+{ type: 'home' } | { type: 'ticker' } | { type: 'streams' }
 ```
 
 #### `SiteHome`
@@ -3464,6 +3510,24 @@ string
 ```ts
 {
   businesses: Business[];
+}
+```
+
+#### `SiteLiveStream`
+
+```ts
+{
+  id: LiveStreamId;
+  title: string;
+  source: YouTubeSource;
+}
+```
+
+#### `SiteLiveStreams`
+
+```ts
+{
+  streams: SiteLiveStream[];
 }
 ```
 
@@ -4116,6 +4180,15 @@ string
 }
 ```
 
+#### `UpdateLiveStreamSettingsInput`
+
+```ts
+{
+  isOn: boolean;
+  streams: LiveStreamSlot[];
+}
+```
+
 #### `UpdateLoginCodeSettingsInput`
 
 ```ts
@@ -4269,6 +4342,12 @@ string
   entryId: EntryId;
   reason?: string;
 }
+```
+
+#### `YouTubeSource`
+
+```ts
+{ kind: 'video'; id: string } | { kind: 'channel'; id: string }
 ```
 
 ### Engine shapes

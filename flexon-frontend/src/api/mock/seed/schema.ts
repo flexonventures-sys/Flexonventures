@@ -30,6 +30,7 @@ import {
   PlayerSchema,
   RefundSchema,
   TickerSettingsSchema,
+  LiveStreamSettingsSchema,
   RegistrationFormSchema,
   TeamSchema,
   TieSchema,
@@ -91,6 +92,8 @@ export const SeedSchema = z.object({
   site: z.array(BusinessRecordSchema),
   /** The home's sliding text as the organiser set it (D-35): messages and fact switches, in order. */
   siteTicker: TickerSettingsSchema,
+  /** Live on PLAY: the YouTube videos PLAY's home plays. Optional: a store saved before it existed has none (off). */
+  siteStreams: LiveStreamSettingsSchema.optional(),
   /** Uploaded photos (D-25). The seed's are the FLEXON home's four pictures (`seed/site.ts`); tournament tiles show the court art. */
   media: z.array(MediaSchema),
   /** The bytes of each photo as a data URL, by media id: one storage cell each, like a match log. */

@@ -214,6 +214,9 @@ function inputsFor(role: RoleName, made: Made): Record<string, unknown> {
     'site.reorderBusinesses': { keys: ['builds', 'play', 'events', 'venues'] },
     'site.getTicker': undefined,
     'site.getTickerSettings': undefined,
+    'site.getLiveStreams': undefined,
+    'site.getLiveStreamSettings': undefined,
+    'site.updateLiveStreamSettings': { isOn: true, streams: [{ id: 'live-court-1', title: 'Court 1 live', url: 'https://youtube.com/live/abcdefghijk', enabled: true }] },
     'guide.ask': { messages: [{ role: 'user', text: 'Badminton doubles, 4 groups, top 2 to a knockout, best of 3 to 21' }] },
     'site.updateTickerSettings': { items: [{ kind: 'fact', fact: 'live_courts', enabled: true }, { kind: 'fact', fact: 'matches_today', enabled: false }, { kind: 'fact', fact: 'upcoming', enabled: true }, { kind: 'fact', fact: 'entries_open', enabled: true }] },
   };

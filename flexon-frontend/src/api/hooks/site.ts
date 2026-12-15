@@ -19,3 +19,9 @@ export const useSiteTicker = () => useApiQuery('site', 'getTicker', undefined, {
 export const useTickerSettings = () => useApiQuery('site', 'getTickerSettings');
 /** Saves the sliding text's whole order (organiser). Refusals: `validation` (field `items.<n>.<field>`). */
 export const useUpdateTickerSettings = () => useApiMutation('site', 'updateTickerSettings');
+/** Live on PLAY: the YouTube videos PLAY's home plays now. Public. Read again on `site:home`. */
+export const useLiveStreams = () => useApiQuery('site', 'getLiveStreams');
+/** Live on PLAY as the organiser set it (organiser). */
+export const useLiveStreamSettings = () => useApiQuery('site', 'getLiveStreamSettings');
+/** Saves Live on PLAY's switch and videos (organiser). Refusals: `validation` (field `streams.<n>.<field>`). */
+export const useUpdateLiveStreamSettings = () => useApiMutation('site', 'updateLiveStreamSettings');

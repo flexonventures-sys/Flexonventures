@@ -27,6 +27,7 @@ import {
 } from '@/ui';
 
 import { FeaturedSlideshow } from './shared/FeaturedSlideshow';
+import { LiveStreams } from './shared/LiveStreams';
 import { LiveMatchCard, LiveMatchRow, LiveTournamentTile, RailOrGrid } from './shared/cards';
 import { firstLiveCourt, formatDate, formatDateRange, heroLines, matchHref, pickHeroTournament, placesLine, playerHref, ratingText, tournamentHref, winRate } from './shared/format';
 import type { PlayerView, TournamentView } from './shared/types';
@@ -369,7 +370,7 @@ function TopPlayers() {
   );
 }
 
-/** FLEXON PLAY home: the live event, what is on court, what you follow, tournaments, champions, top players. */
+/** FLEXON PLAY home: the live event, the organiser's live videos, what is on court, what you follow, tournaments, champions, top players. */
 export function PlayHomeScreen() {
   const router = useRouter();
   const { all: businesses } = useBusinesses();
@@ -393,6 +394,7 @@ export function PlayHomeScreen() {
       ) : (
         <PlayHero tournaments={list} />
       )}
+      <LiveStreams />
       <OnCourtNow liveTournamentIds={liveIds} />
       <Following />
       {list.length > 0 ? <TournamentsRail tournaments={list} /> : null}

@@ -111,6 +111,10 @@ describe('the mock adapter: every response', () => {
     expect((await must(api.site.getTicker())).items.at(-1)).toMatchObject({ type: 'message', id: 'seed-diwali-entries' });
     const ticker = await must(api.site.getTickerSettings());
     expect(ticker.items).toHaveLength(5);
+    // Live on PLAY: off until an organiser saves a video.
+    expect(await must(api.site.getLiveStreams())).toEqual({ streams: [] });
+    expect((await must(api.site.getLiveStreamSettings())).isOn).toBe(false);
+    expect((await must(api.site.updateLiveStreamSettings({ isOn: true, streams: [{ id: 'live-court-1' as never, title: 'Court 1 live', url: 'https://youtu.be/abcdefghijk', enabled: true }] }))).isOn).toBe(true);
     // Production: IV-AI answers offline in the mock.
     expect((await must(api.guide.ask({ messages: [{ role: 'user', text: 'Padel Americano, 16 players, golden point at deuce' }] }))).sport).toBe('padel');
     expect((await must(api.site.updateTickerSettings({ items: ticker.items.map((s) => (s.kind === 'fact' && s.fact === 'matches_today' ? { ...s, enabled: false } : s)) }))).updatedAt).not.toBeNull();
@@ -354,6 +358,6 @@ describe('the mock adapter: every response', () => {
 
     expect(misfits).toEqual([]);
     expect([...specs.keys()].filter((id) => !succeeded.has(id))).toEqual([]);
-    expect(specs.size).toBe(165);
+    expect(specs.size).toBe(168);
   });
 });

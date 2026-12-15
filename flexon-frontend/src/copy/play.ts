@@ -47,6 +47,16 @@ export const play = {
     ofEvent: (n: number, of: number) => `Day ${n} of ${of}`,
     stamp: 'Day',
   },
+  /** PLAY home's live video strip (Setup, Live on PLAY). */
+  liveStreams: {
+    title: 'Watch live',
+    live: 'Live',
+    pick: 'Live videos',
+    pickLabel: (title: string) => `Watch ${title}`,
+    playLabel: (title: string) => `Play live video: ${title}`,
+    playerLabel: (title: string) => `Live video: ${title}`,
+    onYouTube: 'Watch on YouTube',
+  },
   slideshow: {
     title: 'Featured tournaments',
     roleDescription: 'slideshow',

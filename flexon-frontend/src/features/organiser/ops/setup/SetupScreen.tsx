@@ -1,6 +1,7 @@
 /**
  * ORG-049: the Setup menu: Courts and referees, Live streams, Login codes, Payments, the FLEXON home's
- * businesses (ORG-HOME, D-31), its sliding text (ORG-TICKER, D-35) and the enquiries inbox, the theme switch, and Log out.
+ * businesses (ORG-HOME, D-31), its sliding text (ORG-TICKER, D-35), Live on PLAY (YouTube live videos on the PLAY
+ * home) and the enquiries inbox, the theme switch, and Log out.
  */
 import { useRouter, type Href } from 'expo-router';
 import { View } from 'react-native';
@@ -17,6 +18,7 @@ const ITEMS: { key: string; title: string; meta: string; icon: IconName; href: H
   { key: 'payments', title: orgOps.setup.payments, meta: orgOps.setup.paymentsMeta, icon: 'money', href: '/organiser/setup/payments' },
   { key: 'home', title: orgOps.setup.home, meta: orgOps.setup.homeMeta, icon: 'home', href: '/organiser/setup/home' as Href },
   { key: 'ticker', title: orgOps.setup.ticker, meta: orgOps.setup.tickerMeta, icon: 'list', href: '/organiser/setup/ticker' as Href },
+  { key: 'live', title: orgOps.setup.live, meta: orgOps.setup.liveMeta, icon: 'play', href: '/organiser/setup/live' as Href },
   { key: 'enquiries', title: orgOps.setup.enquiries, meta: orgOps.setup.enquiriesMeta, icon: 'info', href: '/organiser/setup/enquiries' as Href },
 ];
 
