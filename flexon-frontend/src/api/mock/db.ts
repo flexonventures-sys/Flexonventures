@@ -62,6 +62,8 @@ export const RuntimeSchema = z.object({
   demoPins: z.record(z.string(), z.string()),
   partnerTokens: z.record(z.string(), EntryIdSchema),
   squadTokens: z.record(z.string(), z.object({ teamId: TeamIdSchema, playerId: PlayerIdSchema })),
+  /** The secret key of each league's captain link, by tournament id. Absent in stores made before it. */
+  captainKeys: z.record(z.string(), z.string()).optional(),
   /**
    * The lock on the scorer of a match (SEC-04): the device it names, when it was last heard from, the opaque id
    * everyone sees, and the token only its holder has, bound to the session that claimed it.
@@ -126,6 +128,8 @@ export function dbFromSeed(seed: Seed, tickerSeed = 2026): Db {
       squadTokens: Object.fromEntries(
         seed.teams.flatMap((team) => team.squad.filter((m) => m.inviteStatus === 'sent').map((m) => [`squad-seed-${team.id}-${m.playerId}`, { teamId: team.id, playerId: m.playerId }])),
       ),
+      // The seed's leagues have captain links, like any league published since.
+      captainKeys: Object.fromEntries(seed.tournaments.filter((t) => t.type === 'league').map((t) => [t.id, `captain-seed-${t.id}`])),
       scorers: {},
       scoring: {},
       ratingMoves: {},

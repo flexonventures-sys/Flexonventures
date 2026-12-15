@@ -25,15 +25,17 @@ import { Ticket } from './Ticket';
 
 export function EnterScreen() {
   const hydrated = useHydrated();
-  const params = useLocalSearchParams<{ id?: string; partner?: string; category?: string }>();
+  const params = useLocalSearchParams<{ id?: string; partner?: string; category?: string; key?: string }>();
   // Static export: read the id only after hydration (CLAUDE.md rule 11).
   const id = hydrated && typeof params.id === 'string' ? params.id : null;
   const partner = hydrated && typeof params.partner === 'string' ? params.partner : null;
   // `?category=<id>`: a registration's own link (a league's captain or player registration) opens on that category.
   const only = hydrated && typeof params.category === 'string' ? params.category : null;
+  // `&key=<key>`: the captain link the organiser shared, the only way into a league's team registration.
+  const inviteKey = hydrated && typeof params.key === 'string' ? params.key : undefined;
   if (!id) return <Loading />;
   if (partner) return <PartnerConfirm tournamentId={id} token={partner} />;
-  return <EntryFlow key={`${id}:${only ?? ''}`} tournamentId={id} only={only} />;
+  return <EntryFlow key={`${id}:${only ?? ''}:${inviteKey ?? ''}`} tournamentId={id} only={only} inviteKey={inviteKey} />;
 }
 
 function Loading() {
@@ -46,9 +48,9 @@ function Loading() {
   );
 }
 
-function EntryFlow({ tournamentId, only }: { tournamentId: string; only: string | null }) {
+function EntryFlow({ tournamentId, only, inviteKey }: { tournamentId: string; only: string | null; inviteKey?: string }) {
   const router = useRouter();
-  const tournament = useApiQuery('tournaments', 'get', { tournamentId });
+  const tournament = useApiQuery('tournaments', 'get', inviteKey ? { tournamentId, inviteKey } : { tournamentId });
   const form = useApiQuery('tournaments', 'getForm', { tournamentId });
   // Verifying the mobile starts a session, which reads everything again: keep the flow (and its draft) on
   // screen with what was read before, rather than unmounting it while the reads are pending.
@@ -78,13 +80,28 @@ function EntryFlow({ tournamentId, only }: { tournamentId: string; only: string 
       </Screen>
     );
   }
-  return <Flow tournament={t} form={f} only={only} />;
+  // A league's team registration without its current captain link, or nothing left to enter without it.
+  const asked = t.categories.find((c) => c.id === only);
+  const noWayIn = t.categories.every((c) => !c.isOffered);
+  if ((asked?.isInviteOnly && !asked.isOffered) || noWayIn) {
+    return (
+      <Screen className="pb-16 pt-8" testID="enter-invite-only">
+        <Text variant="title" heading={1}>
+          {t.name}
+        </Text>
+        <View className="mt-6">
+          <Empty icon="lock" message={asked?.isInviteOnly ? entryCopy.inviteOnly : entryCopy.closed} actionLabel={entryCopy.toTournament} onAction={() => router.push(`/play/t/${t.id}`)} />
+        </View>
+      </Screen>
+    );
+  }
+  return <Flow tournament={t} form={f} only={only} inviteKey={inviteKey} />;
 }
 
 type Draft = Details & { categoryId: string | null; partnerName: string; partnerMobile: string; wantsPartner: boolean; teamName: string; accepted: boolean };
 type Done = { entry: EntryView; payment: Payment | null };
 
-function Flow({ tournament: t, form, only }: { tournament: TournamentView; form: RegistrationForm; only: string | null }) {
+function Flow({ tournament: t, form, only, inviteKey }: { tournament: TournamentView; form: RegistrationForm; only: string | null; inviteKey?: string }) {
   const router = useRouter();
   const { session } = useSession();
   const isPlayer = session?.role === 'player';
@@ -187,6 +204,7 @@ function Flow({ tournament: t, form, only }: { tournament: TournamentView; form:
         wantsPartner: isPair && draft.wantsPartner,
         team: isTeam ? { name: draft.teamName.trim() } : null,
         acceptsRules: true,
+        ...(isTeam && inviteKey ? { inviteKey } : {}),
       });
       if (made.order) {
         setEntry(made.entry);
@@ -214,6 +232,7 @@ function Flow({ tournament: t, form, only }: { tournament: TournamentView; form:
         setStep(3);
         return setErrors({ partnerMobile: f.message });
       }
+      if (f.field === 'inviteKey') return setErrors({ submit: entryCopy.inviteOnly });
       setErrors({ submit: f.message });
     }
   };

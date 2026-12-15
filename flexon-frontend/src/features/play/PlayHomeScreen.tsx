@@ -405,7 +405,7 @@ export function PlayHomeScreen() {
           <Text variant="body" tone="muted">
             {play.shell.roleLogin}
           </Text>
-          <TextLink label={play.shell.roleLoginLink} onPress={() => router.push('/play/login')} testID="role-login" />
+          <TextLink label={play.shell.roleLoginLink} onPress={() => router.push('/owner')} testID="role-login" />
         </View>
       </Wrap>
       {/* Below 1024 px the side rail with the FLEXON pillars is hidden: the same links close the page. */}

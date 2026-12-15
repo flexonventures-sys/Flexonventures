@@ -175,6 +175,7 @@ import {
   TournamentDraftSchema,
   TournamentFilterSchema,
   TournamentPatchSchema,
+  TournamentGetInputSchema,
   TournamentRefInputSchema,
   GenerateTiesInputSchema,
   TournamentViewSchema,
@@ -284,8 +285,12 @@ export const apiSpec = {
   tournaments: {
     /** Every published tournament, newest first; each with places, entry state and the caller's action summary. */
     list: read(paged(TournamentFilterSchema.shape), pageOf(TournamentViewSchema), anyone),
-    /** One tournament with its categories (the shared category picker), places and the caller's action summary. */
-    get: read(TournamentRefInputSchema, TournamentViewSchema, anyone),
+    /**
+     * One tournament with its categories (the shared category picker), places and the caller's action summary.
+     * A league's team registration reads as not offered unless the caller is an organiser or sends the captain
+     * link's `inviteKey`.
+     */
+    get: read(TournamentGetInputSchema, TournamentViewSchema, anyone),
     /** The registration form: entry step 2 is drawn from it (C-34), and the organiser's form builder edits it. */
     getForm: read(TournamentRefInputSchema, RegistrationFormSchema, anyone),
     /** How many tournaments each format has, for the format filter. */
@@ -294,6 +299,11 @@ export const apiSpec = {
     listSports: read(None, z.array(SportSchema), anyone),
     /** Production: how many published tournaments each sport has, for the sport switcher. */
     countBySport: read(None, z.array(SportCountSchema), anyone),
+    /**
+     * A new captain link (`links.captain`) for a league's team registration, which is never public; the old link
+     * stops working. Organiser only.
+     */
+    newCaptainLink: write(TournamentRefInputSchema, TournamentViewSchema, organiser, ['invalid_state']),
     /**
      * Publishes a new tournament from the wizard's six steps; photos uploaded for the draft's `clientId` move to it.
      * Organiser only. Safe to repeat: the same `clientId` answers the tournament it made.

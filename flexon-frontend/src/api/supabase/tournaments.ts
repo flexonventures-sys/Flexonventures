@@ -14,8 +14,9 @@ export const tournaments = {
     throw new NotImplemented('tournaments.list');
   },
   /**
-   * Tables: as `list`. RPC `tournament_view(id)`. Access: RLS select for anyone where `published_at` is set.
-   * Realtime: `tournament:{tournamentId}`.
+   * Tables: as `list`. RPC `tournament_view(id, invite_key)`. Access: RLS select for anyone where `published_at` is set.
+   * A league's team category reads `is_offered = false` unless the caller is an organiser or `invite_key` matches
+   * `captain_keys.key` (organiser-only table, never selectable by anyone else). Realtime: `tournament:{tournamentId}`.
    */
   get: () => {
     throw new NotImplemented('tournaments.get');
@@ -37,6 +38,13 @@ export const tournaments = {
    */
   countBySport: () => {
     throw new NotImplemented('tournaments.countBySport');
+  },
+  /**
+   * Tables: `captain_keys` (tournament_id, key: `gen_random_bytes(16)` hex), `audit`. RPC
+   * `new_captain_link(tournament_id)` replaces the key. Access: organisers only. Realtime: none.
+   */
+  newCaptainLink: () => {
+    throw new NotImplemented('tournaments.newCaptainLink');
   },
   /**
    * Tables: `sports` (six fixed rows). Access: RLS select for anyone. Realtime: none.

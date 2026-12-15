@@ -194,17 +194,6 @@ export function OwnerLoginScreen() {
             <View className="mt-8 gap-1">
               <View className="flex-row flex-wrap items-center gap-x-2">
                 <Text variant="meta" tone="on-slab-muted">
-                  {owner.login.organiser}
-                </Text>
-                <TextLink
-                  label={owner.login.organiserLink}
-                  tone="on-slab"
-                  onPress={() => router.push('/organiser')}
-                  testID="owner-link-organiser"
-                />
-              </View>
-              <View className="flex-row flex-wrap items-center gap-x-2">
-                <Text variant="meta" tone="on-slab-muted">
                   {owner.login.hub}
                 </Text>
                 <TextLink

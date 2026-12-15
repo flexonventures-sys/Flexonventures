@@ -4,6 +4,7 @@ import { sportOf, sportRules } from '../../../lib/sports';
 import { tieResult } from '../../../lib/standings';
 import { type Ctx, alertUsers, audit, emit, fail, formOf, need, notStarted, ownerOf, page, tournamentFollowers, tournamentOf, usersOfEntry } from '../ctx';
 import { isOver, withdrawEntry } from '../domain/entries';
+import { isInviteOnly, newCaptainKey } from '../domain/invite';
 import { isTournamentPhoto, setTournamentPhotos } from '../domain/media';
 import { bracketOf, drawOf, groupTables, leagueTable, playoffTies } from '../domain/tables';
 import { disciplinesOf, phaseOf, resultsOfTie, tournamentView } from '../views';
@@ -90,7 +91,7 @@ export const tournaments: Handlers<'tournaments'> = {
 
   get: (input, ctx) => {
     const tournament = tournamentOf(ctx.db, input.tournamentId);
-    return isVisible(ctx, tournament) ? tournamentView(ctx, tournament) : fail('not_found', 'There is no such tournament');
+    return isVisible(ctx, tournament) ? tournamentView(ctx, tournament, input.inviteKey) : fail('not_found', 'There is no such tournament');
   },
 
   getForm: (input, ctx) => formOf(ctx.db, tournamentOf(ctx.db, input.tournamentId).id),
@@ -156,8 +157,19 @@ export const tournaments: Handlers<'tournaments'> = {
     db.tournaments.push(tournament);
     db.forms.push({ tournamentId: tournament.id, form: input.form });
     db.runtime.clientIds[key] = tournament.id;
+    // A league's team registration opens only from the captain link the organiser shares.
+    if (tournament.categories.some((c) => isInviteOnly(tournament, c))) newCaptainKey(db, tournament.id);
     audit(ctx, 'tournament_publish', { tournamentId: tournament.id });
     updated(ctx, tournament);
+    return tournamentView(ctx, tournament);
+  },
+
+  newCaptainLink: (input, ctx) => {
+    const { db } = ctx;
+    const tournament = tournamentOf(db, input.tournamentId);
+    if (!tournament.categories.some((c) => isInviteOnly(tournament, c))) fail('invalid_state', 'Only a league with team registration has a captain link');
+    newCaptainKey(db, tournament.id);
+    audit(ctx, 'tournament_edit', { tournamentId: tournament.id, reason: 'New captain link: the old one no longer opens the team registration' });
     return tournamentView(ctx, tournament);
   },
 

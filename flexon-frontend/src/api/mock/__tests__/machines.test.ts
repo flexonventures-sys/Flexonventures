@@ -440,7 +440,8 @@ describe('state machine 3: entry', () => {
       ),
     );
     await mock.player(TANVI);
-    const made = await must(api.entries.create({ tournamentId: league.id, categoryId: league.categories[0]?.id ?? '', answers: {}, partner: null, wantsPartner: false, team: { name: 'Behala Blazers' }, acceptsRules: true }));
+    const inviteKey = new URL(league.links.captain ?? '', 'https://x.in').searchParams.get('key') ?? '';
+    const made = await must(api.entries.create({ tournamentId: league.id, categoryId: league.categories[0]?.id ?? '', answers: {}, partner: null, wantsPartner: false, team: { name: 'Behala Blazers' }, acceptsRules: true, inviteKey }));
     await must(api.payments.pay({ orderId: made.order?.id ?? '', method: 'netbanking' }));
     expect((await must(api.entries.get({ entryId: made.entry.id }))).status).toBe('pending_review');
     // Not an owner yet: the role is not offered and a code for the owner view is not sent.

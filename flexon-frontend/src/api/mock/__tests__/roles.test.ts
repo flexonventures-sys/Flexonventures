@@ -58,6 +58,7 @@ function inputsFor(role: RoleName, made: Made): Record<string, unknown> {
     'tournaments.countByFormat': undefined,
     'tournaments.listSports': undefined,
     'tournaments.countBySport': undefined,
+    'tournaments.newCaptainLink': { tournamentId: 'league1' },
     'tournaments.create': draft({ clientId: `wizard-${role}` }),
     'tournaments.update': { tournamentId: 'diwali', patch: { name: 'Diwali Doubles Bash' } },
     'tournaments.saveCategories': { tournamentId: 'diwali', categories: [{ name: 'Seniors', discipline: 'doubles', eligibility: 'open', maxEntries: 8, feePaise: 100_000, feeUnit: 'pair' }] },

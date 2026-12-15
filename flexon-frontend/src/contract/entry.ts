@@ -116,6 +116,8 @@ export const CreateEntryInputSchema = z.object({
   wantsPartner: z.boolean(),
   team: z.object({ name: z.string().min(2).max(60) }).nullable(),
   acceptsRules: z.literal(true),
+  /** A league's team registration: the key of the captain link the organiser shared (`links.captain`). */
+  inviteKey: z.string().max(64).optional(),
 });
 export type CreateEntryInput = z.infer<typeof CreateEntryInputSchema>;
 

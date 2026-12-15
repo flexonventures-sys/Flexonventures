@@ -106,6 +106,11 @@ export const CategoryViewSchema = CategorySchema.extend({
    * row and its reason; null when they may, and for anyone who is not a logged-in player.
    */
   ineligibleReason: IneligibleReasonSchema.nullable(),
+  /**
+   * A league's team (captain) registration: never public. Anyone but an organiser sees it only through the link
+   * the organiser shares (`links.captain`, its key passed to `tournaments.get`); otherwise it reads as not offered.
+   */
+  isInviteOnly: z.boolean().optional(),
 });
 export type CategoryView = z.infer<typeof CategoryViewSchema>;
 
@@ -286,6 +291,11 @@ export const TournamentLinksSchema = z.object({
   page: z.string().regex(/^\/play\/t\/[^/]+$/),
   /** Straight into the five-step entry for this tournament. */
   entry: z.string().regex(/^\/play\/enter\/[^/]+$/),
+  /**
+   * A league's team (captain) registration, with its secret key: organisers only, to share by hand. Null when
+   * the league has no key yet (`tournaments.newCaptainLink` makes one) or for anyone else.
+   */
+  captain: z.string().regex(/^\/play\/enter\/[^/?]+\?category=[^&]+&key=[\w-]+$/).nullable().optional(),
 });
 /** What the share message is made of; the sentence itself lives in `src/copy`, with the link from `links.entry`. */
 export const TournamentShareSchema = z.object({
@@ -400,6 +410,8 @@ export const CancelTournamentInputSchema = z.object({
   reason: z.string().min(3).max(200),
 });
 export const TournamentRefInputSchema = z.object({ tournamentId: TournamentIdSchema });
+/** `tournaments.get`: `inviteKey` is the key of a captain link (`links.captain`); it opens the league's team registration. */
+export const TournamentGetInputSchema = TournamentRefInputSchema.extend({ inviteKey: z.string().max(64).optional() });
 /** Production: what `tournaments.remove` answers once the tournament and everything made for it are gone. */
 export const RemovedTournamentSchema = z.object({ tournamentId: TournamentIdSchema, removed: z.literal(true) });
 

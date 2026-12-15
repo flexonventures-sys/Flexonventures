@@ -37,6 +37,7 @@ import { forfeitState, walkoverState, windowState } from '../../lib/window';
 
 import { type Ctx, categoryOf, formOf, isOnCourt, isOrganiser, logOf, notStarted, ownsTeam, playerName } from './ctx';
 import type { Db } from './db';
+import { captainKeyOf, isInviteOnly, keyOpens } from './domain/invite';
 import { mediaRefById, photoUrlOf } from './domain/media';
 import { daysBetween, venueDate } from './time';
 
@@ -348,8 +349,18 @@ function actionOf(ctx: Ctx, tournament: Tournament, categories: In<typeof Catego
   return { kind: 'enter', offer, feeFromPaise: cheapest.feePaise, feeUnit: cheapest.feeUnit, placesLeft, closesAt: controls.closesAt };
 }
 
-export function tournamentView(ctx: Ctx, tournament: Tournament): In<typeof TournamentViewSchema> {
+/** A league's captain link with its key, for the organiser to share; null with no team category or no key yet. */
+function captainLink(db: Db, tournament: Tournament): string | null {
+  const team = tournament.categories.find((c) => isInviteOnly(tournament, c));
+  const key = captainKeyOf(db, tournament.id);
+  return team && key ? `/play/enter/${encodeURIComponent(tournament.id)}?category=${encodeURIComponent(team.id)}&key=${key}` : null;
+}
+
+/** `inviteKey`: the key of a captain link, which opens a league's team registration to whoever has it. */
+export function tournamentView(ctx: Ctx, tournament: Tournament, inviteKey?: string): In<typeof TournamentViewSchema> {
   const { db } = ctx;
+  const organiser = isOrganiser(ctx);
+  const opened = organiser || keyOpens(db, tournament.id, inviteKey);
   const { controls } = formOf(db, tournament.id);
   const phase = phaseOf(ctx, tournament.id);
   const counted = placeEntries(db, tournament.id);
@@ -359,10 +370,15 @@ export function tournamentView(ctx: Ctx, tournament: Tournament): In<typeof Tour
   const total = places(counted, tournament.categories.filter((c) => c.isOffered && (tournament.type !== 'league' || c.discipline === 'team')).map(limitOf)).total;
   const categories = tournament.categories.map((category) => {
     const place = byCategory[category.id] ?? { max: category.maxEntries, taken: 0, left: category.maxEntries, waitlisted: 0, isFull: false };
+    const inviteOnly = isInviteOnly(tournament, category);
+    // Without the captain link, a league's team registration reads as not offered: no row, fee or Enter for it.
+    const isOffered = category.isOffered && (!inviteOnly || opened);
     return {
       ...category,
+      isOffered,
+      isInviteOnly: inviteOnly,
       places: place,
-      offer: category.isOffered ? entryOffer(phase, place.isFull, controls.whenFull) : ('closed' as const),
+      offer: isOffered ? entryOffer(phase, place.isFull, controls.whenFull) : ('closed' as const),
       // A league's standings and bracket are its ties (C-19): they exist once the ties are made.
       hasDraw: tournament.type === 'league' ? db.ties.some((t) => t.tournamentId === tournament.id) : db.draws.some((d) => d.categoryId === category.id && d.status === 'confirmed'),
       ineligibleReason: me ? ineligibility(db, category.id, [me], tournament.startsOn) : null,
@@ -383,7 +399,7 @@ export function tournamentView(ctx: Ctx, tournament: Tournament): In<typeof Tour
     ...stored,
     coverPhoto: mediaRefById(db, coverPhotoId),
     gallery: galleryIds.flatMap((id) => mediaRefById(db, id) ?? []),
-    links: { page: `/play/t/${path}`, entry: `/play/enter/${path}` },
+    links: { page: `/play/t/${path}`, entry: `/play/enter/${path}`, captain: organiser ? captainLink(db, tournament) : null },
     share: { name: tournament.name, startsOn: tournament.startsOn, endsOn: tournament.endsOn, venueName: tournament.venue.name, feeFromPaise: cheapest?.feePaise ?? null, feeUnit: cheapest?.feeUnit ?? null },
     categories,
     champions,

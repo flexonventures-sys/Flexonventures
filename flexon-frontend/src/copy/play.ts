@@ -12,7 +12,7 @@ export const play = {
     pillars: 'FLEXON',
     pillarNames: { home: 'FLEXON home', builds: 'FLEXON BUILDS', events: 'FLEXON EVENTS', venues: 'FLEXON VENUES' },
     railFooter: (name: string, venue: string) => `${name}\n${venue}`,
-    roleLogin: 'Organiser, referee or team owner?',
+    roleLogin: 'Team owner?',
     roleLoginLink: 'Log in here',
     moreFromFlexon: 'More from FLEXON',
   },

@@ -51,8 +51,9 @@ describe('League: captain and player registration', () => {
     const { mock, id, view } = await published(league('3000'));
     const [team, players] = view.categories;
     if (!team || !players) throw new Error('two categories');
+    const inviteKey = new URL(view.links.captain ?? '', 'https://x.in').searchParams.get('key') ?? '';
     await mock.player(AARAV, 'Aarav Captain');
-    const teamEntry = await must(mock.api.entries.create({ tournamentId: id, categoryId: team.id, answers: { email: 'aarav@example.com', gender: 'M', dob: '1990-01-01', dupr: '3.5', city: 'Kolkata', club: 'BC' }, partner: null, wantsPartner: false, team: { name: 'Dinkers' }, acceptsRules: true }));
+    const teamEntry = await must(mock.api.entries.create({ tournamentId: id, categoryId: team.id, answers: { email: 'aarav@example.com', gender: 'M', dob: '1990-01-01', dupr: '3.5', city: 'Kolkata', club: 'BC' }, partner: null, wantsPartner: false, team: { name: 'Dinkers' }, acceptsRules: true, inviteKey }));
     const asPlayer = await must(mock.api.entries.create({ tournamentId: id, categoryId: players.id, answers: { email: 'p@example.com', gender: 'M', dob: '1990-01-01', dupr: '3.5', city: 'Kolkata', club: 'BC' }, partner: null, wantsPartner: false, team: null, acceptsRules: true }));
     expect(teamEntry.entry.teamId).not.toBeNull();
     expect(asPlayer.entry.categoryId).toBe(players.id);

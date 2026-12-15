@@ -51,8 +51,6 @@ export const owner = {
     codeSentIfRegistered: (to: string) => `If ${to} is registered to a team, a 6-digit code is on its way on WhatsApp.`,
     verify: 'Log in',
     change: 'Change number',
-    organiser: 'Organiser or referee?',
-    organiserLink: 'Open the organiser view',
     hub: 'Looking for scores?',
     hubLink: 'FLEXON PLAY',
     asOther: (name: string) => `You are logged in as ${name}, as a player.`,

@@ -81,7 +81,7 @@ describe('tournament photos and links', () => {
     expect(tile?.coverPhoto?.id).toBe(cover.id);
     // No cover: the tiles show the court art.
     expect((await must(api.tournaments.get({ tournamentId: 'kol26' }))).coverPhoto).toBeNull();
-    expect(seen.links).toEqual({ page: '/play/t/diwali', entry: '/play/enter/diwali' });
+    expect(seen.links).toEqual({ page: '/play/t/diwali', entry: '/play/enter/diwali', captain: null });
     expect(seen.share).toMatchObject({ name: 'Diwali Doubles Bash 2026', startsOn: seen.startsOn, endsOn: seen.endsOn, venueName: 'Flexon Arena, Salt Lake', feeUnit: 'pair' });
     expect(seen.share.feeFromPaise).toBe(Math.min(...seen.categories.filter((cat) => cat.isOffered).map((cat) => cat.feePaise)));
   });

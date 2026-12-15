@@ -7,7 +7,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import type { OutputOf } from '@/api/hooks';
+import { useApiMutation, type OutputOf } from '@/api/hooks';
 import { oc } from '@/copy/organiser-create';
 import { formatDate, formatDateRange } from '@/lib/format';
 import { staticColors } from '@/theme';
@@ -46,17 +46,31 @@ export function RegistrationLinks({
   const page = `${base}${t.links.page}`;
   const entry = `${base}${t.links.entry}`;
   const p = oc.published;
-  // A league with its own player registration: one link for captains (the team entry) and one for players.
+  const newCaptain = useApiMutation('tournaments', 'newCaptainLink');
+  // A league: the captain link (the team entry) is private, with its secret key; the player registration is public.
   const offered = t.categories.filter((c) => c.isOffered);
+  const captainUrl = t.links.captain ? `${base}${t.links.captain}` : null;
   const perCategory =
-    t.type === 'league' && offered.length > 1
-      ? offered.map((c) => ({
-          id: c.id,
-          kind: c.discipline === 'team' ? 'captain' : 'player',
-          label: c.discipline === 'team' ? p.captainLink : c.discipline === 'singles' ? p.playerLink : p.categoryLink(c.name),
-          url: `${entry}?category=${encodeURIComponent(c.id)}`,
-        }))
+    t.type === 'league'
+      ? offered.flatMap((c) =>
+          c.isInviteOnly
+            ? captainUrl
+              ? [{ id: c.id, kind: 'captain', label: p.captainLink, url: captainUrl }]
+              : []
+            : offered.length > 1
+              ? [{ id: c.id, kind: 'player', label: c.discipline === 'singles' ? p.playerLink : p.categoryLink(c.name), url: `${entry}?category=${encodeURIComponent(c.id)}` }]
+              : [],
+        )
       : [];
+  const hasCaptain = t.type === 'league' && offered.some((c) => c.isInviteOnly);
+  const makeCaptain = async () => {
+    try {
+      await newCaptain.mutateAsync({ tournamentId: t.id });
+      setNote({ text: p.captainMade, tone: 'ok' });
+    } catch {
+      setNote({ text: p.captainFailed, tone: 'live' });
+    }
+  };
   const copyOne = async (label: string, url: string) =>
     setNote((await copyText(url)) ? { text: p.copiedThis(label), tone: 'ok' } : { text: p.copyFailed, tone: 'live' });
 
@@ -109,9 +123,25 @@ export function RegistrationLinks({
             onPress={() => router.push(t.links.entry as Href)}
           />
         </View>
-        {perCategory.length > 0 ? (
+        {perCategory.length > 0 || hasCaptain ? (
           <View className="mt-5" testID={`${testID}-categories`}>
             <Text variant="label-strong">{p.byCategory}</Text>
+            {hasCaptain ? (
+              <View className="mt-2 flex-row flex-wrap items-center gap-2" testID={`${testID}-captain-note`}>
+                <Text variant="meta" tone="muted" className="min-w-0 flex-1">
+                  {captainUrl ? p.captainPrivate : p.captainNone}
+                </Text>
+                <Button
+                  testID={`${testID}-captain-new`}
+                  label={captainUrl ? p.newCaptainLink : p.makeCaptainLink}
+                  accessibilityLabel={captainUrl ? p.newCaptainLinkLabel : p.makeCaptainLink}
+                  variant="outline"
+                  size="sm"
+                  loading={newCaptain.isPending}
+                  onPress={() => void makeCaptain()}
+                />
+              </View>
+            ) : null}
             {perCategory.map((c) => (
               <View key={c.id} className="flex-row flex-wrap items-end justify-between gap-2 border-b border-line">
                 <View className="min-w-0 flex-1">

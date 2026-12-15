@@ -26,6 +26,7 @@ import {
   settleEntry,
   withdrawEntry,
 } from '../domain/entries';
+import { isInviteOnly, keyOpens } from '../domain/invite';
 import { drawOf } from '../domain/tables';
 import { entryName, entryView, isCheckedIn, isHoldEnded, limitOf, phaseOf, placeEntries, playerRef, teamRef } from '../views';
 import { venueDate } from '../time';
@@ -82,6 +83,8 @@ export const entries: Handlers<'entries'> = {
     if (tournament.id !== input.tournamentId) fail('not_found', 'This category is not part of the tournament', 'categoryId');
     const { controls, fields, questions } = formOf(db, tournament.id);
     if (!category.isOffered || tournament.publishedAt === null || phaseOf(ctx, tournament.id) !== 'open') fail('entries_closed', 'Entries are not open');
+    // A league's team registration: only from the captain link the organiser shared.
+    if (isInviteOnly(tournament, category) && !keyOpens(db, tournament.id, input.inviteKey)) fail('entries_closed', 'This registration opens only from the link the organiser shares', 'inviteKey');
     if (!contactOf(db, me.id).mobile) fail('not_eligible', 'Verify a mobile number before entering', 'mobile', { reason: 'mobile_unverified' });
     // C-34: what the organiser set to Required must be answered; the locked fields are the entry itself.
     for (const field of fields) if (field.state === 'required' && !field.isLocked && !input.answers[field.key]?.trim()) fail('validation', `${field.key} is required`, `answers.${field.key}`);

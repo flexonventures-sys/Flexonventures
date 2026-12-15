@@ -234,7 +234,9 @@ describe('the mock adapter: every response', () => {
     expect((await must(api.players.changeMobile({ playerId: kiran?.player.id ?? '', mobile: '+919876500018', reason: 'New number' }))).contact.mobile).toBe('+919876500018');
     expect((await must(api.teams.listOwnedBy({ playerId: 'as' }))).map((t) => t.name)).toEqual(['Salt Lake Smashers']);
 
-    // The league.
+    // The league: its captain link is private, and a new one replaces the old.
+    const firstLink = (await must(api.tournaments.get({ tournamentId: 'league1' }))).links.captain;
+    expect((await must(api.tournaments.newCaptainLink({ tournamentId: 'league1' }))).links.captain).not.toBe(firstLink);
     const team = await must(api.teams.create({ tournamentId: 'league1', name: 'Behala Bangers', owner: { name: 'Nita Roy', mobile: '+919876500021' } }));
     expect((await must(api.teams.update({ teamId: team.id, name: 'Behala Blazers' }))).name).toBe('Behala Blazers');
     await must(api.teams.assignOwner({ teamId: 'team-psp', owner: { name: 'Anirban Mitra', mobile: mobileOf('anirban-mitra') } }));
@@ -358,6 +360,6 @@ describe('the mock adapter: every response', () => {
 
     expect(misfits).toEqual([]);
     expect([...specs.keys()].filter((id) => !succeeded.has(id))).toEqual([]);
-    expect(specs.size).toBe(168);
+    expect(specs.size).toBe(169);
   });
 });

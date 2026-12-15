@@ -4,7 +4,7 @@
 
 Every view of the web app reads and writes through one typed client, `ApiClient` (`src/api/client.ts`), with two adapters: the mock (in memory, seeded with the Kolkata data) and Supabase (a stub: every method signed and documented, none written yet). This file lists every method and realtime channel with its request and response shapes. The Zod schemas in `src/contract` are the source of truth; this file is generated from them, and a test fails when it is out of date.
 
-167 methods in 19 namespaces, 1 mock-only method, 7 realtime channel families, 384 schemas, 35 error codes.
+168 methods in 19 namespaces, 1 mock-only method, 7 realtime channel families, 385 schemas, 35 error codes.
 
 ## Conventions
 
@@ -58,11 +58,12 @@ Every view of the web app reads and writes through one typed client, `ApiClient`
 | Method | Kind | Who | Input | Output | Adds errors |
 |---|---|---|---|---|---|
 | `tournaments.list` | read | anyone | { status?: TournamentStatus; type?: TournamentType; sport?: SportKey; isOpenForEntry?: boolean; featured?: boolean } & PageRequest | Page<TournamentView> |  |
-| `tournaments.get` | read | anyone | TournamentRefInput | TournamentView |  |
+| `tournaments.get` | read | anyone | TournamentGetInput | TournamentView |  |
 | `tournaments.getForm` | read | anyone | TournamentRefInput | RegistrationForm |  |
 | `tournaments.countByFormat` | read | anyone | nothing | FormatCount[] |  |
 | `tournaments.listSports` | read | anyone | nothing | Sport[] |  |
 | `tournaments.countBySport` | read | anyone | nothing | SportCount[] |  |
+| `tournaments.newCaptainLink` | write | organiser | TournamentRefInput | TournamentView | `invalid_state` |
 | `tournaments.create` | write | organiser | TournamentDraft | TournamentView |  |
 | `tournaments.update` | write | organiser | TournamentPatch | TournamentView | `invalid_state` |
 | `tournaments.saveCategories` | write | organiser | SaveCategoriesInput | TournamentView | `conflict` |
@@ -76,8 +77,8 @@ Every view of the web app reads and writes through one typed client, `ApiClient`
 
 - **`tournaments.list`** Every published tournament, newest first; each with places, entry state and the caller's action summary.
   - Backend: Tables: `tournaments`, `categories`, `entries`, `follows`, `media`, `tournament_photos`. RPC `tournament_views(filter, cursor, limit)` computes places, entry phase, the caller's action, the photo URLs and the link paths. Access: RLS select for anyone where `published_at` is set. Realtime: `tournament:{tournamentId}` (`updated`, `places`).
-- **`tournaments.get`** One tournament with its categories (the shared category picker), places and the caller's action summary.
-  - Backend: Tables: as `list`. RPC `tournament_view(id)`. Access: RLS select for anyone where `published_at` is set. Realtime: `tournament:{tournamentId}`.
+- **`tournaments.get`** One tournament with its categories (the shared category picker), places and the caller's action summary. A league's team registration reads as not offered unless the caller is an organiser or sends the captain link's `inviteKey`.
+  - Backend: Tables: as `list`. RPC `tournament_view(id, invite_key)`. Access: RLS select for anyone where `published_at` is set. A league's team category reads `is_offered = false` unless the caller is an organiser or `invite_key` matches `captain_keys.key` (organiser-only table, never selectable by anyone else). Realtime: `tournament:{tournamentId}`.
 - **`tournaments.getForm`** The registration form: entry step 2 is drawn from it (C-34), and the organiser's form builder edits it.
   - Backend: Tables: `registration_forms`. Access: RLS select for anyone. Realtime: `tournament:{tournamentId}` (`updated`).
 - **`tournaments.countByFormat`** How many tournaments each format has, for the format filter.
@@ -86,6 +87,8 @@ Every view of the web app reads and writes through one typed client, `ApiClient`
   - Backend: Tables: `sports` (six fixed rows). Access: RLS select for anyone. Realtime: none.
 - **`tournaments.countBySport`** Production: how many published tournaments each sport has, for the sport switcher.
   - Backend: Tables: `tournaments` grouped by `sport` (published, not cancelled). Access: RLS select for anyone. Realtime: none.
+- **`tournaments.newCaptainLink`** A new captain link (`links.captain`) for a league's team registration, which is never public; the old link stops working. Organiser only.
+  - Backend: Tables: `captain_keys` (tournament_id, key: `gen_random_bytes(16)` hex), `audit`. RPC `new_captain_link(tournament_id)` replaces the key. Access: organisers only. Realtime: none.
 - **`tournaments.create`** Publishes a new tournament from the wizard's six steps; photos uploaded for the draft's `clientId` move to it. Organiser only. Safe to repeat: the same `clientId` answers the tournament it made.
   - Backend: RPC: `create_tournament(draft)` writes `tournaments`, `categories`, `registration_forms`, `tournament_photos` and `audit_log` in one transaction, and moves the draft's `media` rows to the new tournament; unique on `tournaments.client_id`. Access: organiser role (`is_organiser()`). Realtime: `tournament:{tournamentId}` (`updated`).
 - **`tournaments.update`** Changes details, format and photos after publishing; only the fields sent change. Photos stay free after the event; a cover or gallery id must be a photo of this tournament for that purpose. Organiser only. Safe to repeat.
@@ -668,6 +671,7 @@ Whether a role may call a method at all. "yes" still means the row rule in the m
 | `tournaments.countByFormat` | yes | yes | yes | yes | yes |
 | `tournaments.listSports` | yes | yes | yes | yes | yes |
 | `tournaments.countBySport` | yes | yes | yes | yes | yes |
+| `tournaments.newCaptainLink` | no | no | no | no | yes |
 | `tournaments.create` | no | no | no | no | yes |
 | `tournaments.update` | no | no | no | no | yes |
 | `tournaments.saveCategories` | no | no | no | no | yes |
@@ -1304,6 +1308,7 @@ string
   offer: EntryOffer;
   hasDraw: boolean;
   ineligibleReason: IneligibleReason | null;
+  isInviteOnly?: boolean;
 }
 ```
 
@@ -1536,6 +1541,7 @@ number
   wantsPartner: boolean;
   team: { name: string } | null;
   acceptsRules: true;
+  inviteKey?: string;
 }
 ```
 
@@ -3966,6 +3972,15 @@ string
 }
 ```
 
+#### `TournamentGetInput`
+
+```ts
+{
+  tournamentId: TournamentId;
+  inviteKey?: string;
+}
+```
+
 #### `TournamentId`
 
 ```ts
@@ -3978,6 +3993,7 @@ string
 {
   page: string;
   entry: string;
+  captain?: string | null;
 }
 ```
 

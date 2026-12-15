@@ -1,6 +1,7 @@
 /**
  * Player log in and register (PLAY-035, PLAY-036). Play is for players only: each view has its own login, so a
- * code asked for here is always a player's, and team owners, organisers and referees go to their own views.
+ * code asked for here is always a player's, and team owners go to their own view. Organiser and referee logins are
+ * never linked from a public page.
  * Register asks the name first; a mobile or email that already has an account just logs in.
  * Codes go by WhatsApp or SMS (only the channels the organiser left on) or by email.
  */
@@ -282,20 +283,6 @@ export function LoginScreen({ mode = 'login' }: { mode?: LoginMode }) {
               meta={loginCopy.roles.owner.meta}
               onPress={() => router.push('/owner')}
               testID="role-owner"
-            />
-            <Row
-              icon="whistle"
-              title={loginCopy.roles.staff.title}
-              meta={loginCopy.roles.staff.meta}
-              onPress={() => router.push('/organiser')}
-              testID="role-staff"
-            />
-            <Row
-              icon="whistle"
-              title={loginCopy.roles.referee.title}
-              meta={loginCopy.roles.referee.meta}
-              onPress={() => router.push('/ref')}
-              testID="role-referee"
             />
           </View>
         ) : null}

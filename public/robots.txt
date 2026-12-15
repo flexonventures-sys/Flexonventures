@@ -3,4 +3,5 @@ Disallow: /console
 Disallow: /admin
 Disallow: /organiser
 Disallow: /owner
+Disallow: /ref
 Disallow: /api/
