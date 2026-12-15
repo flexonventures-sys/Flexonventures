@@ -138,6 +138,16 @@ export const play = {
     tabs: { overview: 'Overview', results: 'Results', schedule: 'Schedule', standings: 'Standings', bracket: 'Bracket', rules: 'Rules' },
     tabsLabel: 'Tournament sections',
     facts: { dates: 'Dates', entries: 'Entries', courts: 'Courts', format: 'Format', teams: 'Teams' },
+    /** The "of 32" beside the entries; a category with no limit makes it "no limit". */
+    entriesOf: (max: number) => (isUnlimited(max) ? 'no limit' : `of ${max}`),
+    /** Who may enter a category, beyond its name: a rating ceiling and an age group. */
+    eligible: (ceiling: number | null, min: number | null, max: number | null) =>
+      [
+        ceiling ? `Rating up to ${ceiling.toFixed(2)}` : null,
+        min && max ? `Ages ${min} to ${max}` : min ? `Ages ${min} and over` : max ? `Ages up to ${max}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · '),
     entriesValue: (taken: number, max: number) => `${taken} of ${max}`,
     formats: {
       groups: 'Groups, then knockout',
@@ -161,7 +171,7 @@ export const play = {
     enter: 'Enter',
     joinWaitlist: 'Join the waitlist',
     actionFee: (fee: string) => fee,
-    actionPlaces: (left: number) => `${left} ${left === 1 ? 'place' : 'places'} left`,
+    actionPlaces: (left: number, max?: number) => (max !== undefined && isUnlimited(max) ? 'No limit on places' : `${left} ${left === 1 ? 'place' : 'places'} left`),
     actionCloses: (date: string) => `closes ${date}`,
     yourNextMatch: 'Your next match',
     yourMatchNow: 'Your match is on',
@@ -199,6 +209,7 @@ export const play = {
     leagueTable: 'League table',
     // Bracket
     noKnockout: 'This category has no knockout. The group table decides it.',
+    playoffsLater: 'The playoffs are drawn from the league table when the round robin ends.',
     bracketNotYet: 'The knockout shows here once the draw is made.',
     winnerOf: (match: string) => `Winner of ${match}`,
     /** A league playoff box: the tie's matches, then when and where. */

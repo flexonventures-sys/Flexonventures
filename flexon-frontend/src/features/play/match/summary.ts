@@ -9,7 +9,7 @@
  * - A turning point: a side that trailed by three or more in the game takes the lead.
  * - The match line once the match is over, from the scoring engine's `summary`.
  */
-import { matchCopy } from '@/copy/play-match';
+import { matchWords } from '@/copy/play-match';
 import type { MatchEvent, Pair, ReplayOptions, ScoringRules, Side } from '@/contract/rules';
 import { replay, summary } from '@/lib/scoring';
 
@@ -28,6 +28,7 @@ const order: Record<SummaryItem['kind'], number> = { lead: 0, run: 1, game: 2, m
 
 /** Summary lines for a log. `afterIndex` is the index in `events` of the event the line follows. */
 export function summarise(events: readonly MatchEvent[], rules: ScoringRules, names: readonly [string, string], opts: ReplayOptions = {}): SummaryItem[] {
+  const matchCopy = matchWords(rules);
   const { states } = replay(events, rules, opts);
   const items: SummaryItem[] = [];
   let run: { side: Side; length: number; last: number; score: Pair } | null = null;

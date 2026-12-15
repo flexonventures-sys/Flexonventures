@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
-import { matchCopy } from '@/copy/play-match';
+import { matchCopy, matchWords } from '@/copy/play-match';
 import type { MatchView } from '@/contract';
 import { motion, useReducedMotion } from '@/theme';
 import { AnimatedView, CourtTopDown, Icon, RollingNumber, ScoreBox, ServeDot, Text, cssEasing, cx, type RollDirection } from '@/ui';
@@ -64,13 +64,13 @@ export function ScorecardTable({ match, names }: { match: MatchView; names: read
         {cols.map((i) => (
           <View key={i} role="columnheader" className="w-10 items-center py-2 md:w-[64px] lg:w-12 xl:w-[64px]">
             <Text variant="meta-strong" tone="muted">
-              {`G${i + 1}`}
+              {matchWords(match.rules).gameShort(i + 1)}
             </Text>
           </View>
         ))}
         <View role="columnheader" className="w-10 items-center py-2 md:w-[64px] lg:w-12 xl:w-[64px]">
           <Text variant="meta-strong" tone="muted">
-            {matchCopy.total}
+            {matchWords(match.rules).total}
           </Text>
         </View>
       </View>

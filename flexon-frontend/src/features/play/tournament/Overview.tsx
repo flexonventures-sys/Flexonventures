@@ -28,7 +28,7 @@ function Facts({ t }: { t: TournamentView }) {
           {
             label: league ? play.tournament.facts.teams : play.tournament.facts.entries,
             value: String(t.places.taken),
-            unit: `of ${t.places.max}`,
+            unit: play.tournament.entriesOf(t.places.max),
           },
         ]}
       />
@@ -58,6 +58,11 @@ function Categories({ t }: { t: TournamentView }) {
               {c.formatId ? (
                 <Text variant="meta" tone="muted" testID={`category-${c.id}-format`}>
                   {formatCopy[c.formatId].name}
+                </Text>
+              ) : null}
+              {c.ratingCeiling || c.ageGroup ? (
+                <Text variant="meta" tone="muted" testID={`category-${c.id}-eligible`}>
+                  {play.tournament.eligible(c.ratingCeiling ?? null, c.ageGroup?.minAge ?? null, c.ageGroup?.maxAge ?? null)}
                 </Text>
               ) : null}
               {open ? (

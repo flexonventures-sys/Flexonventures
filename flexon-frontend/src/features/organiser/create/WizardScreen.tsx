@@ -12,6 +12,7 @@ import { LeaguePointsSchema } from '@/contract';
 import { groupName, leagueRules, leagueUi, leagueWizard, planName, pointsLine, tableModeName } from '@/copy/league';
 import { oc } from '@/copy/organiser-create';
 import { sportNames } from '@/copy/sports';
+import { formatCopy } from '@/copy/formats';
 import { ivAi } from '@/copy/iv-ai';
 import { builderInfo } from '@/copy/organiser-create-info';
 import { formatDate, formatDateRange } from '@/lib/format';
@@ -166,7 +167,9 @@ function StepReview({ draft, go }: { draft: WizardDraft; go: (step: number) => v
             ageOf(c.minAge) ?? null,
             ageOf(c.maxAge) ?? null,
           );
-          return who ? `${line}. ${who}` : line;
+          // Its own format from the Format Library, with the rounds when they are set.
+          const own = c.formatId ? r.categoryFormat(formatCopy[c.formatId].name, c.rounds.trim() ? Number(c.rounds) : null) : null;
+          return [line, own, who].filter(Boolean).join('. ');
         });
   const rules =
     draft.type === 'league'
@@ -218,7 +221,8 @@ function StepReview({ draft, go }: { draft: WizardDraft; go: (step: number) => v
         testID="review-format"
         label={r.rows.format}
         lines={[
-          stageText(draft.format, draft.type),
+          // The tournament's stage only plays the categories that have no format of their own.
+          draft.type !== 'league' && on.length > 0 && on.every((c) => c.formatId) ? r.ownFormats : draft.type !== 'league' && on.some((c) => c.formatId) ? r.stageForRest(stageText(draft.format, draft.type)) : stageText(draft.format, draft.type),
           ...rules,
           oc.summary.timeouts(draft.rules.timeoutsPerGame),
           oc.summary.matchLength(draft.format.matchMinutes, draft.format.firstMatchTime, draft.format.walkoverAfterMinutes),

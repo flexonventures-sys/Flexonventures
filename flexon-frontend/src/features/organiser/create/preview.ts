@@ -214,7 +214,8 @@ function categoryParts(draft: WizardDraft): PreviewPart[] {
       }
       if (stage === 'groups') {
         // Step 4's groups and qualifiers when the tournament is played in groups; else the format's own.
-        const own = draft.format.stage === 'groups' ? null : info;
+        // A box league always keeps its own boxes (four, the winners go through).
+        const own = draft.format.stage === 'groups' && info?.id !== 'box_league' ? null : info;
         const groupCount = Math.max(1, Math.min(own?.groupCount ?? draft.format.groupCount, Math.floor(entries / 2) || 1));
         const perGroup = own?.qualifiersPerGroup ?? (draft.format.qualifiersPerGroup === 1 ? 1 : 2);
         const groups = snakeGroups(labels, groupCount);
@@ -235,7 +236,9 @@ function categoryParts(draft: WizardDraft): PreviewPart[] {
         };
       }
       // Rounds formats: the pairings are made round by round from the results.
-      const rounds = info?.rounds ?? Math.max(1, Math.ceil(Math.log2(Math.max(2, entries))) + 1);
+      // The rounds the organiser typed for the category win over the format's own.
+      const typed = /^\d+$/.test(c.rounds.trim()) && Number(c.rounds) >= 1 ? Math.min(30, Number(c.rounds)) : null;
+      const rounds = typed ?? info?.rounds ?? Math.max(1, Math.ceil(Math.log2(Math.max(2, entries))) + 1);
       const perRound = info?.participant === 'player' ? Math.floor(entries / 4) : Math.floor(entries / 2);
       const doubleElim = info?.id === 'double_elim' || info?.id === 'pools_double_elim' || info?.id === 'rr_double_elim_flights';
       return {

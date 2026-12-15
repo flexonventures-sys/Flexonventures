@@ -4,7 +4,7 @@
  * made from the top four.
  */
 import { useRouter, type Href } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { useApiInfiniteQuery, useApiMutation, useApiQuery } from '@/api/hooks';
@@ -44,7 +44,7 @@ function Table({ table, rows = table.rows, testID = 'league-table' }: { table: L
   const zones = table.zones ?? [];
   const zoneOf = (rank: number) => zones.find((z) => rank >= z.from && rank <= z.to);
   // Phones: the name is the point of the row, so P and D give way and the name may wrap to two lines.
-  const phoneHidden = (i: number) => (i === 0 || i === 2 ? 'hidden md:flex' : '');
+  const phoneHidden = (i: number) => (i === 0 || i === 2 ? 'hidden md:block' : '');
   return (
     <View role="table" accessibilityLabel={run.league.table} testID={testID} className="border-t border-line">
       <View role="row" className="h-9 flex-row items-center border-b border-line pl-3">
@@ -200,7 +200,7 @@ function GroupDraw({ tournament, groupCount, onMade }: { tournament: TournamentV
 }
 
 /** The league's Draw tab: Generate ties, the table and the playoffs. */
-export function LeagueDraw({ tournament }: { tournament: TournamentView }) {
+export function LeagueDraw({ tournament, gate }: { tournament: TournamentView; gate?: ReactNode }) {
   const { q, ties } = useTies(tournament.id);
   const table = useApiQuery('teams', 'getTable', { tournamentId: tournament.id });
   const generate = useApiMutation('teams', 'generateTies');
@@ -236,6 +236,7 @@ export function LeagueDraw({ tournament }: { tournament: TournamentView }) {
           ) : undefined
         }
       />
+      {ties.length === 0 ? gate : null}
       {q.isPending ? <Loading rows={2} /> : q.isError ? <Failed error={q.error} onRetry={() => void q.refetch()} /> : ties.length === 0 ? <Note testID="ties-empty">{run.league.noTies}</Note> : null}
       {ties.length === 0 && !q.isPending && groupCount > 1 ? <GroupDraw tournament={tournament} groupCount={groupCount} onMade={(n) => show(run.league.generated(n))} /> : null}
 
@@ -376,7 +377,7 @@ function TieCard({ tie, matches, names, onMove }: { tie: TieView; matches: Match
 }
 
 /** The league's Schedule tab: the ties by round, each with its matches. */
-export function LeagueTies({ tournament }: { tournament: TournamentView }) {
+export function LeagueTies({ tournament, head }: { tournament: TournamentView; head?: ReactNode }) {
   const { q, ties } = useTies(tournament.id);
   const matches = useAll(useApiInfiniteQuery('matches', 'list', { tournamentId: tournament.id, limit: 100 }));
   const [moving, setMoving] = useState<TieView | null>(null);
@@ -399,6 +400,7 @@ export function LeagueTies({ tournament }: { tournament: TournamentView }) {
   return (
     <View testID="league-ties">
       <TabHead title={run.schedule.title} />
+      {ties.length > 0 ? head : null}
       <Text variant="body-sm" tone="muted" className="mb-4">
         {run.league.resultNote}
       </Text>

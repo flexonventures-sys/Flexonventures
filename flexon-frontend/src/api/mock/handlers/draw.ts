@@ -6,6 +6,7 @@ import type { BracketMatch } from '../../../contract/rules';
 import { PARTNER_FORMATS, makeGroups, nextRound, swapEntries } from '../../../lib/draw';
 import { type Ctx, audit, categoryOf, emit, entryOf, fail, isOnCourt, isOrganiser, need, nextNumber } from '../ctx';
 import { voidMatch } from '../domain/play';
+import { venueInstant } from '../time';
 import { EMPTY_BRACKET, bracketOf, downstreamOf, drawOf, groupTables, playedRounds, playoffTies, roundOfSlot, stageOf, syncBracket } from '../domain/tables';
 import { entryNameById, phaseOf } from '../views';
 
@@ -202,11 +203,13 @@ export const draw: Handlers<'draw'> = {
     const partner = PARTNER_FORMATS.includes(format);
     const entryById = (id: string) => need(db.entries.find((e) => e.id === id), `entry ${id}`);
     const rules = partner ? { ...category.rules, format: 'doubles' as const } : category.rules;
-    // Each wave fills the courts; the round starts now (to the next 5 minutes) or when the last round's matches end.
+    // Each wave fills the courts; the round starts now (to the next 5 minutes) or when the last round's matches end,
+    // and never before the first match time of the tournament's first day (a round made in advance).
     const minutes = tournament.format.matchMinutes;
     const step = 5 * 60_000;
     const lastStart = Math.max(0, ...db.matches.filter((m) => m.categoryId === category.id).map((m) => Date.parse(m.scheduledAt)));
-    const start = Math.max(Math.ceil(ctx.now / step) * step, lastStart ? lastStart + minutes * 60_000 : 0);
+    const opening = venueInstant(tournament.startsOn, tournament.format.firstMatchTime, tournament.venue.timeZone);
+    const start = Math.max(Math.ceil(ctx.now / step) * step, opening, lastStart ? lastStart + minutes * 60_000 : 0);
     const courts = Math.max(1, tournament.courtCount);
     let number = db.matches.filter((m) => m.tournamentId === tournament.id).length;
     plan.matches.forEach((sides, i) => {

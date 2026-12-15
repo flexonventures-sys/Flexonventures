@@ -395,6 +395,9 @@ export const oc = {
     video: (has: boolean) => (has ? 'Promo video added' : 'No promo video'),
     featured: (on: boolean) => (on ? 'Featured in the home page slideshow' : 'Not featured on the home page'),
     category: (name: string, limit: string, fee: string) => `${name}, ${limit}, ${fee}`,
+    categoryFormat: (format: string, rounds: number | null) => (rounds ? `${format}, ${rounds} rounds` : format),
+    ownFormats: 'Each category plays its own format (under Categories)',
+    stageForRest: (stage: string) => `${stage} (for the categories without a format of their own)`,
     league: (teams: number, fee: string, min: number, max: number) => [
       `${teams} teams, ${fee} per team`,
       min === max ? `Teams of ${min} players` : `Teams of ${min} to ${max} players`,

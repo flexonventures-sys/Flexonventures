@@ -4,6 +4,7 @@
  */
 import type { EntryState, IneligibleReason } from '@/contract';
 import { isUnlimited } from './places';
+import { unitOf } from './sports';
 
 const DASH = '–';
 const pair = (a: number, b: number) => `${a}${DASH}${b}`;
@@ -144,6 +145,7 @@ export const matchCopy = {
   duration: 'Duration',
   minutes: (m: number) => `${m} min`,
   game: (n: number) => `Game ${n}`,
+  gameShort: (n: number) => `G${n}`,
   total: 'Games',
   format: 'Format',
   referee: 'Referee',
@@ -205,6 +207,33 @@ export const matchCopy = {
   form: 'Last five results',
 };
 
+/**
+ * Tennis and padel: the referee scores games and the engine's "game" is a set, so the match page counts sets and
+ * games, and a game won on the other side's serve is a break.
+ */
+const setWords: Partial<typeof matchCopy> = {
+  feed: 'Score feed',
+  lastN: (n: number) => `Last ${n} games`,
+  wholeGame: (set: number, n: number) => `Set ${set}, ${n} games`,
+  momentumGame: (set: number) => `Set ${set}`,
+  momentumNote: 'Tall bar: a game won on serve. Short bar: a break of serve.',
+  pointsOnServe: 'Games won on serve',
+  ralliesWon: 'Games won',
+  longestRun: 'Longest run of games',
+  sideOuts: 'Breaks of serve',
+  game: (n: number) => `Set ${n}`,
+  gameShort: (n: number) => `S${n}`,
+  total: 'Sets',
+  rallyTo: (name: string) => `Game to ${name}.`,
+  showAll: (n: number) => `Show all ${n} games`,
+  feedEmpty: 'No games yet.',
+  summaryGame: (set: number, name: string, a: number, b: number) => `Set ${set} to ${name}, ${pair(a, b)}`,
+  summaryRun: (n: number, name: string, mine: number, theirs: number) => `${n}-game run for ${name}, ${pair(mine, theirs)}`,
+};
+
+/** The match page's words for a match with these rules. */
+export const matchWords = (rules: Parameters<typeof unitOf>[0]): typeof matchCopy => (unitOf(rules) === 'set' ? { ...matchCopy, ...setWords } : matchCopy);
+
 export const entryStatusCopy: Record<EntryState, string> = {
   pending_payment: 'Payment not finished',
   pending_partner: 'Waiting for the partner',
@@ -228,6 +257,7 @@ export const entryCopy = {
   retry: 'Try again',
   notFound: 'This tournament does not exist.',
   closed: 'Entries are closed for this tournament.',
+  byInvitation: 'Teams enter this league by invitation: the organiser sends the registration link to each team owner.',
   inviteOnly: 'Team registration opens only from the link the organiser shares with team owners. This link is not valid any more: ask the organiser for the current one.',
   notOpen: (date: string) => `Entries open on ${date}.`,
   toTournament: 'Back to the tournament',

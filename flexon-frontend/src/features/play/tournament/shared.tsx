@@ -62,10 +62,12 @@ export function CategoryPicker({
   onChange: (id: string) => void;
   allowAll: boolean;
 }) {
+  // A league plays only its team category: the player registration next to it has no matches.
+  const shown = categories.some((c) => c.discipline === 'team') ? categories.filter((c) => c.discipline === 'team') : categories;
   return (
     <ChipRow accessibilityLabel={play.tournament.category} testID="category-picker" className="mb-4">
       {allowAll ? <Chip testID="cat-all" label={play.tournament.allCategories} selected={value === ALL} onPress={() => onChange(ALL)} /> : null}
-      {categories.map((c) => (
+      {shown.map((c) => (
         <Chip key={c.id} testID={`cat-${c.id}`} label={c.name} selected={value === c.id} onPress={() => onChange(c.id)} />
       ))}
     </ChipRow>

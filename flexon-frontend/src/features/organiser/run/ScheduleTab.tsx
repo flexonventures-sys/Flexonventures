@@ -278,6 +278,63 @@ function Draft({ tournament, show }: { tournament: TournamentView; show: Show })
   );
 }
 
+/** A league's schedule is its ties: once they are made, Publish puts them and the table on FLEXON PLAY. */
+function LeaguePublish({ tournament, show }: { tournament: TournamentView; show: Show }) {
+  const publish = useApiMutation('schedule', 'publish');
+  const [asking, setAsking] = useState(false);
+  const at = tournament.schedulePublishedAt;
+  if (at)
+    return (
+      <View className="mb-4 flex-row flex-wrap items-center gap-2" testID="schedule-published">
+        <Tag label={run.schedule.published} tone="ok" testID="schedule-state" />
+        <Text variant="label" tone="muted" numeric>
+          {run.schedule.publishedAt(`${formatDate(at)}, ${formatTime(at)}`)}
+        </Text>
+      </View>
+    );
+  return (
+    <View className="mb-4 gap-3" testID="league-publish">
+      <Note tone="warn">{run.league.notPublished}</Note>
+      <View className="flex-row">
+        <Button label={run.schedule.publish} variant="primary" size="sm" onPress={() => setAsking(true)} testID="schedule-publish" />
+      </View>
+      <Sheet
+        visible={asking}
+        variant="dialog"
+        onClose={() => setAsking(false)}
+        title={run.schedule.publishTitle}
+        testID="publish-sheet"
+        footer={
+          <Button
+            label={run.schedule.publishConfirm}
+            variant="primary"
+            fullWidth
+            loading={publish.isPending}
+            testID="publish-confirm"
+            onPress={() =>
+              publish.mutate(
+                { tournamentId: tournament.id },
+                {
+                  onSuccess: (p) => {
+                    setAsking(false);
+                    show(run.schedule.publishedCount(p.matchCount));
+                  },
+                  onError: (e) => {
+                    setAsking(false);
+                    show(reasonOf(e), 'live');
+                  },
+                },
+              )
+            }
+          />
+        }
+      >
+        <Text variant="body">{run.league.publishBody}</Text>
+      </Sheet>
+    </View>
+  );
+}
+
 function Published({ tournament, show }: { tournament: TournamentView; show: Show }) {
   const q = useApiInfiniteQuery('matches', 'list', { tournamentId: tournament.id, limit: 100 });
   const matches = useAll(q);
@@ -316,7 +373,13 @@ export default function ScheduleTab({ tournamentId }: { tournamentId: string }) 
   const { notice, show } = useNotice();
   if (t.isPending) return <Loading testID="schedule-loading" />;
   if (t.isError) return <Failed error={t.error} onRetry={() => void t.refetch()} />;
-  if (t.data.type === 'league') return <LeagueTies tournament={t.data} />;
+  if (t.data.type === 'league')
+    return (
+      <View>
+        <LeagueTies tournament={t.data} head={<LeaguePublish tournament={t.data} show={show} />} />
+        {notice}
+      </View>
+    );
   return (
     <View testID="schedule-tab">
       <TabHead title={run.schedule.title} />

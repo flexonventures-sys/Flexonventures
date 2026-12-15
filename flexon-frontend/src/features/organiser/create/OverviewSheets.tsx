@@ -8,6 +8,7 @@ import { View } from 'react-native';
 import { ApiFailure, useApiMutation, useApiQuery, type OutputOf } from '@/api/hooks';
 import { PARTNER_FORMAT_IDS, type FormatId } from '@/contract';
 import { oc } from '@/copy/organiser-create';
+import { NO_ENTRY_LIMIT } from '@/copy/places';
 import { formatDate } from '@/lib/format';
 import { Button, Chip, DateField, Field, Icon, Seg, Select, Sheet, Text } from '@/ui';
 
@@ -705,7 +706,8 @@ const rowOf = (c: TournamentView['categories'][number]): CategoryRow => ({
   feeUnit: c.feeUnit,
   formatId: c.formatId ?? null,
   rounds: c.formatRounds ? String(c.formatRounds) : '',
-  limit: String(c.maxEntries),
+  // A category with no limit shows a blank limit, as in the builder.
+  limit: c.maxEntries >= NO_ENTRY_LIMIT ? '' : String(c.maxEntries),
   fee: String(Math.round(c.feePaise / 100)),
   ceiling: c.ratingCeiling ? c.ratingCeiling.toFixed(2) : '',
   minAge: c.ageGroup?.minAge ? String(c.ageGroup.minAge) : '',
@@ -719,7 +721,7 @@ function rowErrors(rows: readonly CategoryRow[]): Record<string, string> {
   for (const c of rows) {
     const k = `cat.${c.key}`;
     if (!c.name.trim()) out[`${k}.name`] = e.categoryName;
-    if (!/^\d{1,3}$/.test(c.limit.trim()) || Number(c.limit) < 1) out[`${k}.limit`] = e.limit;
+    if (c.limit.trim() && (!/^\d{1,3}$/.test(c.limit.trim()) || Number(c.limit) < 1 || Number(c.limit) > NO_ENTRY_LIMIT)) out[`${k}.limit`] = e.limit;
     if (!/^\d{1,6}$/.test(c.fee.trim())) out[`${k}.fee`] = e.fee;
     if (ceilingOf(c.ceiling) === undefined) out[`${k}.ceiling`] = e.ceiling;
     const [min, max] = [ageOf(c.minAge), ageOf(c.maxAge)];
@@ -755,7 +757,7 @@ function CategoriesForm({ t, onDone }: { t: TournamentView; onDone: (message: st
             name: c.name.trim(),
             discipline: c.discipline,
             eligibility: c.eligibility,
-            maxEntries: Number(c.limit),
+            maxEntries: c.limit.trim() ? Number(c.limit) : NO_ENTRY_LIMIT,
             feePaise: Number(c.fee) * 100,
             feeUnit: c.feeUnit,
             isOffered: c.base?.isOffered ?? true,
@@ -817,7 +819,7 @@ function CategoriesForm({ t, onDone }: { t: TournamentView; onDone: (message: st
           </Row>
           {(c.base ?? first)?.discipline === 'team' ? null : (
             <>
-              <CategoryFormatFields c={c} onChange={(patch) => set(c.key, patch as Partial<CategoryRow>)} />
+              <CategoryFormatFields c={c} sport={t.sport} onChange={(patch) => set(c.key, patch as Partial<CategoryRow>)} />
               <EligibilityFields c={c} errors={errors} onChange={(patch) => set(c.key, patch)} />
             </>
           )}

@@ -33,6 +33,17 @@ describe('stats', () => {
     });
   });
 
+  it('with a serve that passes on a count (tennis, padel, table tennis) counts holds and breaks of serve', () => {
+    const tennis = rules({ scoring: 'rally', target: 6, bestOf: 3, format: 'singles', serveEvery: 1, goldenPointAt: 6 });
+    // Each tap is a game and the serve passes every game: the server wins every game here.
+    expect(stats(log('0101'), tennis)).toMatchObject({ pointsOnServe: [2, 2], sideOuts: [0, 0] });
+    // The receiver wins every game: four breaks.
+    expect(stats(log('1010'), tennis)).toMatchObject({ pointsOnServe: [0, 0], sideOuts: [2, 2] });
+    // Table tennis: two serves each; side 0 wins the four points, two on its serve and two on the other's.
+    const tt = rules({ scoring: 'rally', target: 11, bestOf: 5, format: 'singles', serveEvery: 2 });
+    expect(stats(log('0000'), tt)).toMatchObject({ pointsOnServe: [2, 0], sideOuts: [2, 0] });
+  });
+
   it('counts the game-winning point as a point won on serve (the prototype drops it)', () => {
     const s = stats(log('0'.repeat(11)), DOUBLES);
     expect(s.pointsOnServe).toEqual([11, 0]);

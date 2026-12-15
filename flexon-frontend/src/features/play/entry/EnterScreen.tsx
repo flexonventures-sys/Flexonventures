@@ -8,6 +8,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { useApiMutation, useApiQuery, useSession, type ApiFailure } from '@/api/hooks';
+import { formatCopy } from '@/copy/formats';
+import { play } from '@/copy/play';
 import { entryCopy } from '@/copy/play-match';
 import type { CategoryView, CodeRequest, EntryView, Order, Payment, RegistrationForm, TournamentView } from '@/contract';
 import { formatDate, formatDateRange, formatPhone } from '@/lib/format';
@@ -90,7 +92,7 @@ function EntryFlow({ tournamentId, only, inviteKey }: { tournamentId: string; on
           {t.name}
         </Text>
         <View className="mt-6">
-          <Empty icon="lock" message={asked?.isInviteOnly ? entryCopy.inviteOnly : entryCopy.closed} actionLabel={entryCopy.toTournament} onAction={() => router.push(`/play/t/${t.id}`)} />
+          <Empty icon="lock" message={asked?.isInviteOnly ? entryCopy.inviteOnly : t.categories.some((c) => c.isInviteOnly) ? entryCopy.byInvitation : entryCopy.closed} actionLabel={entryCopy.toTournament} onAction={() => router.push(`/play/t/${t.id}`)} />
         </View>
       </Screen>
     );
@@ -353,9 +355,15 @@ function CategoryStep({ categories, chosen, entered, onChoose, error, captainNot
                 className={cx('min-h-[132px] border-2 p-4', selected ? 'border-text bg-surface' : 'border-line', off && 'opacity-60')}
               >
                 <View className="flex-row items-start justify-between gap-3">
-                  <Text variant="body-strong" className="flex-1">
-                    {c.name}
-                  </Text>
+                  <View className="flex-1">
+                    <Text variant="body-strong">{c.name}</Text>
+                    {/* What kind of play and who may enter, before choosing (format, rating ceiling, age group). */}
+                    {c.formatId || c.ratingCeiling || c.ageGroup ? (
+                      <Text variant="meta" tone="muted" testID={`category-about-${c.id}`}>
+                        {[c.formatId ? formatCopy[c.formatId].name : null, play.tournament.eligible(c.ratingCeiling ?? null, c.ageGroup?.minAge ?? null, c.ageGroup?.maxAge ?? null) || null].filter(Boolean).join(' · ')}
+                      </Text>
+                    ) : null}
+                  </View>
                   <View className={cx('h-6 w-6 items-center justify-center rounded-full border-control', selected ? 'border-text bg-text' : 'border-outline')}>
                     {selected ? <Icon name="tick" size={14} tone="bg" strokeWidth={3} /> : null}
                   </View>

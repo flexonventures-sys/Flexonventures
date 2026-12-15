@@ -79,7 +79,7 @@ export const scorerCopy = {
   loading: 'Opening the scorer',
   title: (court: number, category: string) => `Court ${court}: ${category}`,
   courtOnly: (court: number) => `Court ${court}`,
-  sub: (round: string, earlier: string | null) => (earlier ? `${round}, earlier games ${earlier}` : `${round}, first game`),
+  sub: (round: string, earlier: string | null, unit: 'game' | 'set' = 'game') => (earlier ? `${round}, earlier ${unit}s ${earlier}` : `${round}, first ${unit}`),
   close: 'Scorer menu',
   closeOrganiser: 'Close the scorer',
   connection: (label: string) => `Connection: ${label}`,

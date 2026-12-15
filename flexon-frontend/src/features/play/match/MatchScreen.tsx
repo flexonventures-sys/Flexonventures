@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { useApiInfiniteQuery, useApiQuery } from '@/api/hooks';
-import { matchCopy } from '@/copy/play-match';
+import { matchCopy, matchWords } from '@/copy/play-match';
 import { matchFormatLine, unitOf } from '@/copy/sports';
 import type { FeedItem, MatchView } from '@/contract';
 import { summary as resultSummary, usesServerNumber } from '@/lib/scoring';
@@ -163,16 +163,16 @@ function MatchCentre({ matchId, tab }: { matchId: string; tab: string | null }) 
               ) : null}
               <View className="xl:flex-row xl:gap-10">
                 <View nativeID="section-momentum" className="min-w-0 xl:flex-1">
-                  <MomentumBlock items={feed.items} names={names} />
+                  <MomentumBlock items={feed.items} names={names} words={matchWords(match.rules)} byCount={match.rules.scoring === 'rally' && match.rules.serveEvery !== undefined} firstServer={match.firstServer} />
                 </View>
                 <View nativeID="section-stats" className="min-w-0 xl:flex-1">
                   <Section title={matchCopy.stats} note={matchCopy.versus(names[0], names[1])} testID="match-stats">
                     {stats.data ? (
                       <View>
-                        <StatCompare label={matchCopy.pointsOnServe} a={stats.data.pointsOnServe[0]} b={stats.data.pointsOnServe[1]} testID="stat-serve" />
-                        <StatCompare label={matchCopy.ralliesWon} a={stats.data.ralliesWon[0]} b={stats.data.ralliesWon[1]} testID="stat-rallies" />
-                        <StatCompare label={matchCopy.longestRun} a={stats.data.longestRun[0]} b={stats.data.longestRun[1]} testID="stat-run" />
-                        <StatCompare label={matchCopy.sideOuts} a={stats.data.sideOuts[0]} b={stats.data.sideOuts[1]} testID="stat-sideouts" />
+                        <StatCompare label={matchWords(match.rules).pointsOnServe} a={stats.data.pointsOnServe[0]} b={stats.data.pointsOnServe[1]} testID="stat-serve" />
+                        <StatCompare label={matchWords(match.rules).ralliesWon} a={stats.data.ralliesWon[0]} b={stats.data.ralliesWon[1]} testID="stat-rallies" />
+                        <StatCompare label={matchWords(match.rules).longestRun} a={stats.data.longestRun[0]} b={stats.data.longestRun[1]} testID="stat-run" />
+                        <StatCompare label={matchWords(match.rules).sideOuts} a={stats.data.sideOuts[0]} b={stats.data.sideOuts[1]} testID="stat-sideouts" />
                       </View>
                     ) : (
                       <Text variant="body-sm" tone="muted" testID="stats-waiting">
@@ -343,8 +343,13 @@ function Upcoming({ match, players }: { match: MatchView; players: string[][] })
 
 type Scope = 'last' | `g${number}`;
 
-function MomentumBlock({ items, names }: { items: readonly FeedItem[]; names: readonly [string, string] }) {
+function MomentumBlock({ items, names, words, byCount, firstServer }: { items: readonly FeedItem[]; names: readonly [string, string]; words: typeof matchCopy; byCount: boolean; firstServer: 0 | 1 }) {
   const rallies = useMemo(() => [...items].reverse().filter((i) => i.event.type === 'rally' && i.state.note !== 'ignored'), [items]);
+  // Where the serve passes on a count, a tall bar is a rally won by the side that served it (the server before it).
+  const servedBy = useMemo(() => {
+    const ordered = [...items].reverse();
+    return new Map(ordered.map((it, i) => [it.event.clientId, ordered[i - 1]?.state.server ?? firstServer]));
+  }, [items, firstServer]);
   const gameCount = Math.max(1, ...rallies.map(gameOfItem));
   const [scope, setScope] = useState<Scope>('last');
   // The newest bar grows in only when a rally arrived (previous value kept in state, React's pattern).
@@ -353,11 +358,11 @@ function MomentumBlock({ items, names }: { items: readonly FeedItem[]; names: re
   const grew = count.grew;
 
   const shown = scope === 'last' ? rallies.slice(-MOMENTUM_LAST) : rallies.filter((i) => `g${gameOfItem(i)}` === scope);
-  const strip: MomentumRally[] = shown.map((i) => ({ winner: sideKey(i.event.type === 'rally' ? i.event.winner : 0), point: i.state.note === 'point' || i.state.note === 'side_out_point' }));
-  const options = [{ value: 'last' as Scope, label: matchCopy.momentumLast }, ...Array.from({ length: gameCount }, (_, g) => ({ value: `g${g + 1}` as Scope, label: matchCopy.momentumGame(g + 1) }))];
+  const strip: MomentumRally[] = shown.map((i) => ({ winner: sideKey(i.event.type === 'rally' ? i.event.winner : 0), point: byCount ? i.event.type === 'rally' && servedBy.get(i.event.clientId) === i.event.winner : i.state.note === 'point' || i.state.note === 'side_out_point' }));
+  const options = [{ value: 'last' as Scope, label: matchCopy.momentumLast }, ...Array.from({ length: gameCount }, (_, g) => ({ value: `g${g + 1}` as Scope, label: words.momentumGame(g + 1) }))];
 
   return (
-    <Section title={matchCopy.momentum} noteTestID="momentum-note" note={scope === 'last' ? matchCopy.lastN(Math.min(MOMENTUM_LAST, rallies.length)) : matchCopy.wholeGame(Number(scope.slice(1)), shown.length)} testID="match-momentum">
+    <Section title={matchCopy.momentum} noteTestID="momentum-note" note={scope === 'last' ? words.lastN(Math.min(MOMENTUM_LAST, rallies.length)) : words.wholeGame(Number(scope.slice(1)), shown.length)} testID="match-momentum">
       {options.length > 1 ? (
         <View className="mb-3 max-w-[420px]">
           <Seg options={options} value={scope} onChange={setScope} accessibilityLabel={matchCopy.momentumScope} testID="momentum-scope" />
@@ -365,11 +370,11 @@ function MomentumBlock({ items, names }: { items: readonly FeedItem[]; names: re
       ) : null}
       {strip.length > 0 ? (
         <View testID="momentum-strip">
-          <MomentumStrip rallies={strip} a={names[0]} b={names[1]} animateLast={grew && scope === 'last'} />
+          <MomentumStrip rallies={strip} a={names[0]} b={names[1]} animateLast={grew && scope === 'last'} legend={words === matchCopy ? undefined : words.momentumNote} />
         </View>
       ) : (
         <Text variant="body-sm" tone="muted">
-          {matchCopy.feedEmpty}
+          {words.feedEmpty}
         </Text>
       )}
     </Section>
@@ -380,6 +385,7 @@ type Line = { key: string; kind: 'rally' | 'game'; call: string; text: string; o
 
 function FeedBlock({ match, items, names, isPending, offline }: { match: MatchView; items: readonly FeedItem[]; names: readonly [string, string]; isPending: boolean; offline: boolean }) {
   const [all, setAll] = useState(false);
+  const words = matchWords(match.rules);
   const oldestFirst = useMemo(() => [...items].reverse(), [items]);
   const summaryItems = useMemo(() => summarise(oldestFirst.map((i) => i.event), match.rules, names, { firstServer: match.firstServer }), [oldestFirst, match.rules, match.firstServer, names]);
 
@@ -396,10 +402,10 @@ function FeedBlock({ match, items, names, isPending, offline }: { match: MatchVi
         out.push({ rally: oldestFirst.length - 1 - i, line: { key: `${item.event.clientId}-${s.kind}`, kind: 'game', call: s.kind === 'match' ? matchCopy.final : summaryCall(s), text: s.text, time } }),
       );
       const before = oldestFirst[i - 1]?.state.points ?? ([0, 0] as const);
-      out.push({ rally: oldestFirst.length - 1 - i, line: feedLine(item, before, names, time) });
+      out.push({ rally: oldestFirst.length - 1 - i, line: feedLine(item, before, names, time, words) });
     }
     return out;
-  }, [oldestFirst, summaryItems, names]);
+  }, [oldestFirst, summaryItems, names, words]);
 
   // A row is new when it arrives after the first paint (previous keys kept in state, React's pattern).
   const keys = lines.map((l) => l.line.key).join('|');
@@ -415,14 +421,14 @@ function FeedBlock({ match, items, names, isPending, offline }: { match: MatchVi
   const rallyCount = oldestFirst.length;
 
   return (
-    <Section title={matchCopy.feed} note={matchCopy.newestFirst} testID="match-feed">
+    <Section title={words.feed} note={matchCopy.newestFirst} testID="match-feed">
       {isPending ? (
         <Text variant="body-sm" tone="muted" role="status" testID="feed-waiting">
           {offline ? matchCopy.backOnline : matchCopy.loading}
         </Text>
       ) : lines.length === 0 ? (
         <Text variant="body-sm" tone="muted">
-          {matchCopy.feedEmpty}
+          {words.feedEmpty}
         </Text>
       ) : (
         <View testID="feed-rows" className="border-t border-line">
@@ -433,7 +439,7 @@ function FeedBlock({ match, items, names, isPending, offline }: { match: MatchVi
       )}
       {rallyCount > FEED_SHOWN ? (
         <View className="mt-3 self-start">
-          <Button label={all ? matchCopy.showFewer : matchCopy.showAll(rallyCount)} variant="ghost" size="sm" onPress={() => setAll((v) => !v)} testID="feed-show-all" />
+          <Button label={all ? matchCopy.showFewer : words.showAll(rallyCount)} variant="ghost" size="sm" onPress={() => setAll((v) => !v)} testID="feed-show-all" />
         </View>
       ) : null}
     </Section>
@@ -441,12 +447,12 @@ function FeedBlock({ match, items, names, isPending, offline }: { match: MatchVi
 }
 
 /** One feed row for one event of the log: rallies, time-outs with their kind, penalties with the point change. */
-function feedLine(item: FeedItem, before: readonly [number, number], names: readonly [string, string], time: string): Line {
+function feedLine(item: FeedItem, before: readonly [number, number], names: readonly [string, string], time: string, words: typeof matchCopy = matchCopy): Line {
   const { event, state } = item;
   const base = { key: event.clientId, kind: 'rally' as const, call: state.call, time };
   switch (event.type) {
     case 'rally':
-      return { ...base, text: matchCopy.rallyTo(names[event.winner]), outcome: state.note ? (matchCopy.outcome as Record<string, string>)[state.note] : undefined };
+      return { ...base, text: words.rallyTo(names[event.winner]), outcome: state.note ? (matchCopy.outcome as Record<string, string>)[state.note] : undefined };
     case 'timeout': {
       const kind = matchCopy.rules.timeoutKind[event.kind ?? 'standard'] ?? matchCopy.timeoutBy(names[event.side]);
       return { ...base, text: matchCopy.timeoutOf(kind, names[event.side]), outcome: state.note === 'timeout_refused' ? matchCopy.outcome.timeout_refused : undefined };

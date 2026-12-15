@@ -28,6 +28,11 @@ export function stats(
   opts: ReplayOptions = {},
 ): MatchStats {
   const { states, final } = replay(events, rules, opts);
+  // Where the serve passes on a count (table tennis, tennis, padel) the notes follow the rotation, not who served:
+  // a rally is won on serve when its winner served it, and one won on the other side's serve is a break.
+  const byCount = rules.scoring === 'rally' && rules.serveEvery !== undefined;
+  const firstServer = replay([], rules, opts).final.server;
+  const breaks: Pair = [0, 0];
   const ralliesWon: Pair = [0, 0];
   const pointsOnServe: Pair = [0, 0];
   const longestRun: Pair = [0, 0];
@@ -39,7 +44,11 @@ export function stats(
     if (event.type !== 'rally' || note === 'ignored') return;
     const side = event.winner;
     ralliesWon[side] += 1;
-    if (note === 'point') pointsOnServe[side] += 1;
+    if (byCount) {
+      const served = (i > 0 ? states[i - 1]?.server : undefined) ?? firstServer;
+      if (served === side) pointsOnServe[side] += 1;
+      else breaks[side] += 1;
+    } else if (note === 'point') pointsOnServe[side] += 1;
     run = side === runSide ? run + 1 : 1;
     runSide = side;
     longestRun[side] = Math.max(longestRun[side], run);
@@ -49,5 +58,5 @@ export function stats(
   const live: Pair = final.matchOver ? [0, 0] : final.points;
   const points = final.games.reduce<Pair>((sum, g) => [sum[0] + g[0], sum[1] + g[1]], live);
 
-  return { ralliesWon, points, pointsOnServe, longestRun, sideOuts: final.sideOuts };
+  return { ralliesWon, points, pointsOnServe, longestRun, sideOuts: byCount ? breaks : final.sideOuts };
 }

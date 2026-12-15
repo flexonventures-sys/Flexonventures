@@ -228,7 +228,7 @@ export function BracketTab({ t, category, onCategory }: { t: TournamentView; cat
     );
   else if (q.isPending) body = <Skeleton rows={3} />;
   else if (q.isError) body = <ErrorState error={q.error} onRetry={onChange} />;
-  else if (q.data.rounds.length === 0) body = <Message testID="no-knockout" text={play.tournament.noKnockout} />;
+  else if (q.data.rounds.length === 0) body = <Message testID="no-knockout" text={isLeague ? play.tournament.playoffsLater : play.tournament.noKnockout} />;
   else {
     const total = q.data.rounds.length;
     const liveById = new Map((live.data?.items ?? []).map((m) => [m.id as string, m]));

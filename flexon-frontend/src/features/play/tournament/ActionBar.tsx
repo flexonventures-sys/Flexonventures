@@ -28,7 +28,7 @@ export function ActionBar({ t }: { t: TournamentView }) {
             {fee(a.feeFromPaise, a.feeUnit)}
           </Text>
           <Text variant="meta" tone="muted" testID="action-places">
-            {`${play.tournament.actionPlaces(a.placesLeft)}, ${play.tournament.actionCloses(formatDate(a.closesAt))}`}
+            {`${play.tournament.actionPlaces(a.placesLeft, t.type === 'league' ? undefined : t.places.max)}, ${play.tournament.actionCloses(formatDate(a.closesAt))}`}
           </Text>
         </View>
         <Button

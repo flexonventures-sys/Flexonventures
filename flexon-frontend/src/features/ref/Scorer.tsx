@@ -123,7 +123,7 @@ export function Scorer({ matchId, fallback, court, session, next, onLogOut, logg
   const rules = match.rules;
   const names: [string, string] = [sideName(match, 0), sideName(match, 1)];
   const title = copy.title(court, match.categoryName);
-  const sub = copy.sub(roundText(match.round), score ? earlierGames(score) : null);
+  const sub = copy.sub(roundText(match.round), score ? earlierGames(score) : null, unitOf(match.rules));
   const status = completed && q.status !== 'conflict' ? null : q.status;
   const headerWith = (extra?: React.ReactNode) => (
     <Header title={title} sub={sub} status={status} onMenu={() => setSheet('menu')} menuLabel={isReferee ? copy.close : copy.closeOrganiser} extra={extra} />

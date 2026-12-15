@@ -134,14 +134,36 @@ export default function DrawTab({ tournamentId }: { tournamentId: string }) {
   const t = useTournament(tournamentId);
   if (t.isPending) return <Loading testID="draw-loading" />;
   if (t.isError) return <Failed error={t.error} onRetry={() => void t.refetch()} />;
-  if (t.data.type === 'league') return <LeagueDraw tournament={t.data} />;
+  if (t.data.type === 'league') return <LeagueDraw tournament={t.data} gate={<EntriesGate tournament={t.data} />} />;
   return <CategoryDraws tournament={t.data} />;
+}
+
+/** While entries are open nothing can be drawn: the note and the Close entries button (null once closed). */
+function EntriesGate({ tournament }: { tournament: TournamentView }) {
+  const close = useApiMutation('tournaments', 'setEntriesClosed');
+  const { notice, show } = useNotice();
+  if (tournament.entryPhase === 'closed') return notice;
+  return (
+    <View testID="draw-gate" className="mb-4 gap-3">
+      <Note tone="warn">{run.draw.closedGate}</Note>
+      <View className="flex-row">
+        <Button
+          label={run.draw.closeEntries}
+          variant="primary"
+          size="sm"
+          loading={close.isPending}
+          onPress={() => close.mutate({ tournamentId: tournament.id, isClosed: true }, { onSuccess: () => show(run.draw.closed), onError: (e) => show(reasonOf(e), 'live') })}
+          testID="close-entries"
+        />
+      </View>
+      {notice}
+    </View>
+  );
 }
 
 function CategoryDraws({ tournament }: { tournament: TournamentView }) {
   const [categoryId, setCategoryId] = useCategory(tournament.categories);
   const category = tournament.categories.find((c) => c.id === categoryId) ?? null;
-  const close = useApiMutation('tournaments', 'setEntriesClosed');
   const { notice, show } = useNotice();
   const [printing, setPrinting] = useState(false);
   const open = tournament.entryPhase !== 'closed';
@@ -149,21 +171,7 @@ function CategoryDraws({ tournament }: { tournament: TournamentView }) {
   return (
     <View testID="draw-tab">
       <TabHead title={run.draw.title} trailing={<Button label={run.draw.print} size="sm" variant="outline" onPress={() => setPrinting(true)} testID="print-draw" />} />
-      {open ? (
-        <View testID="draw-gate" className="mb-4 gap-3">
-          <Note tone="warn">{run.draw.closedGate}</Note>
-          <View className="flex-row">
-            <Button
-              label={run.draw.closeEntries}
-              variant="primary"
-              size="sm"
-              loading={close.isPending}
-              onPress={() => close.mutate({ tournamentId: tournament.id, isClosed: true }, { onSuccess: () => show(run.draw.closed), onError: (e) => show(reasonOf(e), 'live') })}
-              testID="close-entries"
-            />
-          </View>
-        </View>
-      ) : null}
+      <EntriesGate tournament={tournament} />
       <CategoryPicker categories={tournament.categories} value={categoryId} onChange={setCategoryId} count={(c) => String(c.places.taken)} />
       {category ? <CategoryDraw key={category.id} tournament={tournament} category={category} locked={open} show={show} /> : null}
       {printing ? <PrintDraw tournament={tournament} onClose={() => setPrinting(false)} /> : null}
@@ -196,7 +204,7 @@ function CategoryDraw({ tournament, category, locked, show }: { tournament: Tour
   if (drawQ.isError) return <Failed error={drawQ.error} onRetry={() => void drawQ.refetch()} />;
   const confirmed = draw?.status === 'confirmed';
   // The builder's step 4 (groups, who goes through, third place) when the tournament is played in groups; else the format's own.
-  const set = tournament.format.stage === 'groups' ? null : own;
+  const set = tournament.format.stage === 'groups' && own?.id !== 'box_league' ? null : own;
   const g: Count = groups ?? (draw?.groupCount as Count | undefined) ?? set?.groupCount ?? (tournament.format.groupCount as Count);
   const q: Count = through ?? (draw?.qualifiersPerGroup as Count | undefined) ?? set?.qualifiersPerGroup ?? (tournament.format.qualifiersPerGroup === 4 ? 2 : (tournament.format.qualifiersPerGroup as Count));
   const tp: Third = third ?? draw?.thirdPlace ?? own?.thirdPlace ?? tournament.format.thirdPlace ?? 'none';

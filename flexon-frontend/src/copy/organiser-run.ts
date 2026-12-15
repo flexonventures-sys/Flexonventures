@@ -313,6 +313,8 @@ export const run = {
     v: 'v',
     completedAt: (a: number, b: number) => `Completed ${a}–${b}`,
     resultNote: 'A tie result comes from its confirmed matches only.',
+    notPublished: 'Not on FLEXON PLAY yet: publish the schedule once the ties and their times are right. The league table goes up with it.',
+    publishBody: 'The ties and their times go up on FLEXON PLAY with the league table. Team owners and followers get an alert that the schedule is out.',
     table: 'League table',
     tieBreaks: 'Level on points: head to head among all tied teams, then point difference, then head-to-head point difference, then point difference against the next team, then points scored (official rule 15.B.4).',
     playoffs: 'Playoffs',

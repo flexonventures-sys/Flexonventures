@@ -26,6 +26,8 @@ export type MomentumStripProps = {
   b: string;
   /** The newest bar grows in. */
   animateLast?: boolean;
+  /** The line under the strip; tennis and padel count games and breaks. Default: points and side outs. */
+  legend?: string;
   testID?: string;
 };
 
@@ -33,7 +35,7 @@ export type MomentumStripProps = {
  * Momentum: one bar per rally in two lanes around a net line, court blue above
  * for side A and text colour below for side B. A tall bar is a point.
  */
-export function MomentumStrip({ rallies, a, b, animateLast = false, testID }: MomentumStripProps) {
+export function MomentumStrip({ rallies, a, b, animateLast = false, legend, testID }: MomentumStripProps) {
   const reduced = useReducedMotion();
   const pointsA = rallies.filter((r) => r.winner === 'a' && r.point).length;
   const pointsB = rallies.filter((r) => r.winner === 'b' && r.point).length;
@@ -81,7 +83,7 @@ export function MomentumStrip({ rallies, a, b, animateLast = false, testID }: Mo
           </Text>
         </View>
         <Text variant="meta" tone="muted">
-          {kit.momentum.legend}
+          {legend ?? kit.momentum.legend}
         </Text>
       </View>
     </View>
