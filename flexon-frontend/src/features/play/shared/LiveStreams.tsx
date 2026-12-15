@@ -17,15 +17,14 @@ import { Band, Icon, SectionHead, Tag, Text, cx } from '@/ui';
 
 import { Wrap } from './ui';
 
-/** The privacy-enhanced YouTube player (the only frame the web app's CSP allows) for a video or a channel's live. */
+/** The privacy-enhanced YouTube player (the only frame the web app's CSP allows). */
 export function embedUrlOf(source: YouTubeSource, muted: boolean): string {
-  const base = source.kind === 'video' ? `https://www.youtube-nocookie.com/embed/${source.id}?` : `https://www.youtube-nocookie.com/embed/live_stream?channel=${source.id}&`;
-  return `${base}autoplay=1&playsinline=1&rel=0${muted ? '&mute=1' : ''}`;
+  return `https://www.youtube-nocookie.com/embed/${source.id}?autoplay=1&playsinline=1&rel=0${muted ? '&mute=1' : ''}`;
 }
 
 /** The same video on YouTube itself, for native and for "Watch on YouTube". */
 export function watchUrlOf(source: YouTubeSource): string {
-  return source.kind === 'video' ? `https://www.youtube.com/watch?v=${source.id}` : `https://www.youtube.com/channel/${source.id}/live`;
+  return `https://www.youtube.com/watch?v=${source.id}`;
 }
 
 /**

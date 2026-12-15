@@ -622,12 +622,12 @@ Every view of the web app reads and writes through one typed client, `ApiClient`
   - Backend: Table: `site_ticker_items` ordered by `position`, every row. Access: organiser role (`select` with `is_organiser()`). Realtime: `site:home` (`ticker`).
 - **`site.updateTickerSettings`** Saves the whole order of messages and fact switches and answers it. Each fact once, each message id once, at most 20 messages of 1 to 120 characters, an end after its start (`validation` naming the field, as `items.2.endsAt`). Logged (`ticker_edit`, before and after) and told on `site:home` (`ticker`). Safe to repeat: the same order is no change and logs nothing. Organiser only.
   - Backend: RPC `update_site_ticker(items jsonb)` (security definer): checks the order (each fact once, messages unique, ends after starts), replaces the rows of `site_ticker_items` in one statement, and writes `audit_log` (`ticker_edit`, before and after) when anything changed. Access: organiser role (`is_organiser()`). Realtime: `site:home` (`ticker`, from the table's trigger).
-- **`site.getLiveStreams`** Live on PLAY: the YouTube videos FLEXON PLAY's home plays now, in the organiser's order, each as a video or channel id (never the pasted link). Empty while the switch is off or no video is on. Anyone, no login.
-  - Backend: RPC `site_live_streams()` (security definer, stable): reads `site_live_stream_settings.is_on` and, when on, the enabled rows of `site_live_streams` in `position` order, each as its parsed `source` (video or channel id), never the raw link. Access: anyone (`execute` for `anon` and `authenticated`; the tables are organiser only). Realtime: `site:home` (`streams`).
+- **`site.getLiveStreams`** Live on PLAY: the YouTube videos FLEXON PLAY's home plays now, in the organiser's order, each as a video id (never the pasted link). Empty while the switch is off or no video is on. Anyone, no login.
+  - Backend: RPC `site_live_streams()` (security definer, stable): reads `site_live_stream_settings.is_on` and, when on, the enabled rows of `site_live_streams` in `position` order, each as its parsed `source` (the video id), never the raw link. Access: anyone (`execute` for `anon` and `authenticated`; the tables are organiser only). Realtime: `site:home` (`streams`).
 - **`site.getLiveStreamSettings`** Live on PLAY as the organiser set it: the switch and every video (on or off), in order. Organiser only.
   - Backend: Tables: `site_live_stream_settings` (one row: `is_on`, `updated_at`) and `site_live_streams` ordered by `position`, every row. Access: organiser role (`select` with `is_organiser()`). Realtime: `site:home` (`streams`).
 - **`site.updateLiveStreamSettings`** Saves the switch and the whole list of videos and answers it. At most 6 videos, each id once, a title of 2 to 60 characters, a link YouTube can play (`validation` naming the field, as `streams.1.url`). Logged (`site_edit`, before and after) and told on `site:home` (`streams`). Safe to repeat: the same list is no change. Organiser only.
-  - Backend: RPC `update_site_live_streams(is_on, streams jsonb)` (security definer): checks at most 6, ids unique, titles 2 to 60 characters and each link a YouTube video or channel link, replaces the rows in one statement, and writes `audit_log` (`site_edit`, before and after) when anything changed. Access: organiser role (`is_organiser()`). Realtime: `site:home` (`streams`, from the tables' trigger).
+  - Backend: RPC `update_site_live_streams(is_on, streams jsonb)` (security definer): checks at most 6, ids unique, titles 2 to 60 characters and each link a YouTube video link, replaces the rows in one statement, and writes `audit_log` (`site_edit`, before and after) when anything changed. Access: organiser role (`is_organiser()`). Realtime: `site:home` (`streams`, from the tables' trigger).
 
 ### guide
 
@@ -4347,7 +4347,10 @@ string
 #### `YouTubeSource`
 
 ```ts
-{ kind: 'video'; id: string } | { kind: 'channel'; id: string }
+{
+  kind: 'video';
+  id: string;
+}
 ```
 
 ### Engine shapes

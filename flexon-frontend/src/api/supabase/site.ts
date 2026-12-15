@@ -56,7 +56,7 @@ export const site = {
   },
   /**
    * RPC `site_live_streams()` (security definer, stable): reads `site_live_stream_settings.is_on` and, when on, the
-   * enabled rows of `site_live_streams` in `position` order, each as its parsed `source` (video or channel id), never
+   * enabled rows of `site_live_streams` in `position` order, each as its parsed `source` (the video id), never
    * the raw link. Access: anyone (`execute` for `anon` and `authenticated`; the tables are organiser only).
    * Realtime: `site:home` (`streams`).
    */
@@ -72,7 +72,7 @@ export const site = {
   },
   /**
    * RPC `update_site_live_streams(is_on, streams jsonb)` (security definer): checks at most 6, ids unique, titles 2 to
-   * 60 characters and each link a YouTube video or channel link, replaces the rows in one statement, and writes
+   * 60 characters and each link a YouTube video link, replaces the rows in one statement, and writes
    * `audit_log` (`site_edit`, before and after) when anything changed. Access: organiser role (`is_organiser()`).
    * Realtime: `site:home` (`streams`, from the tables' trigger).
    */

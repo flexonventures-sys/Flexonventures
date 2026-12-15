@@ -813,8 +813,8 @@ export const apiSpec = {
      */
     updateTickerSettings: write(UpdateTickerSettingsInputSchema, TickerSettingsSchema, organiser),
     /**
-     * Live on PLAY: the YouTube videos FLEXON PLAY's home plays now, in the organiser's order, each as a video or channel
-     * id (never the pasted link). Empty while the switch is off or no video is on. Anyone, no login.
+     * Live on PLAY: the YouTube videos FLEXON PLAY's home plays now, in the organiser's order, each as a video id
+     * (never the pasted link). Empty while the switch is off or no video is on. Anyone, no login.
      */
     getLiveStreams: read(None, SiteLiveStreamsSchema, anyone),
     /** Live on PLAY as the organiser set it: the switch and every video (on or off), in order. Organiser only. */

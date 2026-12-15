@@ -189,20 +189,19 @@ export type SiteTicker = z.infer<typeof SiteTickerSchema>;
 export const LIVE_STREAMS_MAX = 6;
 export const LIVE_STREAM_TITLE_MAX = 60;
 
-/** What a link plays: one video (a live or a recording), or a channel's current live stream. */
-export const YouTubeSourceSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('video'), id: z.string().regex(/^[\w-]{11}$/) }),
-  z.object({ kind: z.literal('channel'), id: z.string().regex(/^UC[\w-]{22}$/) }),
-]);
+/**
+ * What a link plays: one video (a live or a recording). Channel links are not taken: YouTube's channel-live embed
+ * answers "This video is unavailable" (checked Dec 2026), so the organiser pastes the live video's own link.
+ */
+export const YouTubeSourceSchema = z.object({ kind: z.literal('video'), id: z.string().regex(/^[\w-]{11}$/) });
 export type YouTubeSource = z.infer<typeof YouTubeSourceSchema>;
 
 const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be', 'www.youtu.be']);
 const VIDEO_ID = /^[\w-]{11}$/;
-const CHANNEL_ID = /^UC[\w-]{22}$/;
 
 /**
- * What a pasted YouTube link plays, or null: `youtu.be/ID`, `watch?v=ID`, `/live/ID`, `/embed/ID`, `/shorts/ID`,
- * or a channel's `/channel/UC…` (its live stream). A `/@handle` link names no video, so it is null.
+ * What a pasted YouTube link plays, or null: `youtu.be/ID`, `watch?v=ID`, `/live/ID`, `/embed/ID`, `/shorts/ID`.
+ * A channel (`/channel/UC…`) or `/@handle` link names no video, so it is null.
  */
 export function youtubeSourceOf(link: string): YouTubeSource | null {
   let url: URL;
@@ -217,7 +216,6 @@ export function youtubeSourceOf(link: string): YouTubeSource | null {
   if (url.hostname.toLowerCase().endsWith('youtu.be')) return video(parts[0]);
   if (parts[0] === 'watch') return video(url.searchParams.get('v'));
   if (parts[0] === 'live' || parts[0] === 'embed' || parts[0] === 'shorts' || parts[0] === 'v') return video(parts[1]);
-  if (parts[0] === 'channel' && parts[1] && CHANNEL_ID.test(parts[1])) return { kind: 'channel', id: parts[1] };
   return null;
 }
 

@@ -19,12 +19,11 @@ describe('youtubeSourceOf', () => {
     ['https://youtu.be/abcdefghijk?si=x', { kind: 'video', id: 'abcdefghijk' }],
     ['https://www.youtube.com/embed/abcdefghijk', { kind: 'video', id: 'abcdefghijk' }],
     ['https://www.youtube.com/shorts/abcdefghijk', { kind: 'video', id: 'abcdefghijk' }],
-    ['https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv/live', { kind: 'channel', id: 'UCabcdefghijklmnopqrstuv' }],
   ])('reads %s', (link, source) => {
     expect(youtubeSourceOf(link)).toEqual(source);
   });
 
-  it.each(['http://youtube.com/watch?v=abcdefghijk', 'https://www.youtube.com/@flexon/live', 'https://vimeo.com/123', 'https://youtube.com.evil.example/watch?v=abcdefghijk', 'https://youtu.be/short', 'not a link'])(
+  it.each(['http://youtube.com/watch?v=abcdefghijk', 'https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv/live', 'https://www.youtube.com/@flexon/live', 'https://vimeo.com/123', 'https://youtube.com.evil.example/watch?v=abcdefghijk', 'https://youtu.be/short', 'not a link'])(
     'refuses %s',
     (link) => {
       expect(youtubeSourceOf(link)).toBeNull();
@@ -60,7 +59,7 @@ describe('site.updateLiveStreamSettings', () => {
     await mock.organiser();
     const heard: string[] = [];
     mock.api.realtime.subscribe('site:home', (event) => heard.push(event.type));
-    const streams = [stream(), stream({ id: 'live-court-2', title: 'Court 2', url: 'https://youtu.be/bcdefghijkl', enabled: false }), stream({ id: 'live-channel', title: 'FLEXON channel', url: 'https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv/live' })];
+    const streams = [stream(), stream({ id: 'live-court-2', title: 'Court 2', url: 'https://youtu.be/bcdefghijkl', enabled: false }), stream({ id: 'live-court-3', title: 'Court 3', url: 'https://youtube.com/watch?v=cdefghijklm' })];
     const saved = await must(mock.api.site.updateLiveStreamSettings({ isOn: true, streams: streams as never }));
     expect(saved).toMatchObject({ isOn: true, updatedAt: NOON });
     expect(saved.streams).toHaveLength(3);
@@ -69,7 +68,7 @@ describe('site.updateLiveStreamSettings', () => {
     expect(await must(mock.api.site.getLiveStreams())).toEqual({
       streams: [
         { id: 'live-court-1', title: 'Court 1 live', source: { kind: 'video', id: 'abcdefghijk' } },
-        { id: 'live-channel', title: 'FLEXON channel', source: { kind: 'channel', id: 'UCabcdefghijklmnopqrstuv' } },
+        { id: 'live-court-3', title: 'Court 3', source: { kind: 'video', id: 'cdefghijklm' } },
       ],
     });
     await must(mock.api.site.updateLiveStreamSettings({ isOn: true, streams: streams as never }));
