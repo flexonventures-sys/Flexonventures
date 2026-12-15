@@ -179,3 +179,55 @@ export function MoveMatchSheet({ tournament, match, onClose, onDone }: { tournam
     </Sheet>
   );
 }
+
+/** A league tie (production): its matches and lineup window move with it, and both owners are alerted. */
+export function MoveTieSheet({ tournament, tie, title, onClose, onDone }: { tournament: TournamentView; tie: { id: string; startsAt: string; court: number }; title: string; onClose: () => void; onDone: (m: string) => void }) {
+  const [pick, setPick] = useState<Slot>({ date: venueDate(tie.startsAt), clock: venueClock(tie.startsAt), court: tie.court });
+  const startsAt = instantAt(pick.date, pick.clock);
+  const move = useApiMutation('teams', 'moveTie');
+  const same = startsAt === tie.startsAt && pick.court === tie.court;
+  const [error, setError] = useState<string | null>(null);
+  const go = () =>
+    move.mutate(
+      { tieId: tie.id, startsAt, court: pick.court },
+      {
+        onSuccess: (t) => {
+          onDone(run.move.moved(title, `${formatDate(t.startsAt)}, ${formatTime(t.startsAt)}, ${run.schedule.court(t.court)}`));
+          onClose();
+        },
+        onError: (e) => setError(e.code === 'schedule_clash' ? run.move.tieClash : reasonOf(e)),
+      },
+    );
+  return (
+    <Sheet
+      visible
+      onClose={onClose}
+      title={run.move.tieTitle}
+      testID="move-tie-sheet"
+      footer={<Button label={run.move.submit} variant="primary" fullWidth loading={move.isPending} disabled={same} onPress={go} testID="move-tie-submit" />}
+    >
+      <Text variant="body-strong" className="mb-1">
+        {title}
+      </Text>
+      <Text variant="meta" tone="muted" className="mb-4" numeric>
+        {`${formatDate(tie.startsAt)}, ${formatTime(tie.startsAt)}, ${run.schedule.court(tie.court)}`}
+      </Text>
+      <SlotPicker tournament={tournament} value={pick} onChange={(p) => (setPick(p), setError(null))} step={tournament.format.matchMinutes} first={tournament.format.firstMatchTime} />
+      <View className="mt-4" role="status">
+        {error ? (
+          <Note tone="warn" testID="move-tie-error">
+            {error}
+          </Note>
+        ) : same ? (
+          <Text variant="meta" tone="muted">
+            {run.move.nothing}
+          </Text>
+        ) : (
+          <Text variant="meta" tone="muted">
+            {run.move.tieAlerts}
+          </Text>
+        )}
+      </View>
+    </Sheet>
+  );
+}

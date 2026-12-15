@@ -94,10 +94,11 @@ export function PlayShell({ children }: { children: ReactNode }) {
         variant="play"
         testID="play-appbar"
         unread={isPlayer ? (unread.data?.unread ?? 0) : 0}
-        user={session ? { name: session.displayName, photoUrl: session.role === 'player' ? (me.data?.player.photoUrl ?? null) : null } : undefined}
+        user={session && isPlayer ? { name: session.displayName, photoUrl: session.role === 'player' ? (me.data?.player.photoUrl ?? null) : null } : undefined}
         onHome={() => router.navigate('/play')}
         onBell={() => router.navigate('/play/alerts')}
         onLogin={() => router.navigate('/play/login')}
+        onRegister={() => router.navigate('/play/register')}
         onAccount={() => router.navigate('/play/me')}
       />
       {update.isAvailable && !updateLater ? <UpdateBanner testID="play-update" onRefresh={update.apply} onDismiss={() => setUpdateLater(true)} /> : null}

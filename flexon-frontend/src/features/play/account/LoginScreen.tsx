@@ -1,6 +1,7 @@
 /**
- * Log in (PLAY-035, PLAY-036): one entry that asks for a mobile or an email and routes by the role the
- * session comes back with; the role picker below it is the fallback (Player, Team owner, Organiser or referee).
+ * Player log in and register (PLAY-035, PLAY-036). Play is for players only: each view has its own login, so a
+ * code asked for here is always a player's, and team owners, organisers and referees go to their own views.
+ * Register asks the name first; a mobile or email that already has an account just logs in.
  * Codes go by WhatsApp or SMS (only the channels the organiser left on) or by email.
  */
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
@@ -15,12 +16,11 @@ import { Button, Field, PhoneInput, Row, Screen, Seg, Text, useHydrated } from '
 
 import { PrivacyNotice } from '@/features/privacy/PrivacyNotice';
 
-import { RoleChoice } from '../../owner/RoleChoice';
-
 import { CodeStep } from './CodeStep';
 import { safeNext } from './next';
 
 type Method = 'mobile' | 'email';
+export type LoginMode = 'login' | 'register';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Where a fresh session goes: back to where the person came from, else the home of its role. */
@@ -34,6 +34,7 @@ export function homeOf(session: Session): Href {
 function refusal(error: ApiFailure): string {
   if (error.code === 'not_registered') return loginCopy.notRegistered;
   if (error.code === 'access_paused') return loginCopy.paused;
+  if (error.code === 'forbidden') return loginCopy.playersOnly;
   // A wait names the time it ends (D-C34): a destination locked after wrong codes, or too many requests.
   const retryAt = typeof error.params?.retryAt === 'string' ? formatTime(error.params.retryAt) : null;
   if (error.code === 'too_many_attempts') return retryAt ? loginCopy.lockedUntil(retryAt) : loginCopy.blocked;
@@ -43,7 +44,7 @@ function refusal(error: ApiFailure): string {
   return loginCopy.failed;
 }
 
-export function LoginScreen() {
+export function LoginScreen({ mode = 'login' }: { mode?: LoginMode }) {
   const router = useRouter();
   const hydrated = useHydrated();
   const params = useLocalSearchParams<{ next?: string }>();
@@ -53,33 +54,33 @@ export function LoginScreen() {
   const channels = useApiQuery('auth', 'getLoginChannels');
   const offered = channels.data?.channels ?? [];
   const mobileChannels = offered.filter((c): c is Exclude<LoginChannel, 'email'> => c !== 'email');
+  const registering = mode === 'register';
+  const words = registering ? loginCopy.register : null;
 
-  const [asPlayer, setAsPlayer] = useState(false);
   const [method, setMethod] = useState<Method>('mobile');
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
   const [chosen, setChosen] = useState<Exclude<LoginChannel, 'email'> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [request, setRequest] = useState<{ request: CodeRequest; at: number } | null>(null);
-  // A new mobile or email: the name for the profile is asked before the code is checked (D-C30).
+  // The name for the profile: asked first on Register, and before the code for a new mobile on Log in (D-C30).
   const [newName, setNewName] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
-  // NEW-002: a player who also owns a team chooses the role to act in.
-  const [choosing, setChoosing] = useState<Session | null>(null);
   const channel =
     chosen && mobileChannels.includes(chosen) ? chosen : (mobileChannels[0] ?? 'whatsapp');
+  const keepNext = next ? `?next=${encodeURIComponent(next)}` : '';
 
   const send = async () => {
     setError(null);
+    if (registering && !newName.trim()) return setNameError(loginCopy.newNameMissing);
     if (method === 'mobile' && !/^[6-9]\d{9}$/.test(mobile))
       return setError(loginCopy.mobileInvalid);
     if (method === 'email' && !EMAIL.test(email.trim())) return setError(loginCopy.emailInvalid);
-    const role = asPlayer ? ({ role: 'player' } as const) : {};
     try {
       const sent = await requestCode.mutateAsync(
         method === 'mobile'
-          ? { channel, mobile: `+91${mobile}`, ...role }
-          : { channel: 'email', email: email.trim(), ...role },
+          ? { channel, mobile: `+91${mobile}`, role: 'player' }
+          : { channel: 'email', email: email.trim(), role: 'player' },
       );
       setRequest({ request: sent, at: Date.now() });
     } catch (e) {
@@ -87,34 +88,15 @@ export function LoginScreen() {
     }
   };
 
-  const done = (s: Session) => {
-    if (!next && s.availableRoles.includes('player') && s.availableRoles.includes('owner'))
-      return setChoosing(s);
-    router.replace((next ?? homeOf(s)) as Href);
-  };
+  const done = (s: Session) => router.replace((next ?? homeOf(s)) as Href);
+  const asksName = registering || (request?.request.isNewAccount ?? false);
 
   return (
-    <Screen testID="login-screen" className="pb-16 pt-8">
+    <Screen testID={registering ? 'register-screen' : 'login-screen'} className="pb-16 pt-8">
       <View className="w-full max-w-[520px] self-center lg:self-start">
         <Text variant="title" heading={1}>
-          {asPlayer ? loginCopy.playerTitle : loginCopy.title}
+          {words ? words.title : loginCopy.playerTitle}
         </Text>
-        {asPlayer ? (
-          <View className="mt-2 self-start">
-            <Button
-              label={loginCopy.backToRoles}
-              icon="back"
-              variant="ghost"
-              size="sm"
-              onPress={() => {
-                setAsPlayer(false);
-                setRequest(null);
-                setError(null);
-              }}
-              testID="login-back-roles"
-            />
-          </View>
-        ) : null}
 
         {session && session.role === 'player' && !request ? (
           <View
@@ -133,14 +115,17 @@ export function LoginScreen() {
           </View>
         ) : null}
 
-        {choosing ? (
-          <RoleChoice session={choosing} />
-        ) : request ? (
+        {request ? (
           <View className="mt-6">
             <Text variant="card" heading={2} className="mb-3">
               {loginCopy.codeTitle}
             </Text>
-            {request.request.isNewAccount ? (
+            {registering && !request.request.isNewAccount ? (
+              <Text variant="body" tone="muted" className="mb-4" testID="register-known">
+                {loginCopy.register.known}
+              </Text>
+            ) : null}
+            {!registering && request.request.isNewAccount ? (
               <View className="mb-4">
                 <Field
                   label={loginCopy.newName}
@@ -160,14 +145,14 @@ export function LoginScreen() {
               key={request.request.id}
               request={request.request}
               receivedAt={request.at}
-              name={request.request.isNewAccount ? newName.trim() : undefined}
+              name={asksName && newName.trim() ? newName.trim() : undefined}
               needsName={request.request.isNewAccount}
               onMissingName={() => setNameError(loginCopy.newNameMissing)}
               channelName={loginCopy.channels[request.request.channel]}
               onRequest={(r) => setRequest({ request: r, at: Date.now() })}
               onVerified={done}
               onRenew={() => void send()}
-              submitLabel={loginCopy.verify}
+              submitLabel={words ? words.verify : loginCopy.verify}
             />
             <View className="mt-4 self-start">
               <Button
@@ -180,10 +165,24 @@ export function LoginScreen() {
             </View>
           </View>
         ) : (
-          <View className="mt-5 gap-4" testID="login-form">
+          <View className="mt-5 gap-4" testID={registering ? 'register-form' : 'login-form'}>
             <Text variant="body" tone="muted">
-              {loginCopy.intro}
+              {words ? words.intro : loginCopy.intro}
             </Text>
+            {registering ? (
+              <Field
+                label={loginCopy.newName}
+                hint={words?.nameHint}
+                value={newName}
+                onChangeText={(v) => {
+                  setNewName(v);
+                  setNameError(null);
+                }}
+                error={nameError ?? undefined}
+                autoComplete="name"
+                testID="register-name"
+              />
+            ) : null}
             <Seg<Method>
               options={[
                 { value: 'mobile', label: loginCopy.mobileTab },
@@ -194,7 +193,7 @@ export function LoginScreen() {
                 setMethod(m);
                 setError(null);
               }}
-              accessibilityLabel={loginCopy.modeLabel}
+              accessibilityLabel={words ? words.modeLabel : loginCopy.modeLabel}
               testID="login-method"
             />
             {method === 'mobile' ? (
@@ -239,33 +238,38 @@ export function LoginScreen() {
               />
             )}
             <PrivacyNotice what="login" />
-            <View className="self-start">
+            <View className="flex-row flex-wrap items-center gap-3">
               <Button
-                label={loginCopy.send}
+                label={words ? words.send : loginCopy.send}
                 variant="primary"
                 onPress={() => void send()}
                 loading={requestCode.isPending}
                 testID="login-send"
               />
             </View>
+            <View className="flex-row flex-wrap items-center gap-2" testID="login-switch">
+              <Text variant="body" tone="muted">
+                {words ? words.haveAccount : loginCopy.register.noAccount}
+              </Text>
+              <Button
+                label={words ? loginCopy.title : loginCopy.register.action}
+                variant="outline"
+                size="sm"
+                onPress={() => router.replace((registering ? `/play/login${keepNext}` : `/play/register${keepNext}`) as Href)}
+                testID={registering ? 'register-to-login' : 'login-to-register'}
+              />
+            </View>
           </View>
         )}
 
-        {!asPlayer && !request && !choosing ? (
+        {!request ? (
           <View className="mt-10" testID="login-roles">
-            <Text variant="card" heading={2} className="mb-2">
+            <Text variant="card" heading={2} className="mb-1">
               {loginCopy.roleTitle}
             </Text>
-            <Row
-              icon="user"
-              title={loginCopy.roles.player.title}
-              meta={loginCopy.roles.player.meta}
-              onPress={() => {
-                setAsPlayer(true);
-                setError(null);
-              }}
-              testID="role-player"
-            />
+            <Text variant="meta" tone="muted" className="mb-2">
+              {loginCopy.otherViews}
+            </Text>
             <Row
               icon="users"
               title={loginCopy.roles.owner.title}
@@ -280,9 +284,20 @@ export function LoginScreen() {
               onPress={() => router.push('/organiser')}
               testID="role-staff"
             />
+            <Row
+              icon="whistle"
+              title={loginCopy.roles.referee.title}
+              meta={loginCopy.roles.referee.meta}
+              onPress={() => router.push('/ref')}
+              testID="role-referee"
+            />
           </View>
         ) : null}
       </View>
     </Screen>
   );
+}
+
+export function RegisterScreen() {
+  return <LoginScreen mode="register" />;
 }

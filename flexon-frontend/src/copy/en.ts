@@ -19,8 +19,13 @@ export const kit = {
     pause: 'Pause the video',
     play: 'Play the video',
   },
+  info: {
+    about: (control: string) => `About ${control}`,
+    close: 'Close the help',
+  },
   appBar: {
     logIn: 'Log in',
+    register: 'Register',
     logOut: 'Log out',
     alerts: (unread: number) => (unread > 0 ? `Alerts, ${unread} unread` : 'Alerts'),
     account: (name: string) => `Account, ${name}`,

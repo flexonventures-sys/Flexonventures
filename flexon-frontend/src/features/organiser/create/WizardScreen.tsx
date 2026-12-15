@@ -13,8 +13,9 @@ import { groupName, leagueRules, leagueUi, leagueWizard, planName, pointsLine, t
 import { oc } from '@/copy/organiser-create';
 import { sportNames } from '@/copy/sports';
 import { ivAi } from '@/copy/iv-ai';
+import { builderInfo } from '@/copy/organiser-create-info';
 import { formatDate, formatDateRange } from '@/lib/format';
-import { Button, Icon, Sheet, Steps, Text, TextLink, TournamentTile, cx } from '@/ui';
+import { Button, Icon, InfoProvider, Sheet, Steps, Text, TextLink, TournamentTile, WithInfo, cx } from '@/ui';
 
 import {
   ageOf,
@@ -204,7 +205,7 @@ function StepReview({ draft, go }: { draft: WizardDraft; go: (step: number) => v
       <ReviewRow
         testID="review-photos"
         label={r.rows.photos}
-        lines={[r.photos(draft.coverPhotoId !== null, draft.galleryIds.length)]}
+        lines={[r.photos(draft.coverPhotoId !== null, draft.galleryIds.length), r.video(draft.promoVideo !== null), r.featured(draft.isFeatured)]}
         onEdit={() => go(1)}
       />
       <ReviewRow
@@ -443,6 +444,7 @@ export function WizardScreen() {
   const props: StepProps = { draft, update, errors };
   const title = w.steps[step] ?? '';
   return (
+    <InfoProvider lookup={builderInfo}>
     <Shell
       side={<StepList step={step} go={(n) => go(n)} />}
       preview={<LivePreview draft={draft} cover={coverUrl} />}
@@ -458,7 +460,9 @@ export function WizardScreen() {
         <Text testID="wizard-step-of" variant="meta" tone="muted">
           {w.stepOf(step + 1)}
         </Text>
-        <TextLink testID="wizard-ivai" label={ivAi.builderLink} onPress={() => router.push('/organiser/iv-ai' as Href)} />
+        <WithInfo id="wizard-ivai" title={ivAi.builderLink}>
+          <TextLink testID="wizard-ivai" label={ivAi.builderLink} onPress={() => router.push('/organiser/iv-ai' as Href)} />
+        </WithInfo>
       </View>
       {draft.editing ? <Note testID="wizard-editing" text={w.editing(draft.name)} /> : null}
       {state.resumed && step > 0 && !draft.editing ? <Note testID="wizard-resumed" text={w.resumed} /> : null}
@@ -568,5 +572,6 @@ export function WizardScreen() {
         <Text variant="body">{draft.editing ? w.discardEditConfirm : w.startAgainConfirm}</Text>
       </Sheet>
     </Shell>
+    </InfoProvider>
   );
 }

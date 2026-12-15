@@ -1,18 +1,26 @@
 // POST /api/v1/rpc { method: "tournaments.get", input } -> Result<T> ({ ok: true, data } | { ok: false, error })
 // Every method of the FLEXON web app (flexon-frontend apiSpec): its handler runs over the production store with
-// the role checks of the contract. The session is the httpOnly fx_session cookie.
+// the role checks of the contract. Each view has its own login: the session is the httpOnly cookie of the view
+// the browser names in `x-fx-realm` (lib/fx/realm.ts).
 import { NextResponse } from "next/server";
-import { call, codeRequest, stripOrigin } from "@/lib/fx/store";
+import { call, codeRequest, sessionFor, stripOrigin } from "@/lib/fx/store";
 import { deliver, emailCodeIsRight } from "@/lib/fx/deliver";
 import { ownerInviteEmail, sendEmail } from "@/lib/fx/email";
 import { clientIp, rateLimit } from "@/lib/http";
 import { askIvAi, type GuideInput } from "@/lib/ivai";
+import { COOKIE_OPTIONS, allows, keyFor, realmOf } from "@/lib/fx/realm";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const COOKIE = "fx_session";
 const METHOD = /^[a-z]+\.[a-zA-Z]+$/;
+
+const realmRefusal: Record<string, string> = {
+  play: "This login is for players. Organisers and team owners log in on their own view.",
+  organiser: "This login is for organisers only.",
+  owner: "This login is for team owners only.",
+  ref: "This login is for the referee of a court.",
+};
 
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as { method?: unknown; input?: unknown } | null;
@@ -21,8 +29,10 @@ export async function POST(req: Request) {
   const ip = clientIp(req);
   try { rateLimit(`fx:${ip}`, 600, 60_000); } catch { return NextResponse.json({ ok: false, error: { code: "rate_limited", message: "Too many requests: wait a moment" } }, { status: 429 }); }
 
-  const cookie = req.headers.get("cookie") ?? "";
-  const sessionKey = cookie.split(/;\s*/).find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1) || null;
+  const realm = realmOf(req);
+  const { key: sessionKey, adopt, borrowed } = await keyFor(req, realm, method);
+  // The organiser's session lent to the court view is never ended from there.
+  if (borrowed && method === "auth.logout") return NextResponse.json({ ok: true, data: { done: true } }, { headers: { "cache-control": "no-store" } });
   let input = body?.input ?? undefined;
   if (input === null) input = undefined;
 
@@ -55,10 +65,25 @@ export async function POST(req: Request) {
         await sendEmail(owner.email, ownerInviteEmail(owner.name ?? "there", team)).catch((err) => console.error("owner invite email failed:", (err as Error).message));
       }
     }
+    // A login of another view's role never starts a session in this view (a player is never the organiser here).
+    let changed = outcome.sessionKey !== sessionKey;
+    if (changed && outcome.sessionKey) {
+      const started = await sessionFor(outcome.sessionKey);
+      if (!allows(realm, started?.role)) {
+        changed = false;
+        outcome.result = { ok: false, error: { code: "forbidden", message: realmRefusal[realm.name] } };
+      }
+    }
+    if (method === "auth.getSession" && outcome.result.ok) {
+      const session = outcome.result.data as { role?: string } | null;
+      if (session && !allows(realm, session.role)) outcome.result = { ok: true, data: null };
+    }
     const res = new NextResponse(stripOrigin(JSON.stringify(outcome.result)), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
-    if (outcome.sessionKey !== sessionKey) {
-      if (outcome.sessionKey) res.cookies.set(COOKIE, outcome.sessionKey, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
-      else res.cookies.delete(COOKIE);
+    if (changed && !borrowed) {
+      if (outcome.sessionKey) res.cookies.set(realm.cookie, outcome.sessionKey, COOKIE_OPTIONS);
+      else res.cookies.delete(realm.cookie);
+    } else if (adopt && sessionKey && outcome.sessionKey === sessionKey) {
+      res.cookies.set(realm.cookie, sessionKey, COOKIE_OPTIONS);
     }
     return res;
   } catch (error) {

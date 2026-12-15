@@ -9,6 +9,7 @@ import { AnimatedView } from './motion/animated';
 import { cssEasing } from './motion/easing';
 import { PressScale } from './motion/PressScale';
 import { Text } from './Text';
+import { WithInfo } from './Info';
 
 const popIn: CSSAnimationKeyframes = {
   from: { transform: [{ scale: 0.8 }], opacity: 0 },
@@ -29,7 +30,15 @@ export type ChipProps = {
 };
 
 /** A toggle pill: filters, lineup picks. Selected is solid text colour. */
-export function Chip({ label, selected = false, onPress, disabled = false, tick = false, note, accessibilityLabel, testID }: ChipProps) {
+export function Chip(props: ChipProps) {
+  return (
+    <WithInfo id={props.testID} title={props.label}>
+      <ChipBody {...props} />
+    </WithInfo>
+  );
+}
+
+function ChipBody({ label, selected = false, onPress, disabled = false, tick = false, note, accessibilityLabel, testID }: ChipProps) {
   const reduced = useReducedMotion();
   return (
     <PressScale

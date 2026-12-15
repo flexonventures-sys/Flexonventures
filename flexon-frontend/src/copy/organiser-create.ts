@@ -113,6 +113,12 @@ export const oc = {
     courtsOption: (n: number) => plural(n, 'court', 'courts'),
   },
 
+  featured: {
+    title: 'Home page slideshow',
+    label: 'Feature this tournament on the home page',
+    ready: 'It joins the slideshow at the top of FLEXON PLAY with its cover photo or promo video, until it is over.',
+    needsCreative: 'Add a cover photo or a promo video above first: the slideshow is made of them.',
+  },
   photos: {
     title: 'Photos',
     intro:
@@ -386,6 +392,8 @@ export const oc = {
     venue: (venue: string, courts: number) => `${venue}, ${plural(courts, 'court', 'courts')}`,
     photos: (cover: boolean, gallery: number) =>
       `${cover ? 'Cover set' : 'No cover (court art)'}, ${plural(gallery, 'gallery photo', 'gallery photos')}`,
+    video: (has: boolean) => (has ? 'Promo video added' : 'No promo video'),
+    featured: (on: boolean) => (on ? 'Featured in the home page slideshow' : 'Not featured on the home page'),
     category: (name: string, limit: string, fee: string) => `${name}, ${limit}, ${fee}`,
     league: (teams: number, fee: string, min: number, max: number) => [
       `${teams} teams, ${fee} per team`,
@@ -450,6 +458,7 @@ export const oc = {
     startsOn: 'Choose the first day.',
     endsOn: 'Choose the last day.',
     endBeforeStart: 'The tournament cannot end before it starts.',
+    featuredCreative: 'Add a cover photo or a promo video to feature this tournament, or untick Feature.',
     startInPast: 'The first day is in the past. Choose today or a later day.',
     tooManyGroups: (most: number) => `Each group needs at least two teams: choose ${most} groups or fewer.`,
     crossGroups: 'Group winners against runners-up needs 2, 4 or 8 groups. Change the groups or the playoffs.',

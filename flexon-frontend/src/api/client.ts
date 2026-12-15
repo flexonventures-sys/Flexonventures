@@ -686,7 +686,7 @@ export const apiSpec = {
     getReceipt: read(PaymentRefInputSchema, ReceiptSchema, payer),
     /** The GST invoice of a payment. Player and owner: own. Organiser: any. */
     getInvoice: read(PaymentRefInputSchema, GstInvoiceSchema, payer),
-    /** Records a fee taken at the desk. Organiser only. */
+    /** Records a fee taken at the desk: an entry still in whose fee is unpaid (also one confirmed without paying online). Organiser only. */
     recordDeskPayment: write(EntryRefInputSchema, PaymentSchema, organiser, ['invalid_state']),
     /** Player and owner: own refunds. Organiser: every refund, with filters. */
     listRefunds: read(paged(RefundFilterSchema.shape), pageOf(RefundViewSchema), payer),

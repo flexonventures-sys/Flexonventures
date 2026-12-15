@@ -82,6 +82,10 @@
    "destination": "/organiser/new.html"
   },
   {
+   "source": "/play/register",
+   "destination": "/play/register.html"
+  },
+  {
    "source": "/owner/lineup",
    "destination": "/owner/lineup.html"
   },

@@ -26,6 +26,7 @@ import {
   TextLink,
 } from '@/ui';
 
+import { FeaturedSlideshow } from './shared/FeaturedSlideshow';
 import { LiveMatchCard, LiveMatchRow, LiveTournamentTile, RailOrGrid } from './shared/cards';
 import { firstLiveCourt, formatDate, formatDateRange, heroLines, matchHref, pickHeroTournament, placesLine, playerHref, ratingText, tournamentHref, winRate } from './shared/format';
 import type { PlayerView, TournamentView } from './shared/types';
@@ -373,6 +374,9 @@ export function PlayHomeScreen() {
   const router = useRouter();
   const { all: businesses } = useBusinesses();
   const tournaments = useApiQuery('tournaments', 'list', { limit: 50 });
+  // The slideshow: featured tournaments with a cover photo or promo video; without any, the live or next event's hero.
+  const featured = useApiQuery('tournaments', 'list', { featured: true, limit: 12 });
+  const slides = featured.data?.items ?? [];
   const list = tournaments.data?.items ?? [];
   const liveIds = list.filter((t) => t.status === 'live').map((t) => t.id);
 
@@ -384,6 +388,8 @@ export function PlayHomeScreen() {
         <Wrap className="py-8">
           <ErrorState error={tournaments.error} onRetry={() => void tournaments.refetch()} />
         </Wrap>
+      ) : slides.length > 0 ? (
+        <FeaturedSlideshow tournaments={slides} />
       ) : (
         <PlayHero tournaments={list} />
       )}

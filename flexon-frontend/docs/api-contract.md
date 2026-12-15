@@ -57,7 +57,7 @@ Every view of the web app reads and writes through one typed client, `ApiClient`
 
 | Method | Kind | Who | Input | Output | Adds errors |
 |---|---|---|---|---|---|
-| `tournaments.list` | read | anyone | { status?: TournamentStatus; type?: TournamentType; sport?: SportKey; isOpenForEntry?: boolean } & PageRequest | Page<TournamentView> |  |
+| `tournaments.list` | read | anyone | { status?: TournamentStatus; type?: TournamentType; sport?: SportKey; isOpenForEntry?: boolean; featured?: boolean } & PageRequest | Page<TournamentView> |  |
 | `tournaments.get` | read | anyone | TournamentRefInput | TournamentView |  |
 | `tournaments.getForm` | read | anyone | TournamentRefInput | RegistrationForm |  |
 | `tournaments.countByFormat` | read | anyone | nothing | FormatCount[] |  |
@@ -484,7 +484,7 @@ Every view of the web app reads and writes through one typed client, `ApiClient`
   - Backend: View: `receipts` over `payments`, `entries`, `tournaments`, `categories`. Access: RLS as `payments`. Realtime: none.
 - **`payments.getInvoice`** The GST invoice of a payment. Player and owner: own. Organiser: any.
   - Backend: Edge Function: `gst-invoice` (the money engine's `gstSplit`) over `payments`; the supplier from `settings`. Access: the payer, or the organiser role. Realtime: none.
-- **`payments.recordDeskPayment`** Records a fee taken at the desk. Organiser only.
+- **`payments.recordDeskPayment`** Records a fee taken at the desk: an entry still in whose fee is unpaid (also one confirmed without paying online). Organiser only.
   - Backend: RPC: `record_desk_payment(entry_id)` inserts `payments` with the method `desk` and no gateway fee; writes `audit_log`. Access: organiser role (`is_organiser()`). Realtime: `organiser:entries` (`payment`).
 - **`payments.listRefunds`** Player and owner: own refunds. Organiser: every refund, with filters.
   - Backend: Tables: `refunds`, `entries`. View `refund_views`. Access: RLS: own rows (`requested_by = auth.uid()` or own payment), or the organiser role. Realtime: `organiser:entries` (`refund`).
@@ -3871,6 +3871,7 @@ string
   coverPhotoId?: MediaId | null;
   galleryIds?: MediaId[];
   promoVideo?: PromoVideo | null;
+  isFeatured?: boolean;
 }
 ```
 
@@ -3888,6 +3889,7 @@ string
   type?: TournamentType;
   sport?: SportKey;
   isOpenForEntry?: boolean;
+  featured?: boolean;
 }
 ```
 
@@ -3920,7 +3922,7 @@ string
 ```ts
 {
   tournamentId: TournamentId;
-  patch: { name?: string; sport?: SportKey (default "pickleball"); startsOn?: LocalDate; endsOn?: LocalDate; venueName?: string; courtCount?: number; format?: Format; league?: LeagueSettings | null; coverPhotoId?: MediaId | null; galleryIds?: MediaId[]; promoVideo?: PromoVideo | null; extraRules?: { label: string; text: string }[] };
+  patch: { name?: string; sport?: SportKey (default "pickleball"); startsOn?: LocalDate; endsOn?: LocalDate; venueName?: string; courtCount?: number; format?: Format; league?: LeagueSettings | null; coverPhotoId?: MediaId | null; galleryIds?: MediaId[]; promoVideo?: PromoVideo | null; isFeatured?: boolean; extraRules?: { label: string; text: string }[] };
 }
 ```
 
@@ -3953,6 +3955,7 @@ string
   coverPhotoId: MediaId | null;
   galleryIds: MediaId[];
   promoVideo?: PromoVideo | null (default null);
+  isFeatured?: boolean (default false);
   publishedAt: Instant | null;
   schedulePublishedAt: Instant | null;
   resultsPublishedAt: Instant | null;
@@ -4005,6 +4008,7 @@ string
   extraRules: { label: string; text: string }[];
   champions: ChampionView[];
   promoVideo?: PromoVideo | null (default null);
+  isFeatured?: boolean (default false);
   publishedAt: Instant | null;
   schedulePublishedAt: Instant | null;
   resultsPublishedAt: Instant | null;

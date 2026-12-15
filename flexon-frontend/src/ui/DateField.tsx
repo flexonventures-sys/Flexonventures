@@ -8,6 +8,7 @@ import { cx } from './cx';
 import { Field } from './Field';
 import { Text } from './Text';
 import { webStyle } from './webStyle';
+import { LabelWithInfo } from './Info';
 
 export type DateFieldProps = {
   label: string;
@@ -65,13 +66,15 @@ export function DateField({ label, value, onChange, min, max, hint, error, testI
   return (
     <View testID={testID} className="gap-1.5">
       {/* A real <label> (layout-free) so every reader, axe included, ties the name to the date input. */}
-      {createElement(
-        'label',
-        { htmlFor: id, style: { display: 'contents' } },
-        <Text variant="label-strong" nativeID={`${id}-label`}>
-          {label}
-        </Text>,
-      )}
+      <LabelWithInfo id={testID} label={label}>
+        {createElement(
+          'label',
+          { htmlFor: id, style: { display: 'contents' } },
+          <Text variant="label-strong" nativeID={`${id}-label`}>
+            {label}
+          </Text>,
+        )}
+      </LabelWithInfo>
       <View
         className={cx(
           'relative min-h-[48px] w-full min-w-0 flex-row items-center rounded-field border-control bg-bg px-3',

@@ -234,6 +234,11 @@ export const TournamentSchema = z.object({
   /** D-25: venue, courts, past editions and match-day photos, in the organiser's order. */
   galleryIds: z.array(MediaIdSchema).max(GALLERY_MAX),
   promoVideo: PromoVideoSchema.nullable().default(null),
+  /**
+   * Production: shown in the home page slideshow. The slideshow is made of the tournament's creatives, so only a
+   * featured tournament with a cover photo or a promo video is in it (`tournaments.list` with `featured`).
+   */
+  isFeatured: z.boolean().default(false),
   publishedAt: InstantSchema.nullable(),
   schedulePublishedAt: InstantSchema.nullable(),
   resultsPublishedAt: InstantSchema.nullable(),
@@ -324,6 +329,11 @@ export const TournamentFilterSchema = z.object({
   sport: SportKeySchema.optional(),
   /** Only tournaments whose entries are open now. */
   isOpenForEntry: z.boolean().optional(),
+  /**
+   * Production: the home page slideshow: featured tournaments that have a cover photo or a promo video, not yet
+   * over (upcoming or live), live first then the soonest.
+   */
+  featured: z.boolean().optional(),
 });
 
 /** A category as the wizard sends it; rules default from the discipline (C-18) when left out. */
@@ -356,6 +366,8 @@ export const TournamentDraftSchema = z.object({
   galleryIds: TournamentSchema.shape.galleryIds.optional(),
   /** Production: the promo video uploaded for the draft (null removes it). */
   promoVideo: PromoVideoSchema.nullable().optional(),
+  /** Production: in the home page slideshow. Needs a cover photo or a promo video (`validation` on `isFeatured`). */
+  isFeatured: z.boolean().optional(),
 });
 export type TournamentDraft = z.infer<typeof TournamentDraftSchema>;
 

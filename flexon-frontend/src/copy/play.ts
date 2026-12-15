@@ -47,6 +47,21 @@ export const play = {
     ofEvent: (n: number, of: number) => `Day ${n} of ${of}`,
     stamp: 'Day',
   },
+  slideshow: {
+    title: 'Featured tournaments',
+    roleDescription: 'slideshow',
+    slideLabel: (name: string) => `Featured: ${name}`,
+    videoLabel: (name: string) => `${name} promo video`,
+    live: 'Live now',
+    featured: 'Featured',
+    entriesOpen: 'Entries open',
+    meta: (dates: string, venue: string) => `${dates} · ${venue}`,
+    previous: 'Previous tournament',
+    next: 'Next tournament',
+    pause: 'Pause the slideshow',
+    play: 'Play the slideshow',
+    goTo: (n: number, of: number, name: string) => `Tournament ${n} of ${of}: ${name}`,
+  },
   home: {
     heroLiveKicker: (day: string, live: number, courts: number) =>
       live > 0 ? `${day}, ${live} ${live === 1 ? 'match' : 'matches'} live on ${courts} courts` : day,

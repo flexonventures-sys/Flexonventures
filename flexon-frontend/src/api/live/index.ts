@@ -9,6 +9,13 @@
  */
 import { type ApiError, type ChannelName, MEDIA_MAX_BYTES, type RealtimeStatus, type Result, err } from '../../contract';
 import { type ApiClient, type ApiNamespace, type RealtimeApi, apiSpec } from '../client';
+import { currentRealm } from '../realm';
+
+/** Each view has its own login: the backend keeps the session of the view this page is in. */
+const realmHeader = (): Record<string, string> => {
+  const realm = currentRealm();
+  return realm ? { 'x-fx-realm': realm } : {};
+};
 
 const BASE = '/api/v1';
 const POLL_MS = 1500;
@@ -31,7 +38,7 @@ async function rpc(method: string, input: unknown): Promise<Result<unknown>> {
     const response = await fetch(`${BASE}/rpc`, {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...realmHeader() },
       body: JSON.stringify({ method, input: input === undefined ? null : input }),
     });
     const body = (await response.json().catch(() => null)) as Result<unknown> | null;
@@ -67,7 +74,7 @@ async function poll(): Promise<void> {
   polling = true;
   try {
     const query = new URLSearchParams({ after: String(after ?? -1), ch: channels.join(',') });
-    const response = await fetch(`${BASE}/events?${query}`, { credentials: 'same-origin', cache: 'no-store' });
+    const response = await fetch(`${BASE}/events?${query}`, { credentials: 'same-origin', cache: 'no-store', headers: realmHeader() });
     if (!response.ok) throw new Error(String(response.status));
     const body = (await response.json()) as { head: number; events: { seq: number; channel: string; event: unknown }[]; refused?: string[] };
     if (status !== 'connected') {

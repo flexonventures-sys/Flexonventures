@@ -83,10 +83,13 @@ function Framed({ children }: { children: ReactNode }) {
   // The badge counts every item waiting for review: entries, league teams and lineups.
   const waiting = useApiQuery('entries', 'listReviews', { limit: 100 }, { enabled: isOrganiser });
   const reviews = waiting.data?.items.length ?? summary.data?.reviewCount ?? 0;
+  // Today's badge: what needs a decision now (a referee offline, a partner hold ended, a conflict).
+  const needsYou = useApiQuery('organiser', 'listNeedsYou', undefined, { enabled: isOrganiser });
+  const needs = (needsYou.data ?? []).filter((n) => n.kind !== 'entry_review').length;
   const first = board.data?.tournaments[0];
 
   const items: NavItem[] = [
-    { key: 'today', label: orgOps.shell.tabs.today, icon: 'today' },
+    { key: 'today', label: orgOps.shell.tabs.today, icon: 'today', badge: needs, badgeLabel: orgOps.shell.needsBadge(needs) },
     { key: 'tournaments', label: orgOps.shell.tabs.tournaments, icon: 'cal' },
     { key: 'entries', label: orgOps.shell.tabs.entries, icon: 'money', badge: reviews, badgeLabel: orgOps.shell.reviewBadge(reviews) },
     { key: 'setup', label: orgOps.shell.tabs.setup, icon: 'gear' },

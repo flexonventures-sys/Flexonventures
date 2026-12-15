@@ -27,6 +27,8 @@ export type AppBarProps = {
   onHome?: () => void;
   onBell?: () => void;
   onLogin?: () => void;
+  /** Play: a Register pill beside Log in for a visitor with no account yet. */
+  onRegister?: () => void;
   onAccount?: () => void;
   /** Organiser and team owner: a Log out pill beside the account, from md (phones reach it from the account). */
   onLogout?: () => void;
@@ -45,6 +47,7 @@ export function AppBar({
   onHome,
   onBell,
   onLogin,
+  onRegister,
   onAccount,
   onLogout,
   testID,
@@ -169,14 +172,26 @@ export function AppBar({
               <Avatar name={user.name} tone={user.tone ?? 'green'} size="sm" photoUrl={user.photoUrl} />
             </PressScale>
           ) : onLogin ? (
-            <Button
-              label={kit.appBar.logIn}
-              variant={light ? 'outline' : 'outline-light'}
-              size="sm"
-              align="center"
-              onPress={onLogin}
-              testID={testID ? `${testID}-login` : undefined}
-            />
+            <>
+              {onRegister ? (
+                <Button
+                  label={kit.appBar.register}
+                  variant="primary"
+                  size="sm"
+                  align="center"
+                  onPress={onRegister}
+                  testID={testID ? `${testID}-register` : undefined}
+                />
+              ) : null}
+              <Button
+                label={kit.appBar.logIn}
+                variant={light ? 'outline' : 'outline-light'}
+                size="sm"
+                align="center"
+                onPress={onLogin}
+                testID={testID ? `${testID}-login` : undefined}
+              />
+            </>
           ) : null}
         </>
       )}

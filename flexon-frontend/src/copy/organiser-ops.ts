@@ -10,6 +10,7 @@ export const orgOps = {
   shell: {
     tabs: { today: 'Today', tournaments: 'Tournaments', entries: 'Entries', setup: 'Setup' },
     reviewBadge: (n: number) => plural(n, 'to review', 'to review'),
+    needsBadge: (n: number) => plural(n, 'needs you', 'need you'),
     railFooter: (name: string, day: string) => `${name}\n${day}`,
     search: 'Search',
     searchHint: 'Ctrl K',

@@ -14,6 +14,7 @@ import { run } from '@/copy/organiser-run';
 import { formatDate, formatTime } from '@/lib/format';
 import { Button, Empty, PressScale, Tag, Text, cx } from '@/ui';
 
+import { MoveTieSheet } from './ScheduleMove';
 import { Failed, Loading, Note, TabHead, reasonOf, roundText, useAll, useNotice, type LeagueTable, type MatchView, type TieView, type TournamentView } from './shared';
 
 const stageTitle = (tie: TieView) =>
@@ -324,9 +325,10 @@ export function LeagueDraw({ tournament }: { tournament: TournamentView }) {
   );
 }
 
-function TieCard({ tie, matches, names }: { tie: TieView; matches: MatchView[]; names: Map<string, string> }) {
+function TieCard({ tie, matches, names, onMove }: { tie: TieView; matches: MatchView[]; names: Map<string, string>; onMove?: () => void }) {
   const router = useRouter();
   const result = tie.result;
+  const teams = `${sideName(tie, 0)} ${run.league.v} ${sideName(tie, 1)}`;
   return (
     <View testID={`tie-${tie.id}`} role="listitem" className="bg-surface">
       <View className="flex-row flex-wrap items-start justify-between gap-2 px-3 pt-3">
@@ -345,6 +347,8 @@ function TieCard({ tie, matches, names }: { tie: TieView; matches: MatchView[]; 
           <Tag label={run.schedule.live} tone="live" />
         ) : result ? (
           <Tag label={`${result.matchesWon[0]}–${result.matchesWon[1]}`} tone="line" testID={`tie-result-${tie.id}`} />
+        ) : tie.status === 'scheduled' && onMove ? (
+          <Button label={run.move.tieMove} size="sm" variant="outline" accessibilityLabel={run.move.tieMoveLabel(teams)} onPress={onMove} testID={`tie-move-${tie.id}`} />
         ) : null}
       </View>
       <View role="list" className="mt-2">
@@ -375,6 +379,8 @@ function TieCard({ tie, matches, names }: { tie: TieView; matches: MatchView[]; 
 export function LeagueTies({ tournament }: { tournament: TournamentView }) {
   const { q, ties } = useTies(tournament.id);
   const matches = useAll(useApiInfiniteQuery('matches', 'list', { tournamentId: tournament.id, limit: 100 }));
+  const [moving, setMoving] = useState<TieView | null>(null);
+  const { notice, show } = useNotice();
   const byTie = useMemo(() => {
     const map = new Map<string, MatchView[]>();
     for (const m of matches) if (m.tieId) map.set(m.tieId, [...(map.get(m.tieId) ?? []), m]);
@@ -410,12 +416,25 @@ export function LeagueTies({ tournament }: { tournament: TournamentView }) {
             </Text>
             <View role="list" className="gap-3 md:grid md:grid-cols-2 xl:grid-cols-3">
               {list.map((tie) => (
-                <TieCard key={tie.id} tie={tie} matches={byTie.get(tie.id) ?? []} names={tieNames} />
+                <TieCard key={tie.id} tie={tie} matches={byTie.get(tie.id) ?? []} names={tieNames} onMove={() => setMoving(tie)} />
               ))}
             </View>
           </View>
         ))
       )}
+      {notice}
+      {moving ? (
+        <MoveTieSheet
+          tournament={tournament}
+          tie={moving}
+          title={`${sideName(moving, 0)} ${run.league.v} ${sideName(moving, 1)}`}
+          onClose={() => setMoving(null)}
+          onDone={(m) => {
+            show(m);
+            void q.refetch();
+          }}
+        />
+      ) : null}
     </View>
   );
 }

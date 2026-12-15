@@ -69,6 +69,10 @@ function audienceOf(ctx: Ctx, tournament: Tournament, categoryIds: 'all' | reado
 }
 const recipients = (audience: { players: string[]; owners: string[] }) => new Set([...audience.players, ...audience.owners]).size;
 
+const FEATURED_NEEDS_CREATIVE = 'A featured tournament needs a cover photo or a promo video: the home slideshow is made of them';
+/** In the home slideshow: featured, with a creative to show, and not over. */
+const isInSlideshow = (t: Tournament) => (t.isFeatured ?? false) && ((t.coverPhotoId ?? null) !== null || (t.promoVideo ?? null) !== null) && (t.status === 'upcoming' || t.status === 'live');
+
 export const tournaments: Handlers<'tournaments'> = {
   list: (input, ctx) => {
     const found = ctx.db.tournaments
@@ -76,7 +80,10 @@ export const tournaments: Handlers<'tournaments'> = {
       .filter((t) => (input.status === undefined || t.status === input.status) && (input.type === undefined || disciplinesOf(t).includes(input.type)))
       .filter((t) => input.sport === undefined || t.sport === input.sport)
       .filter((t) => input.isOpenForEntry === undefined || (phaseOf(ctx, t.id) === 'open') === input.isOpenForEntry)
+      .filter((t) => input.featured === undefined || isInSlideshow(t) === input.featured)
       .sort((a, b) => (a.startsOn < b.startsOn ? 1 : a.startsOn > b.startsOn ? -1 : 0));
+    // The slideshow: live first, then the soonest.
+    if (input.featured) found.sort((a, b) => Number(b.status === 'live') - Number(a.status === 'live') || a.startsOn.localeCompare(b.startsOn));
     const { items, ...rest } = page(found, input);
     return { items: items.map((t) => tournamentView(ctx, t)), ...rest };
   },
@@ -114,6 +121,7 @@ export const tournaments: Handlers<'tournaments'> = {
     // Padel: a category of single players only for partner formats (Americano, Mexicano), whose matches are doubles.
     if (!sportOf(input.sport).hasSingles && input.categories.some((c) => c.discipline === 'singles' && c.rules?.format !== 'doubles')) fail('validation', 'This sport is played in pairs', 'categories');
     if (input.league && input.league.squadMin > input.league.squadMax) fail('validation', 'The squad minimum is above the maximum', 'league.squadMin');
+    if (input.isFeatured && !input.coverPhotoId && !input.promoVideo) fail('validation', FEATURED_NEEDS_CREATIVE, 'isFeatured');
     let id = slug(input.name);
     for (let n = 2; db.tournaments.some((t) => t.id === id); n += 1) id = `${slug(input.name)}-${n}`;
     const tournament = TournamentSchema.parse({
@@ -135,6 +143,7 @@ export const tournaments: Handlers<'tournaments'> = {
       coverPhotoId: null,
       galleryIds: [],
       promoVideo: input.promoVideo ?? null,
+      isFeatured: input.isFeatured ?? false,
       publishedAt: ctx.at,
       schedulePublishedAt: null,
       resultsPublishedAt: null,
@@ -171,6 +180,10 @@ export const tournaments: Handlers<'tournaments'> = {
     if (patch.league !== undefined && hasDraw) fail('invalid_state', 'The ties are made: the league settings can no longer change', 'patch.league');
     const next = { ...tournament, ...patch };
     if ((patch.endsOn ?? tournament.endsOn) < (patch.startsOn ?? tournament.startsOn)) fail('validation', 'The end date is before the start date', 'patch.endsOn');
+    // Featuring needs a creative: the cover photo or the promo video it will have after this change.
+    const coverAfter = patch.coverPhotoId !== undefined ? patch.coverPhotoId : tournament.coverPhotoId;
+    const videoAfter = patch.promoVideo !== undefined ? patch.promoVideo : tournament.promoVideo;
+    if (patch.isFeatured && !coverAfter && !videoAfter) fail('validation', FEATURED_NEEDS_CREATIVE, 'patch.isFeatured');
     Object.assign(tournament, {
       name: next.name,
       startsOn: next.startsOn,
@@ -183,6 +196,7 @@ export const tournaments: Handlers<'tournaments'> = {
     } satisfies Partial<Tournament>);
     setTournamentPhotos(ctx, tournament, patch, 'patch.');
     if (patch.promoVideo !== undefined) tournament.promoVideo = patch.promoVideo;
+    if (patch.isFeatured !== undefined) tournament.isFeatured = patch.isFeatured;
     audit(ctx, 'tournament_edit', { tournamentId: tournament.id, before, after: { name: tournament.name, venueName: tournament.venue.name, startsOn: tournament.startsOn, endsOn: tournament.endsOn, courtCount: tournament.courtCount, format: tournament.format } });
     // ORG-076: new dates (a postponement) reach everyone entered and every follower.
     if (before.startsOn !== tournament.startsOn || before.endsOn !== tournament.endsOn) {

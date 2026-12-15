@@ -7,6 +7,7 @@ import { cx } from './cx';
 import { AnimatedView } from './motion/animated';
 import { cssEasing } from './motion/easing';
 import { Text } from './Text';
+import { WithInfo } from './Info';
 
 export type CheckboxProps = {
   label: string;
@@ -21,7 +22,15 @@ export type CheckboxProps = {
 };
 
 /** A square checkbox with its label; the whole row is the 44 px target. */
-export function Checkbox({ label, checked, onChange, detail, disabled = false, error, hideLabel = false, testID }: CheckboxProps) {
+export function Checkbox(props: CheckboxProps) {
+  return (
+    <WithInfo id={props.testID} title={props.label} grow={!props.hideLabel}>
+      <CheckboxBody {...props} />
+    </WithInfo>
+  );
+}
+
+function CheckboxBody({ label, checked, onChange, detail, disabled = false, error, hideLabel = false, testID }: CheckboxProps) {
   return (
     <View className="gap-1">
       <Pressable
@@ -73,7 +82,15 @@ export type SwitchProps = {
 };
 
 /** An on/off pill switch; the knob slides (170 ms) and the track turns court blue. */
-export function Switch({ label, value, onChange, detail, disabled = false, testID }: SwitchProps) {
+export function Switch(props: SwitchProps) {
+  return (
+    <WithInfo id={props.testID} title={props.label} grow>
+      <SwitchBody {...props} />
+    </WithInfo>
+  );
+}
+
+function SwitchBody({ label, value, onChange, detail, disabled = false, testID }: SwitchProps) {
   const reduced = useReducedMotion();
   return (
     <Pressable

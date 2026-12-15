@@ -4,6 +4,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/supabase";
 import { hears, sessionFor } from "@/lib/fx/store";
+import { keyFor, realmOf } from "@/lib/fx/realm";
 
 export const dynamic = "force-dynamic";
 
@@ -11,8 +12,7 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const after = Number(url.searchParams.get("after") ?? -1);
   const asked = (url.searchParams.get("ch") ?? "").split(",").map((c) => c.trim()).filter((c) => /^[a-z]+(:[A-Za-z0-9_-]+)?$/.test(c)).slice(0, 60);
-  const cookie = req.headers.get("cookie") ?? "";
-  const key = cookie.split(/;\s*/).find((c) => c.startsWith("fx_session="))?.slice("fx_session=".length) || null;
+  const { key } = await keyFor(req, realmOf(req), null);
   try {
     const { data: top } = await db().from("fx_events").select("seq").order("seq", { ascending: false }).limit(1).maybeSingle();
     const head = Number(top?.seq ?? 0);

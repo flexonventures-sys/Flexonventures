@@ -80,6 +80,7 @@ export function seedKolkata(b: Builder): void {
     coverPhotoId: null,
     galleryIds: [],
     promoVideo: null,
+    isFeatured: false,
     publishedAt: clock.at(-45, '10:00'),
     schedulePublishedAt: clock.at(-6, '18:00'),
     resultsPublishedAt: null,

@@ -7,6 +7,7 @@ import { Icon } from './art/Icon';
 import { cx } from './cx';
 import { Sheet } from './Sheet';
 import { Text } from './Text';
+import { LabelWithInfo } from './Info';
 
 export type SelectOption<T extends string> = { value: T; label: string; note?: string; disabled?: boolean };
 
@@ -36,9 +37,11 @@ export function Select<T extends string>({
   const current = options.find((o) => o.value === value);
   return (
     <View testID={testID} className="gap-1.5">
-      <Text variant="label-strong">
-        {label}
-      </Text>
+      <LabelWithInfo id={testID} label={label}>
+        <Text variant="label-strong">
+          {label}
+        </Text>
+      </LabelWithInfo>
       <Pressable
         role="button"
         aria-haspopup="dialog"

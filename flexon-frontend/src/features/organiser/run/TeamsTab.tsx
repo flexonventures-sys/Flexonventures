@@ -313,6 +313,22 @@ function TeamSheet({ team, onClose, onAssign, show, needs }: { team: TeamView; o
   const [errors, setErrors, clearError] = useFormErrors<'name'>();
   const setError = (message?: string) => setErrors(message ? { name: message } : {});
   const rename = useApiMutation('teams', 'update');
+  const removeTeam = useApiMutation('teams', 'remove');
+  const [removing, setRemoving] = useState(false);
+  const drop = () =>
+    removeTeam.mutate(
+      { teamId: team.id },
+      {
+        onSuccess: () => {
+          show(run.team.teamRemoved(team.name));
+          onClose();
+        },
+        onError: (e) => {
+          setRemoving(false);
+          show(reasonOf(e), 'live');
+        },
+      },
+    );
   const save = () => {
     if (name.trim().length < 2) return setError(run.addTeam.nameNeeded);
     setError(undefined);
@@ -368,6 +384,21 @@ function TeamSheet({ team, onClose, onAssign, show, needs }: { team: TeamView; o
         ))}
       </View>
       <AddPlayer team={team} show={show} needs={needs} />
+      <View className="mt-6 gap-2 border-t border-line pt-4" testID="team-remove-area">
+        {removing ? (
+          <>
+            <Text variant="body-sm">{run.team.confirmTeamRemove(team.name)}</Text>
+            <View className="flex-row flex-wrap gap-2">
+              <Button label={run.team.removeTeamConfirm} size="sm" variant="danger" loading={removeTeam.isPending} onPress={drop} testID="team-remove-confirm" />
+              <Button label={run.team.keepTeam} size="sm" variant="secondary" onPress={() => setRemoving(false)} testID="team-remove-cancel" />
+            </View>
+          </>
+        ) : (
+          <View className="self-start">
+            <Button label={run.team.removeTeam} size="sm" variant="outline" accessibilityLabel={run.team.removeLabel(team.name)} onPress={() => setRemoving(true)} testID="team-remove" />
+          </View>
+        )}
+      </View>
     </Sheet>
   );
 }

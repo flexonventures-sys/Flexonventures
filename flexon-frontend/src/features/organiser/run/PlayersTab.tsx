@@ -9,6 +9,7 @@ import { useApiInfiniteQuery, useApiMutation, useApiQuery } from '@/api/hooks';
 import { orgOps } from '@/copy/organiser-ops';
 import { run } from '@/copy/organiser-run';
 import { formatPhone, formatTime } from '@/lib/format';
+import { formatInr } from '@/lib/money';
 import { Button, Checkbox, Empty, Tag, Text, cx, type TagTone } from '@/ui';
 
 import { useServerNow } from '../../play/shared/clock';
@@ -63,6 +64,33 @@ function EntryRow({ entry, index, onEdit, trailing, below }: { entry: EntryView;
       {trailing}
       {onEdit ? <Button label={run.players.edit} size="sm" variant="secondary" accessibilityLabel={run.players.editLabel(name)} onPress={onEdit} testID={`entry-edit-${entry.id}`} /> : null}
     </View>
+  );
+}
+
+/** Production: the fee taken at the venue, for an entry in whose fee is unpaid (fees are not taken online yet). */
+function DeskPayment({ entry, feePaise, show, onDone }: { entry: EntryView; feePaise: number; show: (message: string, tone?: 'ok' | 'live') => void; onDone: () => void }) {
+  const record = useApiMutation('payments', 'recordDeskPayment');
+  return (
+    <Button
+      label={run.players.markPaid}
+      size="sm"
+      variant="outline"
+      loading={record.isPending}
+      accessibilityLabel={run.players.markPaidLabel(entryName(entry), formatInr(feePaise))}
+      onPress={() =>
+        record.mutate(
+          { entryId: entry.id },
+          {
+            onSuccess: (p) => {
+              show(run.players.markedPaid(entryName(entry), formatInr(p.amountPaise)));
+              onDone();
+            },
+            onError: (error) => show(reasonOf(error), 'live'),
+          },
+        )
+      }
+      testID={`entry-desk-${entry.id}`}
+    />
   );
 }
 
@@ -225,7 +253,13 @@ export default function PlayersTab({ tournamentId }: { tournamentId: string }) {
                   entry={e}
                   index={e.seed}
                   onEdit={() => setSheet({ kind: 'edit', entry: e })}
-                  below={e.status === 'pending_partner' && waitsForPartner(e) && e.paymentId ? <ResendLink entry={e} show={show} /> : null}
+                  below={
+                    e.status === 'pending_partner' && waitsForPartner(e) && e.paymentId ? (
+                      <ResendLink entry={e} show={show} />
+                    ) : category && category.feePaise > 0 && e.paidAt === null && (e.status === 'confirmed' || e.status === 'pending_payment') ? (
+                      <DeskPayment entry={e} feePaise={category.feePaise} show={show} onDone={() => void entriesQ.refetch()} />
+                    ) : null
+                  }
                 />
               ))}
             </View>

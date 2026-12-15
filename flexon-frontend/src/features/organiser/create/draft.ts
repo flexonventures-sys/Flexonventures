@@ -215,6 +215,8 @@ export const WizardDraftSchema = z.object({
   galleryIds: z.array(z.string()),
   /** Production: the promo video uploaded to file storage. Drafts kept before it existed read as none. */
   promoVideo: PromoVideoSchema.nullable().default(null),
+  /** Production: in the home page slideshow; needs the cover photo or the promo video. */
+  isFeatured: z.boolean().default(false),
   categories: z.array(CategoryItemSchema),
   league: LeagueItemSchema.nullable(),
   format: FormatSchema,
@@ -412,6 +414,7 @@ export function createDraft(type: TournamentType, clientId: string, today: strin
     coverPhotoId: null,
     galleryIds: [],
     promoVideo: null,
+    isFeatured: false,
     ...defaultsFor(type, sport),
     restMinutes: '10',
     form: defaultForm(type, today),
@@ -485,6 +488,7 @@ export function validateStep(draft: WizardDraft, step: number, today?: string): 
     if (!draft.endsOn) errors.endsOn = e.endsOn;
     else if (draft.startsOn && draft.endsOn < draft.startsOn) errors.endsOn = e.endBeforeStart;
     if (!draft.venueName.trim()) errors.venueName = e.venue;
+    if (draft.isFeatured && !draft.coverPhotoId && !draft.promoVideo) errors.isFeatured = e.featuredCreative;
   }
   if (step === 2) {
     if (draft.type === 'league' && draft.league) {
@@ -1000,6 +1004,7 @@ export function toPayload(draft: WizardDraft): TournamentDraft {
     coverPhotoId: draft.coverPhotoId,
     galleryIds: draft.galleryIds,
     promoVideo: draft.promoVideo,
+    isFeatured: draft.isFeatured,
   };
 }
 
@@ -1146,6 +1151,7 @@ export function draftForEdit(
     coverPhoto: { id: string } | null;
     gallery: readonly { id: string }[];
     promoVideo?: WizardDraft['promoVideo'];
+    isFeatured?: boolean;
     categories: readonly (Source['categories'][number] & { id: string })[];
   },
   form: RegistrationForm,
@@ -1159,6 +1165,7 @@ export function draftForEdit(
     coverPhotoId: source.coverPhoto?.id ?? null,
     galleryIds: source.gallery.map((g) => g.id),
     promoVideo: source.promoVideo ?? null,
+    isFeatured: source.isFeatured ?? false,
     categories: copy.categories.map((c, i) => ({ ...c, id: source.categories[i]?.id ?? null })),
     form: formItemOf(form),
     editing: {

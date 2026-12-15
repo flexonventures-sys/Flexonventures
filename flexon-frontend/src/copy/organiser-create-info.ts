@@ -1,0 +1,156 @@
+/**
+ * The (i) help of the Tournament Builder: one short description per control, found by the control's `testID`.
+ * Controls repeated per row (a category, an own rule, a match of a tie) share one description through the
+ * patterns below. Quick-pick chips under a typed number have none: the number's own (i) covers them.
+ */
+const exact: Record<string, string> = {
+  // Step 1: sport and type
+  'sport-picker': 'The sport sets the scoring choices, the court words and the rule defaults for every step after this one. It cannot be changed after publishing.',
+  'type-singles': 'One player per entry. Use it for singles events; a tournament with pairs is Doubles.',
+  'type-doubles': 'Pairs: each player enters and invites their partner, or asks you to find one. Categories can still be singles or doubles each.',
+  'type-league': 'Teams with an owner (captain) each. Teams play ties of several matches; owners send lineups. Captains and players register on their own links.',
+
+  // Step 2: details
+  'details-name': 'The public name of the tournament, as players see it on the list, the page and receipts. Up to 80 characters.',
+  'details-starts': 'The first playing day. A new tournament cannot start in the past.',
+  'details-ends': 'The last playing day. Same as the start for a one-day event.',
+  'details-venue': 'Where it is played: the venue name players see and search for. Add the area so players know where to go.',
+  'details-courts': 'How many courts you have. The schedule, the preview of hours a court and the court links all use this number (1 to 24).',
+  'own-rule-add': 'Adds an empty rule: give it a heading (up to 120 characters) and its text (up to 4,000). Start a line with "- " for a bullet point.',
+  'photos-cover-add': 'The cover photo: the big picture on the tournament page and its tile, and the image of the home page slideshow when the tournament is featured.',
+  'photos-cover-change': 'Pick another cover photo. You crop it to the cover shape before it is saved.',
+  'photos-cover-remove': 'Takes the cover photo off. A featured tournament needs a cover photo or a promo video to stay in the home slideshow.',
+  'photos-gallery-add': 'Adds photos to the gallery on the tournament page: the venue, past editions, the prizes.',
+  'promo-video-add': 'A short promo video (MP4, WebM or MOV, up to 200 MB). It plays on the tournament page and in the home slideshow when the tournament is featured.',
+  'promo-video-change': 'Upload a different promo video in place of this one.',
+  'promo-video-remove': 'Takes the promo video off the tournament.',
+  'crop-confirm': 'Saves the photo cropped to the frame you see.',
+
+  // Step 3: categories
+  'category-add': 'Adds a category (an event inside the tournament, such as Men’s doubles open). You choose singles or doubles, its name and how many places.',
+  'category-name': 'The category name players pick when they enter, for example Mixed doubles 3.5.',
+  'category-plays': 'Singles: one player per entry. Doubles: a pair per entry, and the registration form asks for the partner.',
+  'category-limit': 'The most entries this category takes. Leave it empty for no limit. When it is full, players join the waitlist if you allow it.',
+  'category-save': 'Saves this category to the list. You can change it until entries come in.',
+
+  // Step 3: league
+  'league-teams': 'How many teams play. It decides the number of ties, the groups you can have and the playoff choices.',
+  'league-fee': 'What a team pays to enter, in rupees. Leave it empty for a free entry.',
+  'league-player-fee': 'With a fee, players register on their own link as well as the captains. A captain who plays registers as a player too. Empty means players do not pay.',
+  'league-min': 'The fewest players a squad may have. Owners see a warning until they reach it.',
+  'league-max': 'The most players a squad may have. Owners cannot add more.',
+  'league-min-men': 'A squad needs at least this many men. Leave it empty for no rule.',
+  'league-min-women': 'A squad needs at least this many women. Leave it empty for no rule.',
+  'league-min-vets': 'A squad needs at least this many veterans (players at or over the veteran age).',
+  'league-vet-age': 'The age from which a player counts as a veteran.',
+  'league-tiered': 'For auction leagues: players are graded A, B or C and each squad needs a set number of each.',
+  'league-tier-a': 'How many category A players each squad has.',
+  'league-tier-b': 'How many category B players each squad has.',
+  'league-tier-c': 'How many category C players each squad has.',
+  'league-tie-mode': 'Use the standard matches of a tie, or set your own list: names, who plays, singles or doubles, and categories.',
+  'tie-add': 'Adds a match to every tie.',
+  'league-one-match': 'Each player plays only one match in a tie, so every match has a different pair.',
+  'league-lineup-final': 'Once an owner submits a lineup it cannot be changed.',
+  'league-lineup-window': 'Minutes before a tie that lineups open. They close when the tie starts, and stay hidden from the other team until then.',
+  'league-groups': 'Split the teams into groups that play inside the group. Each group needs at least two teams.',
+  'league-table-mode': 'One table for the whole league, or one table per group.',
+  'league-playoffs': 'What happens after the league: no playoffs, top four semi-finals, qualifier and eliminator, cross-group semi-finals, gold and silver cups, or a seeded knockout.',
+  'league-playoff-teams': 'How many teams go through to the seeded knockout. It cannot be more than the teams playing.',
+  'league-majority': 'A playoff tie stops once one team has won most of its matches; the rest are not played.',
+  'league-semi-target': 'Points to win a game in the semi-finals. Empty means as the league.',
+  'league-final-target': 'Points to win a game in the final. Empty means as the league.',
+  'league-final-nocap': 'In the final a game goes on until someone leads by 2: no golden point.',
+  'league-points-basis': 'Table points for each tie won, or for each match won inside the ties.',
+  'league-match-win': 'Table points for a win.',
+  'league-close-loss': 'Table points for losing narrowly (by the close margin or less). 0 for none.',
+  'league-close-margin': 'A loss by this many points or fewer counts as close.',
+  'league-sweep': 'Extra table points for winning every match of a tie. 0 for none.',
+  'league-trump': 'One match of the tie chosen as the trump: its winner gains, and its loser loses, this many points. 0 for none.',
+  'league-mixed-adv': 'When a mixed pair plays a men’s pair, the men start this many points behind. 0 for none.',
+  'league-tiebreaks': 'How teams level on table points are split: the official order (head to head first) or matches, point difference and points against.',
+
+  // Step 4: format
+  'format-stage': 'How each category is played: a straight knockout, a round robin (everyone plays everyone), or groups then a knockout.',
+  'format-groups': 'How many groups each category is split into before the knockout.',
+  'format-top': 'How many players or pairs from each group go through to the knockout.',
+  'format-scoring': 'Side-out: only the serving side scores. Rally: a point is scored on every rally.',
+  'format-target': 'Points to win a game. Type any number, or tap a quick pick.',
+  'format-bestof': 'Games in a match: 1, 3 or 5 (always odd). The first to win most of them wins the match.',
+  'format-winby-n': 'How far ahead a player must be to win a game, for example 2 to go from 10-10 to 12-10.',
+  'format-deciding': 'Points in the deciding game when it is shorter than the others.',
+  'format-winby': 'Win by 2, or stop at a golden point: the next point wins at the cap.',
+  'format-golden-at': 'The score at which the next point wins. Empty means the standard cap of the sport.',
+  'format-deuce': 'How a level score at the end of a game is settled in this sport.',
+  'format-timeouts': 'Time-outs each side may take in a game.',
+  'format-third': 'No third place, a match between the losing semi-finalists, or a consolation bracket for first-round losers.',
+  'format-length': 'Minutes a match takes on court, change of ends included. The schedule, the court hours and the Move sheet’s times use it.',
+  'format-points': 'Table points for a win in round robin and group matches.',
+  'format-first-match': 'When the first match of each day starts. The schedule fills from here.',
+  'format-walkover': 'Minutes after a match is called before a player or pair who is not on court loses by walkover. 0 for none.',
+  'format-rest': 'The least rest, in minutes, a player has between two matches. The schedule keeps to it.',
+
+  // Step 5: registration form
+  'question-add': 'Adds the question to the registration form.',
+  'question-open': 'Ask players something of your own: a short answer, a choice from a list, yes or no, or a date.',
+  'question-label': 'The question as players read it on the form.',
+  'question-type': 'What kind of answer: a short answer, a choice from your list, yes or no, or a date.',
+  'controls-opens': 'The day entries open. Players see the tournament before, but cannot enter.',
+  'controls-closes': 'The last day to enter. It must be on or before the first playing day.',
+  'controls-approval': 'Automatic: an entry is confirmed when it is paid. I approve each: every entry waits for you to accept it in Entries.',
+  'controls-full': 'What happens when a category is full: players join a waitlist, or entries close.',
+  'controls-fee': 'Players pay the entry fee online (UPI, card or net banking) when they enter. Off, you take the fee at the venue.',
+  'controls-partner': 'Players without a partner can ask you to find one. Only for categories played in pairs.',
+  'controls-refunds': 'Your refund rule, shown to players before they pay.',
+  'preview-open': 'Shows the registration form exactly as players will see it, for each category.',
+
+  // Moving through the steps
+  'wizard-ivai': 'Ask IV-AI: describe your tournament in your own words, or upload a rules PDF, and it tells you what to set in each step.',
+  'wizard-back': 'Goes to the step before. Nothing is lost: the draft is saved on this device as you type.',
+  'wizard-continue': 'Checks this step and goes to the next. A step with a problem shows what to fix.',
+  'wizard-publish': 'Publishes the tournament: its page goes live and registration opens on the dates you set. You can still edit it afterwards.',
+  'wizard-restart': 'Throws the draft away and starts a blank tournament.',
+  'wizard-restart-confirm': 'Yes, throw the draft away. This cannot be undone.',
+  'wizard-featured': 'Shows the tournament in the home page slideshow. It needs a cover photo or a promo video: the slideshow is made of them.',
+};
+
+const patterns: [RegExp, string][] = [
+  [/^own-rule-\d+-label$/, 'The heading of this rule, for example Dress code. Up to 120 characters.'],
+  [/^own-rule-\d+-text$/, 'The rule itself, up to 4,000 characters. Start a line with "- " to show it as a bullet point.'],
+  [/^own-rule-\d+-up$/, 'Moves this rule one place up on the Rules tab.'],
+  [/^own-rule-\d+-remove$/, 'Takes this rule off.'],
+  [/^photos-remove-\d+$/, 'Takes this photo off the gallery.'],
+  [/^photos-earlier-\d+$/, 'Moves this photo one place earlier in the gallery.'],
+  [/^photos-later-\d+$/, 'Moves this photo one place later in the gallery.'],
+  [/^cat-.+-on$/, 'Offer this category: on, players can enter it; off, it stays in your list but is not shown.'],
+  [/^cat-.+-rename$/, 'Change the name, singles or doubles and the places of this category.'],
+  [/^cat-.+-remove$/, 'Takes this category off the list.'],
+  [/^cat-.+-fee$/, 'What one entry in this category costs, in rupees. Empty means free.'],
+  [/^cat-.+-limit$/, 'The most entries this category takes. Empty means no limit.'],
+  [/^cat-.+-who$/, 'Who may enter: anyone, men, women, or mixed pairs.'],
+  [/^cat-.+-eligible$/, 'Who may enter by age or rating: open to all, an age band, or a rating ceiling.'],
+  [/^cat-.+-min-age$/, 'The youngest a player may be on the first playing day. Empty for no lower limit.'],
+  [/^cat-.+-max-age$/, 'The oldest a player may be on the first playing day. Empty for no upper limit.'],
+  [/^cat-.+-ceiling$/, 'The highest rating allowed (1.00 to 8.00). Empty for no ceiling.'],
+  [/^cat-.+-format$/, 'A format of its own for this category (Swiss, Americano, double elimination and others) in place of the tournament’s.'],
+  [/^cat-.+-rounds$/, 'How many rounds this category’s format plays. Empty plays the format’s own number of rounds.'],
+  [/^cat-.+-plays$/, 'Singles: one player per entry. Doubles: a pair per entry.'],
+  [/^override-.+-on$/, 'Give this category its own scoring, different from the tournament’s, for example best of 3 for the open category only.'],
+  [/^override-.+-scoring$/, 'Side-out or rally scoring for this category only.'],
+  [/^override-.+-target$/, 'Points to win a game in this category only.'],
+  [/^override-.+-bestof$/, 'Games in a match in this category only (odd).'],
+  [/^tie-(ms|ws|md|wd|xd)$/, 'Tap to put this match in every tie; tap again to take it out.'],
+  [/^tie-name-\d+$/, 'The name of this match in every tie, for example Men’s doubles.'],
+  [/^tie-kind-\d+$/, 'Who plays this match: men, women, a mixed pair, anyone, or veterans.'],
+  [/^tie-size-\d+$/, 'Singles or doubles.'],
+  [/^tie-tiers-\d+$/, 'Which player categories (A, B, C) may play this match.'],
+  [/^tie-remove-\d+$/, 'Takes this match out of every tie.'],
+  [/^question-option-\d+$/, 'One answer players can choose. Add as many as you need.'],
+  [/^field-.+-state$/, 'Ask this on the form always, only if the player wants to answer, or not at all.'],
+];
+
+/** The help for a control of the Tournament Builder, by its `testID`. */
+export function builderInfo(id: string): string | undefined {
+  if (id in exact) return exact[id];
+  if (/-pick-/.test(id)) return undefined;
+  return patterns.find(([pattern]) => pattern.test(id))?.[1];
+}

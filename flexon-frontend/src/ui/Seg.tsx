@@ -2,6 +2,7 @@ import { Pressable, View } from 'react-native';
 
 import { SlidingIndicator } from './motion/SlidingIndicator';
 import { Text } from './Text';
+import { WithInfo } from './Info';
 
 export type SegOption<T extends string> = { value: T; label: string; accessibilityLabel?: string };
 
@@ -19,7 +20,15 @@ export type SegProps<T extends string> = {
  * both themes) slides to the choice. A label too long for its segment wraps at a word onto a second line; it is never
  * cut off ("Mixed pair" at 390).
  */
-export function Seg<T extends string>({
+export function Seg<T extends string>(props: SegProps<T>) {
+  return (
+    <WithInfo id={props.testID} title={props.accessibilityLabel} grow>
+      <SegBody {...props} />
+    </WithInfo>
+  );
+}
+
+function SegBody<T extends string>({
   options,
   value,
   onChange,

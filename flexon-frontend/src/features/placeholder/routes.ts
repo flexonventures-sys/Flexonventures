@@ -80,6 +80,7 @@ export const routes: readonly RouteEntry[] = [
     example: '/play/enter/diwali',
   },
   { path: '/play/login', view: 'play', title: 'Player login' },
+  { path: '/play/register', view: 'play', title: 'Register' },
   { path: '/play/me', view: 'play', title: 'Me' },
   { path: '/organiser', view: 'organiser', title: 'Organiser login' },
   { path: '/organiser/today', view: 'organiser', title: 'Today' },

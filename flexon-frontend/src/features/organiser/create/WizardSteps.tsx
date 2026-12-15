@@ -18,7 +18,7 @@ import { oc } from '@/copy/organiser-create';
 import { sportBuilder as sb, sportDetail, sportNames } from '@/copy/sports';
 import { timeoutsForTarget } from '@/lib/scoring';
 import { SPORT_KEYS, goldenDefault, sportOf } from '@/lib/sports';
-import { Button, Checkbox, Chip, DateField, Field, Icon, Seg, Select, Sheet, Text, cx } from '@/ui';
+import { Button, Checkbox, Chip, DateField, Field, Icon, LabelWithInfo, Seg, Select, Sheet, Text, WithInfo, cx } from '@/ui';
 
 
 import { StructurePreview } from './StructurePreview';
@@ -208,7 +208,9 @@ export function StepType({ draft, update }: StepProps) {
   return (
     <View className="gap-5" testID="step-type">
       <View className="gap-2" testID="sport-picker">
-        <Label text={sb.sportLabel} />
+        <LabelWithInfo id="sport-picker" label={sb.sportLabel}>
+          <Label text={sb.sportLabel} />
+        </LabelWithInfo>
         <View role="radiogroup" accessibilityLabel={sb.sportLabel} className="flex-row flex-wrap gap-2">
           {SPORT_KEYS.map((sport) => (
             <Chip
@@ -238,8 +240,8 @@ export function StepType({ draft, update }: StepProps) {
         const o = oc.type.options[type];
         const off = (!!draft.editing && !selected) || (pairsOnly && type === 'singles');
         return (
+          <WithInfo key={type} id={`type-${type}`} title={o.title} grow>
           <Pressable
-            key={type}
             testID={`type-${type}`}
             role="radio"
             aria-checked={selected}
@@ -268,6 +270,7 @@ export function StepType({ draft, update }: StepProps) {
               </Text>
             </View>
           </Pressable>
+          </WithInfo>
         );
       })}
     </View>
@@ -422,6 +425,15 @@ export function StepDetails({
           update((x) => ({ ...x, promoVideo }));
           return true;
         }}
+      />
+      <Heading title={oc.featured.title} />
+      <Checkbox
+        testID="wizard-featured"
+        label={oc.featured.label}
+        detail={draft.coverPhotoId || draft.promoVideo ? oc.featured.ready : oc.featured.needsCreative}
+        checked={draft.isFeatured}
+        error={errors.isFeatured}
+        onChange={(isFeatured) => update((x) => ({ ...x, isFeatured }))}
       />
     </View>
   );

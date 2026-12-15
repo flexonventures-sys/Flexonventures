@@ -38,6 +38,11 @@ const dueOf = (ctx: Ctx, entry: Entry, payment: Payment | undefined) => {
 };
 /** An entry whose fee is still owed: an unpaid entry, or a team that is in with its fee due. */
 const owesFee = (ctx: Ctx, entry: Entry) => !isOver(entry) && !isEntryPaid(ctx.db, entry) && (entry.status === 'pending_payment' || entry.teamId !== null);
+/**
+ * Production: a fee taken at the desk. Where entries are confirmed without paying online (no gateway yet), any
+ * entry still in with an unpaid fee can be marked paid at the venue.
+ */
+const owesAtDesk = (ctx: Ctx, entry: Entry) => owesFee(ctx, entry) || (!isOver(entry) && !isEntryPaid(ctx.db, entry) && entry.status !== 'waitlist' && categoryOf(ctx.db, entry.categoryId).category.feePaise > 0);
 
 export const payments: Handlers<'payments'> = {
   createOrder: (input, ctx) => {
@@ -118,7 +123,7 @@ export const payments: Handlers<'payments'> = {
 
   recordDeskPayment: (input, ctx) => {
     const entry = entryOf(ctx.db, input.entryId);
-    if (!owesFee(ctx, entry)) fail('invalid_state', 'There is nothing to pay for this entry');
+    if (!owesAtDesk(ctx, entry)) fail('invalid_state', 'There is nothing to pay for this entry');
     const payment = capture(ctx, entry, 'desk', null);
     audit(ctx, 'payment_desk', { tournamentId: entry.tournamentId, entryId: entry.id, paymentId: payment.id, after: { amountPaise: payment.amountPaise } });
     return payment;

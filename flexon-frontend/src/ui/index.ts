@@ -18,6 +18,7 @@ export { cx, srOnly } from './cx';
 export { DateField, type DateFieldProps } from './DateField';
 export { Empty, type EmptyProps } from './Empty';
 export { Field, OtpInput, PhoneInput, codeFrom, formatIndianMobile, type FieldProps, type OtpInputProps, type PhoneInputProps } from './Field';
+export { InfoProvider, InfoTip, LabelWithInfo, WithInfo, useInfo, type InfoLookup } from './Info';
 export { Hero, type HeroAction, type HeroProps } from './Hero';
 export { KV, type KVItem, type KVProps } from './KV';
 export { LoopVideo, type LoopVideoProps } from './LoopVideo';

@@ -8,6 +8,7 @@ import { Button } from './Button';
 import { cx } from './cx';
 import { Text } from './Text';
 import { useHydrated } from './useHydrated';
+import { LabelWithInfo } from './Info';
 
 type InputBase = Omit<TextInputProps, 'style' | 'className' | 'value' | 'onChangeText' | 'placeholderTextColor'>;
 
@@ -46,9 +47,11 @@ export function Field({
   const [focused, setFocused] = useState(false);
   return (
     <View testID={testID} className="gap-1.5">
-      <Text variant="label-strong" tone={onSlab ? 'on-slab' : 'default'}>
-        {label}
-      </Text>
+      <LabelWithInfo id={testID} label={label}>
+        <Text variant="label-strong" tone={onSlab ? 'on-slab' : 'default'}>
+          {label}
+        </Text>
+      </LabelWithInfo>
       <View className="flex-row">
         {prefix}
         <TextInput

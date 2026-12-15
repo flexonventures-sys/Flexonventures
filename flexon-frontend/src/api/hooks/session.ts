@@ -5,12 +5,13 @@
  * clears the referee's court for, the session another tab saved.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { z } from 'zod';
 
 import { type FollowInputSchema, type Follows, MergeFollowsInputSchema, type Session, SessionSchema, type UnfollowInputSchema } from '../../contract';
 import type { Storage } from '../../storage';
 import type { ApiClient } from '../client';
+import { type Realm, currentRealm, inRealm, realmOf } from '../realm';
 
 import { queryKeys } from './keys';
 import { useApi, useDeviceStorage } from './provider';
@@ -22,7 +23,10 @@ type DeviceFollows = z.infer<typeof MergeFollowsInputSchema>;
 const NO_FOLLOWS: DeviceFollows = { matchIds: [], tournaments: [] };
 
 /** Where this client's copy of the session is kept: one for the browser, or one for each tab (the mock's). */
-export const sessionCopyKey = (client: Pick<ApiClient, 'tabId'>): string => (client.tabId ? `${SESSION_KEY}/tab/${client.tabId}` : SESSION_KEY);
+export const sessionCopyKey = (client: Pick<ApiClient, 'tabId'>, realm: Realm | null = currentRealm()): string => {
+  const base = client.tabId ? `${SESSION_KEY}/tab/${client.tabId}` : SESSION_KEY;
+  return realm ? `${base}/${realm}` : base;
+};
 const remember = (storage: Storage, key: string, session: Session | null) => (session ? storage.set(key, session) : storage.remove(key)).catch(() => undefined);
 
 /** A saved copy whose `expiresAt` has passed is never shown (SEC-19): the session ended while the web app was closed. */
@@ -59,6 +63,21 @@ async function mergeDeviceFollows(client: ApiClient, storage: Storage): Promise<
   if (!kept || kept.matchIds.length + kept.tournaments.length === 0) return;
   const merged = await client.alerts.mergeFollows(kept);
   if (merged.ok) await storage.remove(FOLLOWS_KEY).catch(() => undefined);
+}
+
+/**
+ * Moving to another view (Play to the organiser view, say) reads the session again, and everything read as the
+ * last view's login: each view has its own login. Give it the path of the page.
+ */
+export function useRealmReset(pathname: string): void {
+  const queries = useQueryClient();
+  const realm = realmOf(pathname);
+  const last = useRef(realm);
+  useEffect(() => {
+    if (last.current === realm) return;
+    last.current = realm;
+    void queries.resetQueries();
+  }, [realm, queries]);
 }
 
 export function useSession() {
@@ -111,8 +130,8 @@ export function useSession() {
   const logout = useApiMutation('auth', 'logout', { onSuccess: () => becomes(null) });
 
   return {
-    /** Null when nobody is logged in; undefined until that is known. */
-    session: query.data,
+    /** Null when nobody is logged in to this view; undefined until that is known. Another view's login is never this view's. */
+    session: inRealm(query.data),
     isLoading: query.isPending,
     /** The mock's demo helper (questions-log 9): absent on the real backend, so views show it only when it is there. */
     demoCodeHint: client.auth.demoCodeHint,

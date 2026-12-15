@@ -8,6 +8,7 @@ import { Icon, type IconName } from './art/Icon';
 import { cx } from './cx';
 import { PressScale } from './motion/PressScale';
 import { Text } from './Text';
+import { WithInfo } from './Info';
 
 export type ButtonVariant =
   | 'primary'
@@ -86,7 +87,16 @@ export type ButtonProps = {
 };
 
 /** The pill button. Every action in the web app is one of these or a link. */
-export function Button({
+/** A button, with its (i) beside it when the view has help for its `testID`. */
+export function Button(props: ButtonProps) {
+  return (
+    <WithInfo id={props.testID} title={props.label} grow={props.fullWidth}>
+      <ButtonBody {...props} />
+    </WithInfo>
+  );
+}
+
+function ButtonBody({
   label,
   onPress,
   variant = 'primary',
