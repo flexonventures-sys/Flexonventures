@@ -57,7 +57,7 @@ export function LoginScreen({ mode = 'login' }: { mode?: LoginMode }) {
   const registering = mode === 'register';
   const words = registering ? loginCopy.register : null;
 
-  const [method, setMethod] = useState<Method>('mobile');
+  const [picked, setMethod] = useState<Method>('mobile');
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
   const [chosen, setChosen] = useState<Exclude<LoginChannel, 'email'> | null>(null);
@@ -68,6 +68,10 @@ export function LoginScreen({ mode = 'login' }: { mode?: LoginMode }) {
   const [nameError, setNameError] = useState<string | null>(null);
   const channel =
     chosen && mobileChannels.includes(chosen) ? chosen : (mobileChannels[0] ?? 'whatsapp');
+  // Only the channels the organiser left on (C-21): with no mobile channel the form asks for the email alone.
+  const emailOn = offered.includes('email');
+  const mobileOn = mobileChannels.length > 0;
+  const method: Method = channels.data ? (!mobileOn ? 'email' : !emailOn ? 'mobile' : picked) : picked;
   const keepNext = next ? `?next=${encodeURIComponent(next)}` : '';
 
   const send = async () => {
@@ -183,19 +187,21 @@ export function LoginScreen({ mode = 'login' }: { mode?: LoginMode }) {
                 testID="register-name"
               />
             ) : null}
-            <Seg<Method>
-              options={[
-                { value: 'mobile', label: loginCopy.mobileTab },
-                { value: 'email', label: loginCopy.emailTab },
-              ]}
-              value={method}
-              onChange={(m) => {
-                setMethod(m);
-                setError(null);
-              }}
-              accessibilityLabel={words ? words.modeLabel : loginCopy.modeLabel}
-              testID="login-method"
-            />
+            {mobileOn && emailOn ? (
+              <Seg<Method>
+                options={[
+                  { value: 'mobile', label: loginCopy.mobileTab },
+                  { value: 'email', label: loginCopy.emailTab },
+                ]}
+                value={method}
+                onChange={(m) => {
+                  setMethod(m);
+                  setError(null);
+                }}
+                accessibilityLabel={words ? words.modeLabel : loginCopy.modeLabel}
+                testID="login-method"
+              />
+            ) : null}
             {method === 'mobile' ? (
               <>
                 <PhoneInput
