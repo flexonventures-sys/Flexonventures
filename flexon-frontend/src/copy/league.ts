@@ -76,9 +76,18 @@ export const zoneLegend: Record<Cup, (from: number, to: number) => string> = {
 
 export const tieMatchKinds = { mens: "Men's", womens: "Women's", mixed: 'Mixed', open: 'Open (any players)', veteran: 'Veteran' } as const;
 export const tierPlace = (tiers: readonly string[]) => tiers.join(' + ');
+/** A tie match's name with its places' categories when the name does not already say them: "D1 (Platinum/Gold)". */
+export const tieMatchName = <T extends string>(m: { name: string; tiers?: readonly T[] | undefined }, nameOf: (id: T) => string) => {
+  if (!m.tiers) return m.name;
+  const places = m.tiers.map(nameOf).join('/');
+  return m.name.includes(m.tiers.join('/')) || m.name.includes(places) ? m.name : `${m.name} (${places})`;
+};
+/** A category as people read it: a bare letter is "Category A", an organiser's name ("Platinum") stays as typed. */
+export const tierLabel = (name: string) => (/^[A-F]$/.test(name) ? `Category ${name}` : name);
 
-export const squadIssueLine = (issue: { code: 'men' | 'women' | 'veterans' | 'tier'; tier: string | null; need: number; have: number }) => {
-  if (issue.code === 'tier') return `Category ${issue.tier}: ${issue.have} of ${issue.need}`;
+/** `nameOf`: the organiser's name for a category (else its letter). */
+export const squadIssueLine = (issue: { code: 'men' | 'women' | 'veterans' | 'tier'; tier: string | null; need: number; have: number }, nameOf: (tier: string) => string = (t) => t) => {
+  if (issue.code === 'tier') return `${tierLabel(nameOf(issue.tier ?? ''))}: ${issue.have} of ${issue.need}`;
   const what = issue.code === 'men' ? 'men' : issue.code === 'women' ? 'women' : 'veterans';
   return `At least ${issue.need} ${what}: ${issue.have} so far`;
 };
@@ -131,8 +140,12 @@ export const leagueWizard = {
   minWomen: 'Women, at least',
   minVeterans: 'Veterans, at least',
   veteranAge: 'Veteran age',
-  tiered: 'Squads by category (auction): A, B and C players',
-  tierCount: (tier: string) => `Category ${tier} players`,
+  tiered: 'Squads by category (auction): players graded by category',
+  tierName: (n: number) => `Category ${n} name`,
+  tierPlayers: 'Players needed',
+  tierHint: 'Strongest first. Rename each category (A, B, C or your own, like Platinum, Gold) and set how many players of it a squad needs.',
+  addTier: 'Add a category',
+  removeTier: (name: string) => `Remove ${tierLabel(name)}`,
   matches: 'Matches in each tie',
   customise: 'Customise the matches',
   standard: 'Use the standard matches',
@@ -193,7 +206,10 @@ export const leagueRules = {
   needMen: (n: number) => `at least ${n} men`,
   needWomen: (n: number) => `at least ${n} women`,
   needVeterans: (n: number, age: number | null) => `at least ${n} veterans${age ? ` (${age} or over)` : ''}`,
-  needTiers: (a: number, b: number, c: number) => `${a} category A, ${b} category B and ${c} category C`,
+  needTiers: (tiers: readonly { name: string; need: number }[]) => {
+    const parts = tiers.map((t) => `${t.need} ${/^[A-F]$/.test(t.name) ? `category ${t.name}` : t.name}`);
+    return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1] ?? ''}` : (parts[0] ?? '');
+  },
   lineups: 'Lineups',
   lineupLine: (minutes: number) => `Each team owner sends a lineup; it opens ${minutes} minutes before the tie, closes at the start and stays hidden from the other team until then.`,
   playoffRules: 'Playoff games',

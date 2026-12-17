@@ -142,7 +142,7 @@ const patterns: [RegExp, string][] = [
   [/^tie-name-\d+$/, 'The name of this match in every tie, for example Men’s doubles.'],
   [/^tie-kind-\d+$/, 'Who plays this match: men, women, a mixed pair, anyone, or veterans.'],
   [/^tie-size-\d+$/, 'Singles or doubles.'],
-  [/^tie-tiers-\d+$/, 'Which player categories (A, B, C) may play this match.'],
+  [/^tie-tiers-\d+$/, 'Which player categories may play this match. A player may play up into a stronger category’s place.'],
   [/^tie-remove-\d+$/, 'Takes this match out of every tie.'],
   [/^question-option-\d+$/, 'One answer players can choose. Add as many as you need.'],
   [/^field-.+-state$/, 'Ask this on the form always, only if the player wants to answer, or not at all.'],

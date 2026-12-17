@@ -906,8 +906,12 @@ export type ForfeitState = z.infer<typeof ForfeitStateSchema>;
 export const PlaysInSchema = z.enum(['mens', 'womens']);
 export type PlaysIn = z.infer<typeof PlaysInSchema>;
 
-/** Production (auction leagues): a player's category in the squad, A the strongest. */
-export const TierSchema = z.enum(['A', 'B', 'C']);
+/**
+ * Production (auction leagues): a player's category in the squad, A the strongest. A league uses the first
+ * few (A to F); the organiser may name them (`squadRules.tierNames`), the ids stay the letters.
+ */
+export const TIER_IDS = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
+export const TierSchema = z.enum(TIER_IDS);
 export type Tier = z.infer<typeof TierSchema>;
 
 export const SquadPlayerSchema = z.object({

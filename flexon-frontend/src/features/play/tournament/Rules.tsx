@@ -1,10 +1,10 @@
 import { useRouter, type Href } from 'expo-router';
 import { View } from 'react-native';
 
-import { groupName, leagueRules, leagueUi, planNote, pointsLine } from '@/copy/league';
+import { groupName, leagueRules, leagueUi, planNote, pointsLine, tieMatchName } from '@/copy/league';
 import { play } from '@/copy/play';
 import { sportScoringLine } from '@/copy/sports';
-import type { SportKey } from '@/contract';
+import { leagueTiers, tierNameOf, type SportKey } from '@/contract';
 import { Text, TextLink } from '@/ui';
 
 import type { CategoryView, TournamentView } from '../shared/types';
@@ -69,7 +69,7 @@ function leagueLines(t: TournamentView): { key: string; label: string; text: str
         ...(s.minMen ? [R.needMen(s.minMen)] : []),
         ...(s.minWomen ? [R.needWomen(s.minWomen)] : []),
         ...(s.minVeterans ? [R.needVeterans(s.minVeterans, s.veteranAge)] : []),
-        ...(s.tiers ? [R.needTiers(s.tiers.A, s.tiers.B, s.tiers.C)] : []),
+        ...(s.tiers ? [R.needTiers(leagueTiers(s))] : []),
       ].join(', ')
     : '';
   const lineup = [
@@ -86,7 +86,7 @@ function leagueLines(t: TournamentView): { key: string; label: string; text: str
   ].join(' ');
   return [
     { key: 'structure', label: R.structure, text: groups > 1 ? `${leagueUi.groupsLine(groups, l.tableMode ?? 'per_group')} ${Array.from({ length: groups }, (_, g) => groupName(g)).join(', ')}.` : R.oneTable },
-    { key: 'ties', label: R.ties, text: R.tieLine(l.tieMatches.map((m) => (m.tiers && !m.name.includes(m.tiers.join('/')) ? `${m.name} (${m.tiers.join('/')})` : m.name)).join(', ')) },
+    { key: 'ties', label: R.ties, text: R.tieLine(l.tieMatches.map((m) => tieMatchName(m, (id) => tierNameOf(l.squadRules, id))).join(', ')) },
     { key: 'points', label: R.points, text: pointsLine(l.points, t.format.pointsPerWin) },
     { key: 'level', label: R.level, text: R.levelLine[l.tieBreaks ?? 'official'] },
     { key: 'squads', label: R.squads, text: R.squadLine(l.squadMin, l.squadMax, needs) },

@@ -1,3 +1,4 @@
+import { TIER_IDS } from '@/contract/rules';
 import type {
   LineupError,
   LineupPicks,
@@ -15,7 +16,7 @@ export interface LineupOptions {
   onePlayerOneMatch?: boolean;
 }
 
-const TIER_ORDER: Record<Tier, number> = { A: 0, B: 1, C: 2 };
+const TIER_ORDER = Object.fromEntries(TIER_IDS.map((t, i) => [t, i])) as Record<Tier, number>;
 
 /**
  * Whether the players can fill a tiered match's places: a place takes a player

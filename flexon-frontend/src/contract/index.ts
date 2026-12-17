@@ -72,6 +72,7 @@ export {
   TieResultSchema,
   TieSourceSchema,
   TierSchema,
+  TIER_IDS,
   CupSchema,
   LeagueStageSchema,
   PlayoffPlanSchema,

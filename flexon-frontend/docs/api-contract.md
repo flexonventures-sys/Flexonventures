@@ -2174,7 +2174,7 @@ string (datetime)
   mixedAdvantage?: number;
   semiFinalRules?: { target: number; goldenPointAt: number | null };
   finalRules?: { target: number; goldenPointAt: number | null };
-  squadRules?: { minMen?: number (default 0); minWomen?: number (default 0); minVeterans?: number (default 0); veteranAge?: number | null (default null); tiers?: { A: number; B: number; C: number } | null (default null) };
+  squadRules?: { minMen?: number (default 0); minWomen?: number (default 0); minVeterans?: number (default 0); veteranAge?: number | null (default null); tiers?: { A: number; B?: number; C?: number; D?: number; E?: number; F?: number } | null (default null); tierNames?: { A?: string; B?: string; C?: string; D?: string; E?: string; F?: string } };
   playerFeePaise?: number;
 }
 ```
@@ -4792,7 +4792,7 @@ RallyEvent | TimeoutEvent | { type: 'setup'; tossWinner: Side; choice: 'serve' |
 #### `Tier`
 
 ```ts
-'A' | 'B' | 'C'
+'A' | 'B' | 'C' | 'D' | 'E' | 'F'
 ```
 
 #### `TimeoutEvent`

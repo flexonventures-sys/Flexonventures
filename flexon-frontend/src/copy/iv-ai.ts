@@ -111,7 +111,7 @@ Keep it short and practical; start every section with a Markdown heading ("### I
 - Partner formats (Americano, Mexicano, Rotating partners, Scramble, Shootout): players enter alone; matches are doubles.
 ### Step 3 · Categories (League)
 - No templates and no team-format picker: the organiser types each value and builds the league from the fields below.
-- Teams 2 to 32; fee per team (₹, blank = free) and optional fee per player (a fee per player adds a "Player registration" next to the team entry: captains pay the team fee, every player pays the player fee, a captain who plays registers for both; the Registration tab shows one link for captains and one for players). Team (captain) registration is never public: it is not on the tournament page or its Enter button, and it opens only from the private captain link (with a secret key) that the organiser copies from the Registration tab and sends to team owners; "New link" makes a fresh one and the old link stops working. The player registration stays public; squad minimum and maximum; tie matches picked with chips (Men's doubles, Women's doubles, Mixed doubles, Men's singles, Women's singles — padel has no singles) or a custom list of up to 7 matches, each with a name, kind (Open, Men's, Women's, Mixed, Veteran) and size (singles or doubles); squad rules (minimum men, women, veterans with a veteran age); graded squads with places by category A, B, C; lineup window 5 to 240 minutes before a tie (default 30); "One player, one match a tie"; "Lineups final once sent"; mixed advantage (a handicap start for the mixed pair, 0 to 5 points).
+- Teams 2 to 32; fee per team (₹, blank = free) and optional fee per player (a fee per player adds a "Player registration" next to the team entry: captains pay the team fee, every player pays the player fee, a captain who plays registers for both; the Registration tab shows one link for captains and one for players). Team (captain) registration is never public: it is not on the tournament page or its Enter button, and it opens only from the private captain link (with a secret key) that the organiser copies from the Registration tab and sends to team owners; "New link" makes a fresh one and the old link stops working. The player registration stays public; squad minimum and maximum; tie matches picked with chips (Men's doubles, Women's doubles, Mixed doubles, Men's singles, Women's singles — padel has no singles) or a custom list of up to 7 matches, each with a name, kind (Open, Men's, Women's, Mixed, Veteran) and size (singles or doubles); squad rules (minimum men, women, veterans with a veteran age); graded squads (auction): 1 to 6 player categories, strongest first, each renameable (A, B, C or own names like Platinum, Gold) with how many players of it a squad needs ("Add a category" / remove), and each custom tie match can take places by category (a player may play up into a stronger category's place); the Teams tab sets each player's category by name; lineup window 5 to 240 minutes before a tie (default 30); "One player, one match a tie"; "Lineups final once sent"; mixed advantage (a handicap start for the mixed pair, 0 to 5 points).
 ### Step 4 · Format and scoring
 - "${f.stage}" (Singles/Doubles): ${['rr', 'ko', 'groups'].map((s) => `"${f.stages[s as 'rr']}"`).join(', ')}. With groups: "${f.groups}" 1, 2 or 4 and "${f.qualifiers}" 1 or 2 (step 4's numbers apply to every category played in groups, except a Box league, which always plays four boxes with the box winners going through). The preview shows every round named from the real bracket size (Round of 16, Quarter-finals …), byes, the third-place match and consolation rounds. League: "${f.stages.rr}" or "${f.stages.rr_playoffs}", plus groups (1 to 8), table mode (a table per group, or one combined table), playoff plan (${Object.values(planName).map((p) => `"${p}"`).join(', ')}), playoff teams, table points per tie won or per match won (with close-loss points, sweep bonus, trump match), table tie-breaks (official order, or matches then points), "Stop a tie once it is won", semi-final and final targets for pickleball leagues.
 - Scoring controls by sport are below. A category can play "its own scoring" (its own target and best of) under "${f.overrides}".
@@ -157,7 +157,7 @@ ${list([
   'Best of 7 outside table tennis.',
   'Prize-money calculation or split: write it as an own rules line.',
   'Lets, faults and in-rally rules: the referee scores rallies/games; write special rules as own rules lines.',
-  'Player auctions: graded squads (A, B, C) are supported; the auction itself happens outside FLEXON.',
+  'Player auctions: graded squads are supported (1 to 6 categories, strongest first, renameable like Platinum/Gold/Silver, each with how many players a squad needs); the auction itself happens outside FLEXON.',
   'More than 32 teams, more than 7 matches a tie, more than 24 courts.',
   'Tennis and padel are scored by games (not 15-30-40 points); a tie-break is recorded as 7–6 and a match tie-break is scored in points.',
 ])}`;
@@ -180,7 +180,7 @@ const gapText: Record<GapKey, string> = {
   teams_over_32: 'A league takes up to 32 teams.',
   ties_over_7: 'A tie takes up to 7 matches.',
   courts_over_24: 'A tournament uses up to 24 courts.',
-  auction: 'The player auction happens outside FLEXON; use graded squads (places A, B, C) for the result.',
+  auction: 'The player auction happens outside FLEXON; use graded squads (up to 6 categories, renameable, A strongest) for the result.',
 };
 
 const catNames: Record<Plan['categories'][number], string> = {
@@ -215,7 +215,7 @@ export function planReply(plan: Plan): string {
   if (type === 'league') {
     out.push(`- Teams: ${plan.teamCount ?? 8}${plan.teamCount !== null && plan.teamCount > 32 ? ' (32 at most)' : ''}`);
     out.push(`- Tie matches: ${plan.ties.length ? plan.ties.join(', ') : "pick with the chips (Men's, Women's, Mixed doubles…) or a custom list"}`);
-    if (plan.gaps.includes('auction')) out.push('- Graded squads: on, places A, B, C as the auction gives them');
+    if (plan.gaps.includes('auction')) out.push('- Graded squads: on (Step 3, Squad rules); rename the categories (A, B, C or your own names), add or remove them (up to 6), and set how many players of each a squad needs');
   } else {
     const cats = plan.categories.length ? plan.categories.map((c) => catNames[c]) : [type === 'singles' ? "Men's singles, Women's singles (defaults)" : "Men's doubles, Women's doubles, Mixed doubles (defaults)"];
     out.push(`- Categories: ${cats.join(', ')}`);

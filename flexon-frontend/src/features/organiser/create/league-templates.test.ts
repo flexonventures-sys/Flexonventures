@@ -85,6 +85,34 @@ describe('Tournament Builder: league templates', () => {
     expect(toPayload({ ...copy, startsOn: d.startsOn, endsOn: d.endsOn, form: d.form }).league).toEqual(payload.league);
   });
 
+  it('renamed categories, two more of them and a removed one carry through create, read back and copy', async () => {
+    const d = built('tiers', 4, (x) => {
+      if (!x.league?.customTies) throw new Error('template has custom ties');
+      const rows = [
+        { name: 'Platinum', count: '1' },
+        { name: 'Gold', count: '2' },
+        { name: 'C', count: '3' },
+        { name: 'Bronze', count: '2' },
+        { name: 'Rookie', count: '1' },
+      ];
+      return { ...x, league: { ...x.league, tierRows: rows, customTies: [...x.league.customTies.slice(0, 4), { id: 's1', name: 'Singles', category: 'open', players: 1, tiers: 'E' }] } };
+    });
+    expect(stepErrors(d)).toEqual([]);
+    const { payload, view } = await create(d);
+    expect(view.league?.squadRules).toMatchObject({ tiers: { A: 1, B: 2, C: 3, D: 2, E: 1 }, tierNames: { A: 'Platinum', B: 'Gold', D: 'Bronze', E: 'Rookie' } });
+    expect(view.league?.tieMatches.at(-1)?.tiers).toEqual(['E']);
+    const copy = draftFromTournament({ ...payload, venue: { name: payload.venueName }, extraRules: [], categories: view.categories }, RegistrationFormSchema.parse(payload.form), 'client-copy-0003');
+    expect(copy.league?.tierRows.map((r) => r.name)).toEqual(['Platinum', 'Gold', 'C', 'Bronze', 'Rookie']);
+    expect(toPayload({ ...copy, startsOn: d.startsOn, endsOn: d.endsOn, form: d.form }).league).toEqual(payload.league);
+    // Down to two categories: places naming a removed category are dropped, a bad count is refused.
+    const two = { ...d, league: { ...d.league!, tierRows: [{ name: 'Platinum', count: '1' }, { name: 'Gold', count: 'x' }] } };
+    expect(validateStep(two, 2)['league.tier.1']).toBeTruthy();
+    const fixed = { ...two, league: { ...two.league, tierRows: [{ name: 'Platinum', count: '1' }, { name: 'Gold', count: '8' }] } };
+    const league = TournamentDraftSchema.parse(toPayload(fixed)).league;
+    expect(league?.squadRules?.tiers).toEqual({ A: 1, B: 8 });
+    expect(league?.tieMatches.map((m) => (m.tiers ?? []).join(''))).toEqual(['AB', '', '', '', '']);
+  });
+
   it('refuses a custom tie with no name and a lineup window out of range', () => {
     const d = built('tiers', 9);
     const league = d.league;

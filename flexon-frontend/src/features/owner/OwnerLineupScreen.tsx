@@ -9,9 +9,9 @@ import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
 import { useApiMutation, type ApiFailure } from '@/api/hooks';
-import { leagueUi, tierPlace } from '@/copy/league';
+import { leagueUi, tierLabel, tierPlace } from '@/copy/league';
 import { owner } from '@/copy/owner';
-import { LineupErrorCodeSchema, type LineupPicks, type TeamView } from '@/contract';
+import { LineupErrorCodeSchema, TIER_IDS, tierNameOf, type LineupPicks, type TeamView, type Tier } from '@/contract';
 import { formatTime } from '@/lib/format';
 import { Button, Chip, Icon, Screen, Seg, Text, cx } from '@/ui';
 
@@ -20,8 +20,9 @@ import { OwnerGate } from './OwnerShell';
 import { Failed, Loading, Notice, PageTitle } from './parts';
 import { nowFrom, useLiveWindow, useOwnerTeam } from './useOwner';
 
-type Spec = { id: string; name: string; players: number; category: 'mens' | 'womens' | 'mixed' | 'open' | 'veteran'; tiers?: readonly ('A' | 'B' | 'C')[] | undefined };
-const TIER_RANK = { A: 0, B: 1, C: 2 } as const;
+/** `nameOf`: the league's name for a category (else its letter). */
+type Spec = { id: string; name: string; players: number; category: 'mens' | 'womens' | 'mixed' | 'open' | 'veteran'; tiers?: readonly Tier[] | undefined; nameOf: (tier: Tier) => string };
+const TIER_RANK = (t: Tier) => TIER_IDS.indexOf(t);
 type Member = TeamView['squad'][number];
 
 function PickChip({
@@ -39,7 +40,7 @@ function PickChip({
 }) {
   const eligible = member.inviteStatus === 'confirmed';
   // Production: a tiered match shows each player's category; a veteran match marks veterans.
-  const tag = spec.tiers ? (member.tier ? `${leagueUi.tier} ${member.tier}` : leagueUi.noTier) : undefined;
+  const tag = spec.tiers ? (member.tier ? tierLabel(spec.nameOf(member.tier)) : leagueUi.noTier) : undefined;
   return (
     <Chip
       label={member.name}
@@ -110,7 +111,7 @@ function Block({
       </View>
       {spec.tiers ? (
         <Text variant="meta" tone="muted" className="mb-2" testID={`lineup-tiers-${spec.id}`}>
-          {owner.lineup.tiers(tierPlace(spec.tiers))}
+          {owner.lineup.tiers(tierPlace(spec.tiers.map(spec.nameOf)))}
         </Text>
       ) : null}
       {spec.category === 'mixed' ? (
@@ -134,7 +135,7 @@ function Block({
                 ? squad.filter((m) => m.isVeteran)
                 : spec.tiers
                   ? // A player may play up into a stronger category's place, never down.
-                    squad.filter((m) => m.tier && TIER_RANK[m.tier] >= Math.min(...(spec.tiers ?? []).map((t) => TIER_RANK[t])))
+                    squad.filter((m) => m.tier && TIER_RANK(m.tier) >= Math.min(...(spec.tiers ?? []).map(TIER_RANK)))
                   : squad,
         )
       )}
@@ -178,7 +179,7 @@ function LineupView() {
   const submitted = next.data?.lineup?.picks ?? null;
 
   const league = tournament.data?.league ?? null;
-  const specs: Spec[] = league?.tieMatches ?? [];
+  const specs: Spec[] = (league?.tieMatches ?? []).map((m) => ({ ...m, nameOf: (tier: Tier) => tierNameOf(league?.squadRules, tier) }));
   const trumpPoints = league?.points?.trump ?? 0;
   // Back to Next tie: the screen it came from when there is one, so the stack holds one Next tie.
   const back = () => (router.canGoBack() ? router.back() : router.replace('/owner/tie'));

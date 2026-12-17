@@ -19,6 +19,8 @@ import {
   RULE_TEXT_MAX,
   ScoringRulesSchema,
   SportKeySchema,
+  TIER_IDS,
+  leagueTiers,
   TournamentDraftSchema,
   TournamentTypeSchema,
   type Category,
@@ -33,6 +35,7 @@ import {
   type RegistrationForm,
   type ScoringRules,
   type SportKey,
+  type Tier,
   type TournamentType,
 } from '@/contract';
 import { onlinePayments } from '@/api/capabilities';
@@ -94,6 +97,10 @@ const CategoryItemSchema = z.object({
 export type CategoryItem = z.infer<typeof CategoryItemSchema>;
 
 /** Production: one match of a tie as the builder holds it; `tiers` is the places' categories ("AB", "CC", "B"), '' for none. */
+export type TierRow = { name: string; count: string };
+/** Three categories named A, B and C, no counts yet. */
+export const defaultTierRows = (): TierRow[] => TIER_IDS.slice(0, 3).map((name) => ({ name, count: '' }));
+
 const TieItemSchema = z.object({
   id: z.string().min(1).max(40),
   name: z.string().max(60),
@@ -120,9 +127,12 @@ const leagueExtras = {
   minVeterans: z.string().max(2).default(''),
   veteranAge: z.string().max(2).default('50'),
   tiered: z.boolean().default(false),
-  tierA: z.string().max(2).default(''),
-  tierB: z.string().max(2).default(''),
-  tierC: z.string().max(2).default(''),
+  /** Production: the squads' categories, strongest first (row 1 is A, row 2 B ...): a name and how many a squad needs. */
+  tierRows: z
+    .array(z.object({ name: z.string().max(24).default(''), count: z.string().max(3).default('') }))
+    .min(1)
+    .max(TIER_IDS.length)
+    .default(() => defaultTierRows()),
   groupCount: z.number().int().min(1).max(8).default(1),
   tableMode: z.enum(['per_group', 'combined']).default('per_group'),
   /** Null: as step 4's stage says (the top four play off, or none). */
@@ -500,9 +510,13 @@ export function validateStep(draft: WizardDraft, step: number, today?: string): 
         errors.squadMin = e.squadOrder;
       if (l.customTies ? l.customTies.length === 0 : l.tieMatches.length === 0) errors.tieMatches = e.tie;
       if (l.customTies?.some((t) => !t.name.trim())) errors.tieMatches = e.tieName;
-      for (const key of ['playerFee', 'minMen', 'minWomen', 'minVeterans', 'tierA', 'tierB', 'tierC'] as const) {
+      for (const key of ['playerFee', 'minMen', 'minWomen', 'minVeterans'] as const) {
         if (l[key].trim() && !isWhole(l[key])) errors[`league.${key}`] = e.whole;
       }
+      if (l.tiered)
+        l.tierRows.forEach((row, i) => {
+          if (row.count.trim() && (!isWhole(row.count) || wholeOf(row.count) > 30)) errors[`league.tier.${i}`] = e.whole;
+        });
       if (!isWhole(l.lineupWindow) || wholeOf(l.lineupWindow) < 5 || wholeOf(l.lineupWindow) > 240) errors['league.lineupWindow'] = e.lineupWindow;
     } else {
       if (!draft.categories.some((c) => c.isOffered)) errors.categories = e.noCategory;
@@ -688,12 +702,27 @@ export function toForm(form: FormItem): FormInput {
 const optionalWhole = (text: string): number | null => (/^\d{1,6}$/.test(text.trim()) ? wholeOf(text) : null);
 /** A fee as typed in whole rupees, in paise; blank is free. */
 const feeOf = (text: string): number => (optionalWhole(text) ?? 0) * 100;
-const TIER_SETS: Record<string, ('A' | 'B' | 'C')[]> = { A: ['A'], B: ['B'], C: ['C'], AB: ['A', 'B'], AA: ['A', 'A'], BB: ['B', 'B'], BC: ['B', 'C'], CC: ['C', 'C'], AC: ['A', 'C'] };
+/** A tie match's places as typed ("AB", "C"), kept only when every letter is one of the league's `count` categories. */
+const placesOf = (text: string, count: number): Tier[] | undefined => {
+  const used = TIER_IDS.slice(0, count) as readonly string[];
+  const letters = text.split('');
+  return letters.length > 0 && letters.every((l) => used.includes(l)) ? (letters as Tier[]) : undefined;
+};
 /** A builder tie match as the contract's: ids made safe, places only when the squads are tiered. */
-export const tieOf = (item: TieItem, tiered: boolean): LeagueTieMatch => {
-  const tiers = tiered ? TIER_SETS[item.tiers] : undefined;
+export const tieOf = (item: TieItem, tiered: boolean, tierCount: number = 3): LeagueTieMatch => {
+  const tiers = tiered ? placesOf(item.tiers, tierCount) : undefined;
   return { id: item.id, name: item.name.trim() || item.id, category: item.category, players: item.players, ...(tiers && tiers.length === item.players ? { tiers } : {}) };
 };
+
+/** The squads' category counts as the contract's: row 1 is A, row 2 B ... ; a blank count is 0. */
+function squadTiers(rows: readonly TierRow[], n: (text: string, fallback: number) => number): NonNullable<NonNullable<LeagueSettings['squadRules']>['tiers']> {
+  const out: Partial<Record<Tier, number>> = {};
+  rows.forEach((r, i) => {
+    const id = TIER_IDS[i];
+    if (id) out[id] = n(r.count, 0);
+  });
+  return { A: 0, ...out };
+}
 
 /**
  * The league's settings: the plain ones, then each production field only when it differs from a plain league,
@@ -709,7 +738,10 @@ function leagueSettings(draft: WizardDraft, league: LeagueItem, plan: (typeof PL
     minWomen: n(league.minWomen, 0),
     minVeterans: n(league.minVeterans, 0),
     veteranAge: optionalWhole(league.veteranAge),
-    tiers: league.tiered ? { A: n(league.tierA, 0), B: n(league.tierB, 0), C: n(league.tierC, 0) } : null,
+    tiers: league.tiered ? squadTiers(league.tierRows, n) : null,
+    ...(league.tiered && league.tierRows.some((r, i) => r.name.trim() && r.name.trim() !== TIER_IDS[i])
+      ? { tierNames: Object.fromEntries(league.tierRows.map((r, i) => [TIER_IDS[i], r.name.trim()]).filter(([id, name]) => name && name !== id)) as Partial<Record<Tier, string>> }
+      : {}),
   };
   const hasSquadRules = squadRules.minMen + squadRules.minWomen + squadRules.minVeterans > 0 || squadRules.tiers !== null;
   const stageRules = (text: string, noCap: boolean) => {
@@ -725,7 +757,7 @@ function leagueSettings(draft: WizardDraft, league: LeagueItem, plan: (typeof PL
     teamCount: league.teamCount,
     squadMin: wholeOf(league.squadMin),
     squadMax: wholeOf(league.squadMax),
-    tieMatches: league.customTies ? league.customTies.map((t) => tieOf(t, league.tiered)) : league.tieMatches.map(tieMatch),
+    tieMatches: league.customTies ? league.customTies.map((t) => tieOf(t, league.tiered, league.tierRows.length)) : league.tieMatches.map(tieMatch),
     lineupWindowMinutes: Math.min(240, Math.max(5, n(league.lineupWindow, 30))),
     playoffTeamCount: Math.min(16, playoffTeamCount),
     ...(groups > 1 ? { groupCount: groups, tableMode: league.tableMode } : {}),
@@ -772,9 +804,9 @@ function extrasFrom(settings: Partial<LeagueSettings>): LeagueExtras {
     minVeterans: str(settings.squadRules?.minVeterans || null),
     veteranAge: str(settings.squadRules?.veteranAge ?? 50),
     tiered: !!settings.squadRules?.tiers || ties.some((t) => t.tiers),
-    tierA: str(settings.squadRules?.tiers?.A),
-    tierB: str(settings.squadRules?.tiers?.B),
-    tierC: str(settings.squadRules?.tiers?.C),
+    tierRows: settings.squadRules?.tiers
+      ? leagueTiers(settings.squadRules).map((t) => ({ name: t.name, count: str(t.need) }))
+      : defaultTierRows(),
     groupCount: settings.groupCount ?? 1,
     tableMode: settings.tableMode ?? 'per_group',
     playoffPlan: settings.playoffPlan ?? null,
@@ -893,9 +925,11 @@ function pickleballTemplate(draft: WizardDraft, template: (typeof LEAGUE_TEMPLAT
         { id: 's1', name: t.s1, category: 'open', players: 1, tiers: 'B' },
       ],
       tiered: true,
-      tierA: '1',
-      tierB: '4',
-      tierC: '4',
+      tierRows: [
+        { name: 'A', count: '1' },
+        { name: 'B', count: '4' },
+        { name: 'C', count: '4' },
+      ],
       groupCount: 4,
       tableMode: 'per_group',
       playoffPlan: 'cross_groups',

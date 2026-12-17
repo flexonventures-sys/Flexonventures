@@ -8,8 +8,8 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
 import { ApiFailure, useApiMutation, useApiQuery } from '@/api/hooks';
-import { LeaguePointsSchema } from '@/contract';
-import { groupName, leagueRules, leagueUi, leagueWizard, planName, pointsLine, tableModeName } from '@/copy/league';
+import { LeaguePointsSchema, leagueTiers, tierNameOf } from '@/contract';
+import { groupName, leagueRules, leagueUi, leagueWizard, planName, pointsLine, tableModeName, tieMatchName } from '@/copy/league';
 import { oc } from '@/copy/organiser-create';
 import { sportNames } from '@/copy/sports';
 import { formatCopy } from '@/copy/formats';
@@ -112,7 +112,7 @@ function ReviewRow({
 function leagueLines(payload: ReturnType<typeof draftPayload>): string[] {
   const l = payload.league;
   if (!l) return [];
-  const lines = [oc.review.tie(l.tieMatches.map((m) => (m.tiers && !m.name.includes(m.tiers.join('/')) ? `${m.name} (${m.tiers.join('/')})` : m.name)).join(', '))];
+  const lines = [oc.review.tie(l.tieMatches.map((m) => tieMatchName(m, (id) => tierNameOf(l.squadRules, id))).join(', '))];
   const groups = l.groupCount ?? 1;
   if (groups > 1) lines.push(`${leagueUi.groupsLine(groups, l.tableMode ?? 'per_group')} ${Array.from({ length: groups }, (_, g) => groupName(g)).join(', ')}`);
   else lines.push(tableModeName.combined);
@@ -124,7 +124,7 @@ function leagueLines(payload: ReturnType<typeof draftPayload>): string[] {
       ...(s.minMen ? [leagueRules.needMen(s.minMen)] : []),
       ...(s.minWomen ? [leagueRules.needWomen(s.minWomen)] : []),
       ...(s.minVeterans ? [leagueRules.needVeterans(s.minVeterans, s.veteranAge ?? null)] : []),
-      ...(s.tiers ? [leagueRules.needTiers(s.tiers.A, s.tiers.B, s.tiers.C)] : []),
+      ...(s.tiers ? [leagueRules.needTiers(leagueTiers(s))] : []),
     ];
     if (needs.length) lines.push(`${leagueUi.squadRules}: ${needs.join(', ')}`);
   }

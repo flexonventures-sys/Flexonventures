@@ -7,13 +7,14 @@ import {
   PARTNER_FORMAT_IDS,
   RULE_LABEL_MAX,
   RULE_TEXT_MAX,
+  TIER_IDS,
   formatInfo,
   type FormatId,
   type MediaRef,
   type TournamentType,
 } from '@/contract';
 import { familyCopy, formatCopy, formatsUi } from '@/copy/formats';
-import { leagueRules, leagueWizard as lw, planName, tableModeName } from '@/copy/league';
+import { leagueRules, leagueWizard as lw, planName, tableModeName, tierPlace } from '@/copy/league';
 import { oc } from '@/copy/organiser-create';
 import { sportBuilder as sb, sportDetail, sportNames } from '@/copy/sports';
 import { timeoutsForTarget } from '@/lib/scoring';
@@ -31,6 +32,7 @@ import {
   TIE_KEYS,
   type CategoryItem,
   type TieItem,
+  type TierRow,
   type Override,
   type WizardDraft,
   type WizardErrors,
@@ -798,11 +800,45 @@ function SmallNumber({ label, value, onChange, error, testID }: { label: string;
   );
 }
 
-const TIER_OPTIONS: Record<1 | 2, string[]> = { 1: ['', 'A', 'B', 'C'], 2: ['', 'AB', 'BC', 'CC', 'BB', 'AA', 'AC'] };
-const tierLabel = (t: string) => (t ? t.split('').join(' + ') : lw.anyPlaces);
+/** A tie match's possible places for `count` categories: any, one category, or a pair (strongest first). */
+const tierOptions = (players: 1 | 2, count: number): string[] => {
+  const ids = TIER_IDS.slice(0, count);
+  return ['', ...(players === 1 ? ids : ids.flatMap((a, i) => ids.slice(i).map((b) => a + b)))];
+};
+
+/** Production: the squads' categories, strongest first: rename, set how many a squad needs, add or remove. */
+function TierEditor({ rows, onChange, errors }: { rows: TierRow[]; onChange: (rows: TierRow[]) => void; errors: WizardErrors }) {
+  const set = (i: number, patch: Partial<TierRow>) => onChange(rows.map((r, k) => (k === i ? { ...r, ...patch } : r)));
+  return (
+    <View className="gap-2" testID="league-tiers">
+      <Text variant="meta" tone="muted">
+        {lw.tierHint}
+      </Text>
+      {rows.map((r, i) => {
+        const shown = r.name.trim() || (TIER_IDS[i] ?? '');
+        return (
+          <View key={i} className="flex-row flex-wrap items-end gap-2.5" testID={`league-tier-row-${i}`}>
+            <View className="min-w-[160px] flex-[2]">
+              <Field testID={`league-tier-name-${i}`} label={lw.tierName(i + 1)} value={r.name} placeholder={TIER_IDS[i]} onChangeText={(name) => set(i, { name })} maxLength={24} />
+            </View>
+            <SmallNumber testID={`league-tier-count-${i}`} label={lw.tierPlayers} value={r.count} onChange={(count) => set(i, { count })} error={errors[`league.tier.${i}`]} />
+            <Button label={oc.photos.remove} icon="x" size="sm" variant="ghost" accessibilityLabel={lw.removeTier(shown)} onPress={() => onChange(rows.filter((_, k) => k !== i))} disabled={rows.length <= 1} testID={`league-tier-remove-${i}`} />
+          </View>
+        );
+      })}
+      {rows.length < TIER_IDS.length ? (
+        <View className="flex-row">
+          <Button label={lw.addTier} icon="plus" size="sm" variant="outline" onPress={() => onChange([...rows, { name: TIER_IDS[rows.length] ?? '', count: '' }])} testID="league-tier-add" />
+        </View>
+      ) : null}
+    </View>
+  );
+}
 
 /** Production: the matches of a tie, one row each: name, who plays, singles or doubles, the places' categories. */
-function TieEditor({ ties, tiered, onChange, pairsOnly = false }: { ties: TieItem[]; tiered: boolean; onChange: (ties: TieItem[]) => void; pairsOnly?: boolean }) {
+function TieEditor({ ties, tiers, onChange, pairsOnly = false }: { ties: TieItem[]; tiers: TierRow[] | null; onChange: (ties: TieItem[]) => void; pairsOnly?: boolean }) {
+  const nameOf = (id: string) => tiers?.[TIER_IDS.indexOf(id as (typeof TIER_IDS)[number])]?.name.trim() || id;
+  const placesLabel = (t: string) => (t ? tierPlace(t.split('').map(nameOf)) : lw.anyPlaces);
   const set = (i: number, patch: Partial<TieItem>) => onChange(ties.map((t, k) => (k === i ? { ...t, ...patch } : t)));
   const nextId = () => {
     for (let n = ties.length + 1; ; n++) if (!ties.some((t) => t.id === `m${n}`)) return `m${n}`;
@@ -840,9 +876,9 @@ function TieEditor({ ties, tiered, onChange, pairsOnly = false }: { ties: TieIte
                 ]}
               />
             </View>
-            {tiered ? (
+            {tiers ? (
               <View className="md:flex-1">
-                <Select<string> testID={`tie-tiers-${i}`} label={lw.places} value={t.tiers} onChange={(tiers) => set(i, { tiers })} options={TIER_OPTIONS[t.players].map((v) => ({ value: v, label: tierLabel(v) }))} />
+                <Select<string> testID={`tie-tiers-${i}`} label={lw.places} value={tierOptions(t.players, tiers.length).includes(t.tiers) ? t.tiers : ''} onChange={(places) => set(i, { tiers: places })} options={tierOptions(t.players, tiers.length).map((v) => ({ value: v, label: placesLabel(v) }))} />
               </View>
             ) : null}
           </View>
@@ -928,11 +964,7 @@ function LeagueSettings({ draft, update, errors }: StepProps) {
         </View>
         <Checkbox testID="league-tiered" label={lw.tiered} checked={league.tiered} onChange={(tiered) => set({ tiered })} />
         {league.tiered ? (
-          <View className="flex-row flex-wrap gap-2.5">
-            <SmallNumber testID="league-tier-a" label={lw.tierCount('A')} value={league.tierA} onChange={(tierA) => set({ tierA })} error={errors['league.tierA']} />
-            <SmallNumber testID="league-tier-b" label={lw.tierCount('B')} value={league.tierB} onChange={(tierB) => set({ tierB })} error={errors['league.tierB']} />
-            <SmallNumber testID="league-tier-c" label={lw.tierCount('C')} value={league.tierC} onChange={(tierC) => set({ tierC })} error={errors['league.tierC']} />
-          </View>
+          <TierEditor rows={league.tierRows} onChange={(tierRows) => set({ tierRows })} errors={errors} />
         ) : null}
       </View>
       <View className="gap-1.5">
@@ -947,7 +979,7 @@ function LeagueSettings({ draft, update, errors }: StepProps) {
           />
         </View>
         {league.customTies ? (
-          <TieEditor ties={league.customTies} tiered={league.tiered} pairsOnly={!sportOf(draft.sport).hasSingles} onChange={(customTies) => set({ customTies })} />
+          <TieEditor ties={league.customTies} tiers={league.tiered ? league.tierRows : null} pairsOnly={!sportOf(draft.sport).hasSingles} onChange={(customTies) => set({ customTies })} />
         ) : (
           <View
             role="group"

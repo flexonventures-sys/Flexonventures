@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { useApiInfiniteQuery, useApiMutation } from '@/api/hooks';
+import { TIER_IDS, leagueTiers, type Tier } from '@/contract';
 import { leagueUi, squadIssueLine } from '@/copy/league';
 import { run } from '@/copy/organiser-run';
 import { Button, Crest, Empty, Field, PhoneInput, PressScale, Seg, Sheet, Switch, Tag, Text } from '@/ui';
@@ -15,9 +16,12 @@ import { Failed, Loading, Note, TabHead, mobileOf, phoneText, reasonOf, useAll, 
 
 type Show = (message: string, tone?: 'ok' | 'live') => void;
 /** Production: what the league asks of squads, so the console shows category and veteran controls only when they matter. */
-type SquadNeeds = { tiers: boolean; veterans: boolean; veteranAge: number | null };
+type SquadNeeds = { tiers: { id: Tier; name: string }[]; veterans: boolean; veteranAge: number | null };
+const tierNameIn = (needs: SquadNeeds) => (id: string) => needs.tiers.find((t) => t.id === id)?.name ?? id;
+/** The category picker: the league's categories by name, then none. */
+const tierChoices = (needs: SquadNeeds) => [...needs.tiers.map((t) => ({ value: t.id, label: t.name })), { value: 'none' as const, label: leagueUi.noTier }];
 
-function TeamRow({ team, onOpen, onAssign, show }: { team: TeamView; onOpen: () => void; onAssign: () => void; show: Show }) {
+function TeamRow({ team, onOpen, onAssign, show, needs }: { team: TeamView; onOpen: () => void; onAssign: () => void; show: Show; needs: SquadNeeds }) {
   const access = useApiMutation('teams', 'setAccess');
   const toggle = (isAccessOn: boolean) =>
     access.mutate(
@@ -37,7 +41,7 @@ function TeamRow({ team, onOpen, onAssign, show }: { team: TeamView; onOpen: () 
           </Text>
           {team.squadIssues && team.squadIssues.length > 0 ? (
             <Text variant="meta" tone="muted" numberOfLines={1} testID={`team-issues-${team.id}`}>
-              {team.squadIssues.map(squadIssueLine).join(' · ')}
+              {team.squadIssues.map((issue) => squadIssueLine(issue, tierNameIn(needs))).join(' · ')}
             </Text>
           ) : null}
         </View>
@@ -198,14 +202,14 @@ function SquadRow({ team, member, show, needs }: { team: TeamView; member: Membe
           ]}
         />
       </View>
-      {needs.tiers ? (
-        <View className="mt-2 max-w-[320px]">
-          <Seg<'A' | 'B' | 'C' | 'none'>
+      {needs.tiers.length > 0 ? (
+        <View className="mt-2 max-w-[480px]">
+          <Seg<Tier | 'none'>
             testID={`squad-tier-${member.playerId}`}
             accessibilityLabel={`${leagueUi.tier}, ${member.name}`}
             value={member.tier ?? 'none'}
             onChange={(v) => update.mutate({ teamId: team.id, playerId: member.playerId, tier: v === 'none' ? null : v }, { onSuccess: () => show(run.team.updated(member.name)), onError: (e) => show(reasonOf(e), 'live') })}
-            options={[{ value: 'A', label: 'A' }, { value: 'B', label: 'B' }, { value: 'C', label: 'C' }, { value: 'none', label: leagueUi.noTier }]}
+            options={tierChoices(needs)}
           />
         </View>
       ) : null}
@@ -256,7 +260,7 @@ function AddPlayer({ team, show, needs }: { team: TeamView; show: Show; needs: S
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
   const [playsIn, setPlaysIn] = useState<'mens' | 'womens'>('mens');
-  const [tier, setTier] = useState<'A' | 'B' | 'C' | 'none'>('none');
+  const [tier, setTier] = useState<Tier | 'none'>('none');
   const [isVeteran, setVeteran] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submit = () => {
@@ -264,7 +268,7 @@ function AddPlayer({ team, show, needs }: { team: TeamView; show: Show; needs: S
     if (name.trim().length < 2 || !phone) return setError(run.team.addNeeds);
     setError(null);
     add.mutate(
-      { teamId: team.id, name: name.trim(), mobile: phone, playsIn, photoUrl: null, ...(needs.tiers && tier !== 'none' ? { tier } : {}), ...(needs.veterans ? { isVeteran } : {}) },
+      { teamId: team.id, name: name.trim(), mobile: phone, playsIn, photoUrl: null, ...(needs.tiers.length > 0 && tier !== 'none' ? { tier } : {}), ...(needs.veterans ? { isVeteran } : {}) },
       {
         onSuccess: () => {
           show(run.team.added(name.trim()));
@@ -288,8 +292,8 @@ function AddPlayer({ team, show, needs }: { team: TeamView; show: Show; needs: S
         </View>
       </View>
       <Seg<'mens' | 'womens'> testID="squad-add-plays" accessibilityLabel={run.team.playsIn} value={playsIn} onChange={setPlaysIn} options={[{ value: 'mens', label: run.team.mens }, { value: 'womens', label: run.team.womens }]} />
-      {needs.tiers ? (
-        <Seg<'A' | 'B' | 'C' | 'none'> testID="squad-add-tier" accessibilityLabel={leagueUi.tier} value={tier} onChange={setTier} options={[{ value: 'A', label: 'A' }, { value: 'B', label: 'B' }, { value: 'C', label: 'C' }, { value: 'none', label: leagueUi.noTier }]} />
+      {needs.tiers.length > 0 ? (
+        <Seg<Tier | 'none'> testID="squad-add-tier" accessibilityLabel={leagueUi.tier} value={tier} onChange={setTier} options={tierChoices(needs)} />
       ) : null}
       {needs.veterans ? (
         <View className="w-[220px]">
@@ -373,7 +377,7 @@ function TeamSheet({ team, onClose, onAssign, show, needs }: { team: TeamView; o
           <Text variant="meta-strong">{leagueUi.squadRules}</Text>
           {team.squadIssues.map((issue) => (
             <Text key={`${issue.code}${issue.tier ?? ''}`} variant="meta" tone="muted" numeric>
-              {squadIssueLine(issue)}
+              {squadIssueLine(issue, tierNameIn(needs))}
             </Text>
           ))}
         </View>
@@ -418,7 +422,10 @@ export default function TeamsTab({ tournamentId }: { tournamentId: string }) {
   const full = max > 0 && teams.length >= max;
   const league = t.data.league;
   const needs: SquadNeeds = {
-    tiers: !!league?.squadRules?.tiers || !!league?.tieMatches.some((m) => m.tiers),
+    // The league's categories; a league with tiered matches but no counts uses the letters its matches name.
+    tiers: league?.squadRules?.tiers
+      ? leagueTiers(league.squadRules)
+      : TIER_IDS.filter((id) => league?.tieMatches.some((m) => m.tiers?.includes(id))).map((id) => ({ id, name: id })),
     veterans: (league?.squadRules?.minVeterans ?? 0) > 0 || !!league?.tieMatches.some((m) => m.category === 'veteran'),
     veteranAge: league?.squadRules?.veteranAge ?? null,
   };
@@ -440,7 +447,7 @@ export default function TeamsTab({ tournamentId }: { tournamentId: string }) {
       ) : (
         <View role="list" testID="teams-list" className="lg:grid lg:grid-cols-2 lg:gap-x-8">
           {teams.map((team) => (
-            <TeamRow key={team.id} team={team} show={show} onOpen={() => setSheet({ kind: 'team', teamId: team.id })} onAssign={() => setSheet({ kind: 'assign', teamId: team.id })} />
+            <TeamRow key={team.id} team={team} show={show} needs={needs} onOpen={() => setSheet({ kind: 'team', teamId: team.id })} onAssign={() => setSheet({ kind: 'assign', teamId: team.id })} />
           ))}
         </View>
       )}

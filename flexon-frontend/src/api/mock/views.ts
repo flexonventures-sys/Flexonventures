@@ -27,6 +27,7 @@ import type {
   TournamentActionSchema,
   TournamentViewSchema,
 } from '../../contract';
+import { leagueTiers } from '../../contract/tournament';
 import type { MatchResult, PlaceEntry } from '../../contract/rules';
 import { entryOffer, entryPhase, places, tournamentProgress, waitlist } from '../../lib/entries';
 import { pairName } from '../../lib/format';
@@ -272,12 +273,9 @@ export function squadIssues(team: Team, rules: NonNullable<Tournament['league']>
   check('men', rules.minMen ?? 0, confirmed.filter((m) => m.playsIn === 'mens').length);
   check('women', rules.minWomen ?? 0, confirmed.filter((m) => m.playsIn === 'womens').length);
   check('veterans', rules.minVeterans ?? 0, confirmed.filter((m) => m.isVeteran).length);
-  if (rules.tiers) {
-    for (const tier of ['A', 'B', 'C'] as const) {
-      const need = rules.tiers[tier];
-      const have = confirmed.filter((m) => m.tier === tier).length;
-      if (need !== have) issues.push({ code: 'tier', tier, need, have });
-    }
+  for (const { id: tier, need } of leagueTiers(rules)) {
+    const have = confirmed.filter((m) => m.tier === tier).length;
+    if (need !== have) issues.push({ code: 'tier', tier, need, have });
   }
   return issues;
 }

@@ -25,8 +25,10 @@ import {
   PlayoffPlanSchema,
   ScoringRulesSchema,
   ThirdPlaceSchema,
+  TIER_IDS,
   TieMatchSpecSchema,
   TournamentProgressSchema,
+  type Tier,
 } from './rules';
 
 export const TournamentTypeSchema = z.enum(['singles', 'doubles', 'league']);
@@ -138,6 +140,9 @@ export type Format = z.infer<typeof FormatSchema>;
 export const LeagueTieMatchSchema = TieMatchSpecSchema.extend({ name: z.string().min(1).max(60) });
 export type LeagueTieMatch = z.infer<typeof LeagueTieMatchSchema>;
 
+const tierNeed = z.number().int().min(0).max(30);
+const tierName = z.string().trim().max(24);
+
 /** C-20: the squad limits are the rule; "Teams of 6 to 10 players" is derived copy. */
 export const LeagueSettingsSchema = z.object({
   teamCount: z.number().int().min(2).max(32),
@@ -176,14 +181,32 @@ export const LeagueSettingsSchema = z.object({
       minVeterans: z.number().int().min(0).max(30).default(0),
       /** The age a veteran has reached, for the copy ("50+"). */
       veteranAge: z.number().int().min(30).max(90).nullable().default(null),
-      /** Tiered (auction) squads: how many players of each category. */
-      tiers: z.object({ A: z.number().int().min(0).max(30), B: z.number().int().min(0).max(30), C: z.number().int().min(0).max(30) }).nullable().default(null),
+      /** Tiered (auction) squads: how many players of each category the league uses (A first, then B ...). */
+      tiers: z
+        .object({ A: tierNeed, B: tierNeed.optional(), C: tierNeed.optional(), D: tierNeed.optional(), E: tierNeed.optional(), F: tierNeed.optional() })
+        .nullable()
+        .default(null),
+      /** The organiser's names for the categories ("Platinum", "Gold" ...); a missing name shows the letter. */
+      tierNames: z
+        .object({ A: tierName, B: tierName, C: tierName, D: tierName, E: tierName, F: tierName })
+        .partial()
+        .optional(),
     })
     .optional(),
   /** Fee each squad player pays, in paise (the team's fee is the category fee). */
   playerFeePaise: z.number().int().min(0).optional(),
 });
 export type LeagueSettings = z.infer<typeof LeagueSettingsSchema>;
+
+type SquadRules = NonNullable<LeagueSettings['squadRules']>;
+/** Production: the categories a tiered league uses, strongest first, each with its name and how many a squad needs. */
+export function leagueTiers(rules: Partial<Pick<SquadRules, 'tiers' | 'tierNames'>> | null | undefined): { id: Tier; name: string; need: number }[] {
+  const tiers = rules?.tiers;
+  if (!tiers) return [];
+  return TIER_IDS.filter((id) => tiers[id] !== undefined).map((id) => ({ id, name: rules.tierNames?.[id] || id, need: tiers[id] ?? 0 }));
+}
+/** A category's name as the organiser set it, else its letter. */
+export const tierNameOf = (rules: Partial<Pick<SquadRules, 'tierNames'>> | null | undefined, id: Tier): string => rules?.tierNames?.[id] || id;
 
 export const ChampionSchema = z.object({
   categoryId: CategoryIdSchema,
