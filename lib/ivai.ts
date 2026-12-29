@@ -116,7 +116,7 @@ export async function askIvAi(input: GuideInput): Promise<IvAiAnswer | null> {
   // Pictures only when the device could read hardly any words, and briefly: the free picture models are often busy.
   const tries: Try[] = [
     ...(pages.length ? [{ models: FREE_PICTURE_MODELS, messages: messages([{ type: "text", text: seen }, ...pages.map((url): Part => ({ type: "image_url", image_url: { url } }))]), ms: 45_000 }] : []),
-    ...(pages.length && !a?.text ? [] : [{ models, messages: words, ms: 85_000 }, { models: [...models].reverse(), messages: words, ms: 60_000 }]),
+    ...(pages.length && !a?.text ? [] : [{ models, messages: words, ms: 65_000 }, { models: [...models].reverse(), messages: words, ms: 45_000 }]),
   ];
   const deadline = started + 110_000;
   for (const t of tries) {

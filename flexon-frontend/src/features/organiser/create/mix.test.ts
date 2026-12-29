@@ -76,3 +76,9 @@ it('puts right a rupee sign read as a number, and leaves real amounts alone', ()
   const fine = { categories: [{ name: 'Open', fee: 3000, prizes: [{ place: '1st', amount: 25000 }, { place: '2nd', amount: 15000 }] }] };
   expect(repairRupees(fine, 'x').plan.categories?.[0]?.prizes?.map((p) => p.amount)).toEqual([25000, 15000]);
 });
+
+it('reads a scanned doubles handbook offline: its sport, its type and its groups', () => {
+  const text = 'TT] Turf XL PICKLEBALL TOURNAMENT. A high-energy doubles pickleball tournament. STRUCTURED LEAGUE KNOCKOUT FORMAT, minimum 16 teams. 4 Groups of 4 Teams each, Top 2 teams from each group qualify. Quarter Finals, Semi Finals, Final. First to 11 points. FINALS First to 15 points.';
+  const p = analyzeFormat(text);
+  expect([p.sport, p.type, p.stage, p.groupCount, p.qualifiers]).toEqual(['pickleball', 'doubles', 'groups', 4, 2]);
+});

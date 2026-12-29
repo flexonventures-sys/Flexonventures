@@ -46,7 +46,7 @@ export const ivAi = {
   openBuilder: 'Open the builder',
   copy: 'Copy',
   copied: 'Copied',
-  offline: 'IV-AI is not connected right now, so this is FLEXON’s own reading of your text. It covers the main settings only.',
+  offline: 'IV-AI is busy right now, so this is FLEXON’s own quick reading. It covers the main settings only: ask again in a minute for the full answer.',
   offlineTag: 'Offline guide',
   sportsLabel: 'Start with a sport',
   sportPrompt: (sport: string) => `I want to run a ${sport.toLowerCase()} tournament. What are my options in the builder, and what do you need from me to set it up?`,

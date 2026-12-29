@@ -91,10 +91,15 @@ const FORMAT_WORDS: [FormatId, RegExp][] = [
   ['pools_medal', /\bmedal round\b|\bbronze\b/i],
 ];
 
+/** The sports' own names, in the order of `NAMED`. */
+const NAMED_KEYS: SportKey[] = ['pickleball', 'padel', 'badminton', 'squash', 'table_tennis', 'tennis'];
 /** Sports named outright, for "more than one sport" (hints such as "deuce" or "kitchen" do not count). */
 const NAMED: RegExp[] = [/\bpickle[\s-]?ball\b/i, /\bpadel\b/i, /\bbadminton\b/i, /\bsquash\b/i, /\btable[\s-]?tennis\b|\bping[\s-]?pong\b/i, /(?<!table[\s-]?)\btennis\b/i];
 
 function sportOf(text: string): SportKey | null {
+  // A sport named outright, most often first, before any hint: a stray "TT" in a scanned page is not table tennis.
+  const named = NAMED.map((re, i) => ({ key: NAMED_KEYS[i], times: [...text.matchAll(new RegExp(re.source, 'gi'))].length })).sort((a, b) => b.times - a.times)[0];
+  if (named?.key && named.times > 0) return named.key;
   const found = SPORT_WORDS.filter(([, re]) => has(text, re)).map(([k]) => k);
   // "table tennis" also says "tennis".
   const unique = found.filter((k) => !(k === 'tennis' && found.includes('table_tennis')));
@@ -112,8 +117,10 @@ export function analyzeFormat(raw: string): Plan {
   const league = has(text, /\bleague\b.*\bteams?\b|\bteams?\b.*\b(ties?|squads?|franchise|owners?)\b|\bfranchise\b|\bauction\b|\bteam (event|championship|league)\b|\b(davis|thomas|uber|swaythling|corbillon) cup\b/i);
   const doubles = has(text, /\bdoubles\b|\bpairs?\b|\bmixed\b|\bpartners?\b/i);
   const singles = has(text, /\bsingles\b/i);
+  // "League" and "teams" alone also describe pairs playing a group stage ("league matches", "16 teams").
+  const pairsEvent = has(text, /\bdoubles\b[^.]{0,40}\b(tournament|format)\b/i) && !has(text, /\bties?\b|\bsquads?\b|\bfranchise|\bowners?\b|\bauction\b|\bteam (event|championship|league)\b|\blineups?\b/i);
   const partnerFormat = has(text, /\bamericano\b|\bmexicano\b|\bmixer\b|\brotating partners?\b|\bscramble\b|\bshoot[\s-]?out\b|\bking (or|\/) queen of the court\b/i);
-  const type: TournamentType | null = league ? 'league' : doubles || partnerFormat ? 'doubles' : singles ? 'singles' : null;
+  const type: TournamentType | null = league && !pairsEvent ? 'league' : doubles || partnerFormat ? 'doubles' : singles ? 'singles' : null;
   const categories: Plan['categories'] = [];
   if (has(text, /\bmen'?s singles\b|\bboys'? singles\b|\bms\b/i)) categories.push('ms');
   if (has(text, /\bwomen'?s singles\b|\bgirls'? singles\b|\bws\b/i)) categories.push('ws');
@@ -129,7 +136,7 @@ export function analyzeFormat(raw: string): Plan {
   const formatId = FORMAT_WORDS.find(([, re]) => has(text, re))?.[0] ?? null;
   const groupWords = has(text, /\b(groups?|pools?|round[\s-]robin)\b/i);
   const knockout = has(text, /\bknock[\s-]?out\b|\bsemi[\s-]?finals?\b|\bquarter[\s-]?finals?\b|\bplay[\s-]?offs?\b|\belimination\b|\bbracket\b|\bfinals?\b/i);
-  const stage: Plan['stage'] = league
+  const stage: Plan['stage'] = type === 'league'
     ? knockout ? 'rr_playoffs' : 'rr'
     : groupWords && knockout ? 'groups' : groupWords ? 'rr' : knockout ? 'ko' : null;
   const groupCount = num(text, /\b(\d{1,2})\s+(?:groups|pools|boxes)\b/i) ?? (has(text, /\btwo (groups|pools)\b/i) ? 2 : has(text, /\bfour (groups|pools)\b/i) ? 4 : null);
