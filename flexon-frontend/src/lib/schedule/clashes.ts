@@ -17,7 +17,10 @@ export function findClashes(slots: readonly ScheduleSlot[], options: ClashOption
   const clashes: Clash[] = [];
 
   timed.forEach((first, i) => {
-    for (const second of timed.slice(i + 1)) {
+    for (let j = i + 1; j < timed.length; j += 1) {
+      const second = timed[j] as (typeof timed)[number];
+      // Sorted by start: from here on every match is far enough away.
+      if (second.start - first.end > Math.max(rest, minRest)) break;
       const fixtureIds: [string, string] = [first.slot.fixtureId, second.slot.fixtureId];
       const shared = first.slot.participants.filter((p) => second.slot.participants.includes(p));
       const overlap = second.start < first.end;

@@ -30,7 +30,7 @@ const schemaNames = Object.keys(contract).filter((key) => key.endsWith('Schema')
 
 const def = (schema) => schema._zod.def;
 const quote = (value) => (typeof value === 'string' ? `'${value}'` : String(value));
-const isOptional = (schema) => ['optional', 'default'].includes(def(schema).type);
+const isOptional = (schema) => ['optional', 'default', 'catch'].includes(def(schema).type);
 const group = (text) => (text.includes(' | ') ? `(${text})` : text);
 
 /** A TypeScript-like rendering. A schema that has a name is printed as its name, except at the top (`expand`). */
@@ -56,7 +56,12 @@ function show(schema, expand = false, indent = '') {
     case 'nullable':
       return `${show(d.innerType, false, indent)} | null`;
     case 'optional':
+    // A value the schema drops when it is wrong (IV-AI's plan) reads as what it should be.
+    case 'catch':
       return show(d.innerType, false, indent);
+    case 'pipe':
+      // A preprocess step takes anything and hands it on: what it hands on is the shape.
+      return show(def(d.in).type === 'transform' ? d.out : d.in, false, indent);
     case 'default':
       return `${show(d.innerType, false, indent)} (default ${JSON.stringify(d.defaultValue)})`;
     case 'record':

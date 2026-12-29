@@ -1,7 +1,7 @@
 /** Draws, group tables and brackets, one for each category (SYS-016 to SYS-018). */
 import type { z } from 'zod';
 
-import { type BracketMatchViewSchema, type Category, type Draw, DrawSchema, MatchSchema, TIE_BREAK_ORDER, type Tournament, channels, formatInfo } from '../../../contract';
+import { type BracketMatchViewSchema, type Category, type Draw, DrawSchema, MatchSchema, TIE_BREAK_ORDER, type Tournament, categoryStructure, channels, formatInfo } from '../../../contract';
 import type { BracketMatch } from '../../../contract/rules';
 import { PARTNER_FORMATS, makeGroups, nextRound, swapEntries } from '../../../lib/draw';
 import { type Ctx, audit, categoryOf, emit, entryOf, fail, isOnCourt, isOrganiser, need, nextNumber } from '../ctx';
@@ -94,10 +94,17 @@ export const draw: Handlers<'draw'> = {
       stage === 'rounds'
         ? [[...seeded].sort((a, b) => (a.seed ?? Infinity) - (b.seed ?? Infinity)).map((e) => e.id)]
         : makeGroups(seeded, groupCount, nextNumber(db, 'draw') * 104729);
-    // G-16: the tournament's format sets third place for a draw that does not say.
-    const own = category.formatId ? formatInfo(category.formatId).thirdPlace : undefined;
-    const thirdPlace = stage === 'ko' || stage === 'groups' ? (own ?? input.thirdPlace ?? tournament.format.thirdPlace) : undefined;
-    const made = DrawSchema.parse({ tournamentId: tournament.id, categoryId: category.id, groupCount, qualifiersPerGroup: input.qualifiersPerGroup, groups, manualOrder: [], status: 'draft', ...(thirdPlace ? { thirdPlace } : {}), generatedAt: ctx.at, confirmedAt: null });
+    // G-16: the category's own third place, its format's or the tournament's, for a draw that does not say.
+    const structure = categoryStructure(tournament.format, category);
+    const thirdPlace = stage === 'ko' || stage === 'groups' ? (input.thirdPlace ?? structure.thirdPlace) : undefined;
+    const wildcards = stage === 'groups' ? Math.min(groupCount, input.wildcards ?? structure.wildcards) : 0;
+    if (stage === 'groups') {
+      // Everyone who should go through must exist in every group (a wildcard comes from the place after them).
+      const smallest = Math.min(...groups.map((g) => g.length));
+      if (input.qualifiersPerGroup > smallest) fail('invalid_state', `The smallest group has ${smallest} entries: fewer can go through from each`, 'qualifiersPerGroup', { entries: smallest });
+      if (wildcards > 0 && groups.filter((g) => g.length > input.qualifiersPerGroup).length < wildcards) fail('invalid_state', 'There are not enough next-placed entries for that many extra places', 'wildcards');
+    }
+    const made = DrawSchema.parse({ tournamentId: tournament.id, categoryId: category.id, groupCount, qualifiersPerGroup: input.qualifiersPerGroup, ...(wildcards > 0 ? { wildcards } : {}), groups, manualOrder: [], status: 'draft', ...(thirdPlace ? { thirdPlace } : {}), generatedAt: ctx.at, confirmedAt: null });
     db.draws = [...db.draws.filter((d) => d.categoryId !== category.id), made];
     audit(ctx, 'draw_edit', { tournamentId: tournament.id, after: { category: category.name, groups: groupCount } });
     return drawView(ctx, made);

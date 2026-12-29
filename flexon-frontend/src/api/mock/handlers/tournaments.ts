@@ -1,13 +1,12 @@
 /** Tournaments and their six steps (state machine 1). */
 import { type Category, CategorySchema, type Champion, type Tournament, TournamentSchema, channels } from '../../../contract';
 import { sportOf, sportRules } from '../../../lib/sports';
-import { tieResult } from '../../../lib/standings';
 import { type Ctx, alertUsers, audit, emit, fail, formOf, need, notStarted, ownerOf, page, tournamentFollowers, tournamentOf, usersOfEntry } from '../ctx';
 import { isOver, withdrawEntry } from '../domain/entries';
 import { isInviteOnly, newCaptainKey } from '../domain/invite';
 import { isTournamentPhoto, setTournamentPhotos } from '../domain/media';
-import { bracketOf, drawOf, groupTables, leagueTable, playoffTies } from '../domain/tables';
-import { disciplinesOf, phaseOf, resultsOfTie, tournamentView } from '../views';
+import { bracketOf, drawOf, groupTables, knockoutWinner, leagueTable, playoffTies, refreshRules } from '../domain/tables';
+import { disciplinesOf, phaseOf, tournamentView } from '../views';
 
 import type { Handlers } from './types';
 
@@ -33,11 +32,13 @@ const isVisible = (ctx: Ctx, tournament: Tournament) => tournament.publishedAt !
 function championsOf(ctx: Ctx, tournament: Tournament): Champion[] {
   const { db } = ctx;
   return tournament.categories.flatMap((category): Champion[] => {
+    // A league's player registration is not played: only its teams have a champion.
+    if (tournament.type === 'league' && category.discipline !== 'team') return [];
     let entryId: string | null = null;
     if (tournament.type === 'league') {
       // Production: with Gold and Silver cups the champion is the Gold Cup's winner.
       const final = playoffTies(db, tournament.id).find((t) => t.stage === 'final' && t.cup !== 'silver');
-      const winner = final ? tieResult(resultsOfTie(db, final)).winner : null;
+      const winner = final ? knockoutWinner(db, tournament, final) : null;
       const teamId = final && winner !== null ? (winner === 0 ? final.teamAId : final.teamBId) : (leagueTable(db, tournament)[0]?.id ?? null);
       entryId = db.teams.find((t) => t.id === teamId)?.entryId ?? null;
     } else {
@@ -244,6 +245,7 @@ export const tournaments: Handlers<'tournaments'> = {
       }
       return CategorySchema.parse({ ...draft, id: current?.id ?? `${tournament.id}-c${(made += 1)}`, tournamentId: tournament.id, isOffered: draft.isOffered ?? current?.isOffered ?? true, rules });
     });
+    for (const category of tournament.categories) refreshRules(db, tournament, category);
     audit(ctx, 'tournament_edit', { tournamentId: tournament.id, after: { categories: tournament.categories.map((c) => c.name) } });
     updated(ctx, tournament);
     return tournamentView(ctx, tournament);

@@ -1,13 +1,24 @@
 /**
- * Production: reading a format file for IV-AI on the device. Word (.docx) and text files become text here (a
- * .docx is a zip: its word/document.xml is inflated with the browser's DecompressionStream); a PDF is sent as
- * base64 for IV-AI to read. Nothing leaves the device until the organiser sends the message.
+ * Production: reading a format file for IV-AI on the device, up to 10 MB. Word (.docx) and text files become text
+ * here (a .docx is a zip: its word/document.xml is inflated with the browser's DecompressionStream); a PDF becomes
+ * its text and pictures of its drawn pages (`pdf.ts`). Nothing leaves the device until the organiser sends the
+ * message, and then only what was read from the file.
  */
-import type { GuideAttachment } from '@/contract';
+import { GUIDE_FILE_MAX_BYTES, type GuideAttachment } from '@/contract';
 
-export const MAX_BYTES = 3 * 1024 * 1024;
+import { readPdf } from './pdf';
 
-export type ReadResult = { ok: true; attachment: GuideAttachment } | { ok: false; reason: 'tooBig' | 'type' | 'unreadable' };
+export const MAX_BYTES = GUIDE_FILE_MAX_BYTES;
+/** A PDF this small can still be sent whole when this device cannot read it. */
+const SEND_WHOLE = 3 * 1024 * 1024;
+const TEXT_MAX = 78_000;
+
+/** `pages`: how many the PDF has; `read`: how many are sent; `pictures`: how many of them as pictures. */
+export type FileFacts = { pages: number; read: number; pictures: number };
+/** A file that was read, ready to go with the next message. */
+export type Picked = { attachment: GuideAttachment; facts: FileFacts };
+export type ReadResult = ({ ok: true } & Picked) | { ok: false; reason: 'tooBig' | 'type' | 'unreadable' | 'locked' };
+const NO_PAGES: FileFacts = { pages: 0, read: 0, pictures: 0 };
 
 const kindOf = (file: { name: string; type: string }): 'pdf' | 'docx' | 'text' | null => {
   const name = file.name.toLowerCase();
@@ -84,20 +95,32 @@ export function docxText(xml: string): string {
 }
 
 /** A chosen file as an IV-AI attachment. */
-export async function readFormatFile(file: File): Promise<ReadResult> {
+export async function readFormatFile(file: File, onPage?: (page: number, of: number) => void): Promise<ReadResult> {
   const kind = kindOf(file);
   if (!kind) return { ok: false, reason: 'type' };
   if (file.size > MAX_BYTES) return { ok: false, reason: 'tooBig' };
+  const name = file.name.slice(0, 160);
   try {
     if (kind === 'text') {
-      const text = (await file.text()).slice(0, 60_000);
-      return text.trim() ? { ok: true, attachment: { name: file.name, kind: 'text', text } } : { ok: false, reason: 'unreadable' };
+      const text = (await file.text()).slice(0, TEXT_MAX);
+      return text.trim() ? { ok: true, attachment: { name, kind: 'text', text }, facts: NO_PAGES } : { ok: false, reason: 'unreadable' };
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
-    if (kind === 'pdf') return { ok: true, attachment: { name: file.name, kind: 'pdf', data: toBase64(bytes) } };
+    if (kind === 'pdf') {
+      try {
+        // PDF.js takes the bytes over: a copy stays for the fallback.
+        const r = await readPdf(bytes.slice(), onPage);
+        if (!r.text && r.pages.length === 0) return { ok: false, reason: 'unreadable' };
+        return { ok: true, attachment: { name, kind: 'pdf', ...(r.text ? { text: r.text } : {}), ...(r.pages.length ? { pages: r.pages } : {}) }, facts: { pages: r.pageCount, read: r.read, pictures: r.drawn } };
+      } catch (e) {
+        if ((e as Error).message === 'locked') return { ok: false, reason: 'locked' };
+        if (file.size > SEND_WHOLE) return { ok: false, reason: 'unreadable' };
+        return { ok: true, attachment: { name, kind: 'pdf', data: toBase64(bytes) }, facts: NO_PAGES };
+      }
+    }
     const xml = await unzipEntry(bytes, 'word/document.xml');
-    const text = xml ? docxText(new TextDecoder().decode(xml)).slice(0, 60_000) : '';
-    return text ? { ok: true, attachment: { name: file.name, kind: 'text', text } } : { ok: false, reason: 'unreadable' };
+    const text = xml ? docxText(new TextDecoder().decode(xml)).slice(0, TEXT_MAX) : '';
+    return text ? { ok: true, attachment: { name, kind: 'text', text }, facts: NO_PAGES } : { ok: false, reason: 'unreadable' };
   } catch {
     return { ok: false, reason: 'unreadable' };
   }

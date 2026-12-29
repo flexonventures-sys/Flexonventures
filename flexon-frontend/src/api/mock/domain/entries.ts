@@ -23,7 +23,7 @@ import {
   channels,
 } from '../../../contract';
 import { isFull, places } from '../../../lib/entries';
-import { gatewayFee, refundDue } from '../../../lib/money';
+import { feeAt, gatewayFee, refundDue } from '../../../lib/money';
 
 import { type Ctx, alertUsers, audit, categoryOf, emit, fail, formOf, nextId, nextNumber, nextToken, notify, usersOfEntry } from '../ctx';
 import type { Db } from '../db';
@@ -263,7 +263,7 @@ export function openOrder(ctx: Ctx, entry: Entry): Order {
   const order = OrderSchema.parse({
     id: `ord-${number}`,
     entryId: entry.id,
-    amountPaise: categoryOf(db, entry.categoryId).category.feePaise,
+    amountPaise: feeAt(categoryOf(db, entry.categoryId).category, entry.createdAt),
     currency: 'INR',
     status: 'created',
     gatewayOrderId: `order_demo${number}`,
@@ -278,7 +278,7 @@ export function openOrder(ctx: Ctx, entry: Entry): Order {
 function recordPayment(ctx: Ctx, entry: Entry, method: Payment['method'], order: Order | null): Payment {
   const { db } = ctx;
   const number = String(nextNumber(db, 'payment')).padStart(4, '0');
-  const amountPaise = order?.amountPaise ?? categoryOf(db, entry.categoryId).category.feePaise;
+  const amountPaise = order?.amountPaise ?? feeAt(categoryOf(db, entry.categoryId).category, entry.createdAt);
   const rates = db.settings.payments;
   const payment = PaymentSchema.parse({
     id: `pay-${number}`,

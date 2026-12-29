@@ -82,6 +82,49 @@ export const ScoringRulesSchema = z.object({
 export type ScoringRules = z.infer<typeof ScoringRulesSchema>;
 export type ScoringRulesInput = z.input<typeof ScoringRulesSchema>;
 
+/**
+ * Production: the rounds that may play their own scoring ("groups to 11, semi-finals best of 3 to 11, final to 15").
+ * `round_of_32` also covers any earlier knockout round; `qualifier` is a league's qualifiers and eliminators;
+ * `second_group` is a league's second group stage. A round with no rules of its own plays the category's.
+ */
+export const ROUND_KEYS = ['group', 'second_group', 'round_of_32', 'round_of_16', 'qualifier', 'quarter_final', 'semi_final', 'third_place', 'final'] as const;
+export const RoundKeySchema = z.enum(ROUND_KEYS);
+export type RoundKey = z.infer<typeof RoundKeySchema>;
+
+/** Production: what a round (or one match of a league tie) changes of its category's scoring; the rest stays. */
+export const RoundRulesSchema = z.object({
+  scoring: ScoringTypeSchema.optional(),
+  target: z.number().int().min(1).max(99).optional(),
+  bestOf: z
+    .number()
+    .int()
+    .min(1)
+    .max(9)
+    .refine((n) => n % 2 === 1, { message: 'bestOf must be odd' })
+    .optional(),
+  winBy: z.number().int().min(1).max(5).optional(),
+  /** Null: win by the lead with no golden point. Absent: the category's, moved with the target. */
+  goldenPointAt: count.nullable().optional(),
+  timeoutsPerGame: count.max(9).optional(),
+  /** Null: a full deciding set. Absent: the category's. */
+  decidingTarget: z.number().int().min(1).nullable().optional(),
+});
+export type RoundRules = z.infer<typeof RoundRulesSchema>;
+export const StageRulesSchema = z
+  .object({
+    group: RoundRulesSchema,
+    second_group: RoundRulesSchema,
+    round_of_32: RoundRulesSchema,
+    round_of_16: RoundRulesSchema,
+    qualifier: RoundRulesSchema,
+    quarter_final: RoundRulesSchema,
+    semi_final: RoundRulesSchema,
+    third_place: RoundRulesSchema,
+    final: RoundRulesSchema,
+  })
+  .partial();
+export type StageRules = z.infer<typeof StageRulesSchema>;
+
 const eventBase = {
   /** Made on the scoring device; the same event sent twice has the same id. */
   clientId: z.string().min(1),
@@ -606,21 +649,27 @@ export type LeaguePointsInput = z.input<typeof LeaguePointsSchema>;
  * C1 v D2, D1 v C2, then the winners in that order. `page`: top four, Qualifier 1 (1 v 2), Eliminator (3 v 4),
  * Qualifier 2 (loser of Q1 v winner of E), Final. `gold_silver`: Gold Cup for 1 to 6 (Q1 1 v 2, E1 3 v 5,
  * E2 4 v 6, E3 winners of E1 and E2, Q2 loser of Q1 v winner of E3, Final), Silver Cup for 7 to 10
- * (semi-finals 7 v 10, 8 v 9, final); the rest go out.
+ * (semi-finals 7 v 10, 8 v 9, final); the rest go out. `second_groups`: a second group stage ("Super 12"): the
+ * top of each group go into new groups by their place in the whole table (1, 8, 12 / 2, 7, 11 ...), the next of
+ * each group into a Silver Cup's when it has one; each new group's winner goes to the knockout (A v D, B v C).
  */
-export const PlayoffPlanSchema = z.enum(['seeded', 'cross_groups', 'page', 'gold_silver']);
+export const PlayoffPlanSchema = z.enum(['seeded', 'cross_groups', 'page', 'gold_silver', 'second_groups']);
 export type PlayoffPlan = z.infer<typeof PlayoffPlanSchema>;
 
 export const CupSchema = z.enum(['main', 'gold', 'silver']);
 export type Cup = z.infer<typeof CupSchema>;
 
 /** Stages of a league tie: production adds quarter-finals, qualifiers and eliminators. */
-export const LeagueStageSchema = z.enum(['round_robin', 'quarter_final', 'qualifier', 'eliminator', 'semi_final', 'final']);
+export const LeagueStageSchema = z.enum(['round_robin', 'second_group', 'quarter_final', 'qualifier', 'eliminator', 'semi_final', 'final']);
 export type LeagueStage = z.infer<typeof LeagueStageSchema>;
 
 /** Who fills a side of a playoff tie: a place in the table (a group's, or the whole league's), or a tie's winner or loser. */
 export const TieSourceSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('rank'), rank: z.number().int().min(1), group: count.nullable() }),
+  /** A cup's qualifiers in the order of the whole table (`second_groups`): 1 is the best of them. */
+  z.object({ type: z.literal('qualifier'), cup: CupSchema, rank: z.number().int().min(1) }),
+  /** A place in a group of the second group stage. */
+  z.object({ type: z.literal('second'), cup: CupSchema, group: count, rank: z.number().int().min(1) }),
   z.object({ type: z.literal('winner'), key: z.string().min(1).max(20) }),
   z.object({ type: z.literal('loser'), key: z.string().min(1).max(20) }),
 ]);
@@ -634,6 +683,8 @@ export const PlayoffSpecSchema = z.object({
   /** 1-based round of the playoffs: ties of one round can be played at the same time. */
   round: z.number().int().min(1),
   sources: z.tuple([TieSourceSchema, TieSourceSchema]),
+  /** The group of a second-group-stage tie (0 is Group A). */
+  group: count.nullable().optional(),
 });
 export type PlayoffSpec = z.infer<typeof PlayoffSpecSchema>;
 
@@ -683,6 +734,8 @@ export type GroupFixture = z.infer<typeof GroupFixtureSchema>;
 export const SlotSourceSchema = z.discriminatedUnion('type', [
   /** Position in a group table: group 0 position 1 is "A1". */
   z.object({ type: z.literal('group'), group: count, position: z.number().int().min(1) }),
+  /** Production: the best of the entries that finished `position` in their groups; `rank` 1 is the best of them. */
+  z.object({ type: z.literal('best'), position: z.number().int().min(1), rank: z.number().int().min(1) }),
   z.object({ type: z.literal('seed'), seed: z.number().int().min(1) }),
   z.object({ type: z.literal('winner'), matchId: z.string() }),
   z.object({ type: z.literal('loser'), matchId: z.string() }),
@@ -737,7 +790,10 @@ export const KnockoutOptionsSchema = z.object({
   /** Audit question 6: off. `true` is read as `match`, `false` as `none`. */
   thirdPlace: z.union([z.boolean(), ThirdPlaceSchema]).default(false),
 });
-export type KnockoutOptions = z.input<typeof KnockoutOptionsSchema>;
+export type KnockoutOptions = z.input<typeof KnockoutOptionsSchema> & {
+  /** Production: how many of the best next-placed entries across the groups also go through (`groupKnockout`). */
+  wildcards?: number;
+};
 
 // ---------- schedule ----------
 
@@ -751,11 +807,20 @@ export const ScheduleFixtureSchema = z.object({
   participants: z.array(z.string()),
   /** Fixtures that must be over before this one starts (the matches that feed it). */
   after: z.array(z.string()).default([]),
+  /** Production: a category's own session: the match starts at this time or later, and is over by `notAfter`. */
+  notBefore: IsoDateTimeSchema.optional(),
+  notAfter: IsoDateTimeSchema.optional(),
 });
 export type ScheduleFixture = z.input<typeof ScheduleFixtureSchema>;
 
 /** One day of play, as two instants. */
-export const ScheduleDaySchema = z.object({ startsAt: IsoDateTimeSchema, endsAt: IsoDateTimeSchema });
+export const ScheduleDaySchema = z.object({
+  startsAt: IsoDateTimeSchema,
+  endsAt: IsoDateTimeSchema,
+  /** Production: matches with no session of their own are played between these (a session may open the day earlier). Absent: the whole day. */
+  openFrom: IsoDateTimeSchema.optional(),
+  openUntil: IsoDateTimeSchema.optional(),
+});
 export type ScheduleDay = z.infer<typeof ScheduleDaySchema>;
 
 export const ScheduleConfigSchema = z.object({
@@ -938,6 +1003,10 @@ export const TieMatchSpecSchema = z.object({
    * fill a place of their own category or a stronger one (a B in an A place), never a weaker one.
    */
   tiers: z.array(TierSchema).min(1).max(2).optional(),
+  /** Production: this match's own scoring ("the tag match: one rally game to 21"); it wins over the round's. */
+  rules: RoundRulesSchema.optional(),
+  /** Production: the stages this match is played in; absent, every one ("the tag match only in the Super 12"). */
+  stages: z.array(z.enum(['round_robin', 'second_group', 'playoffs'])).min(1).optional(),
 });
 export type TieMatchSpec = z.infer<typeof TieMatchSpecSchema>;
 

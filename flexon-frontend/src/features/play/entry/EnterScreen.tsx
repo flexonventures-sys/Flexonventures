@@ -8,9 +8,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { useApiMutation, useApiQuery, useSession, type ApiFailure } from '@/api/hooks';
+import { categoryCopy, eligibilityLine, sessionLine } from '@/copy/category';
 import { formatCopy } from '@/copy/formats';
-import { play } from '@/copy/play';
 import { entryCopy } from '@/copy/play-match';
+import { play } from '@/copy/play';
 import type { CategoryView, CodeRequest, EntryView, Order, Payment, RegistrationForm, TournamentView } from '@/contract';
 import { formatDate, formatDateRange, formatPhone } from '@/lib/format';
 import { PrivacyNotice } from '@/features/privacy/PrivacyNotice';
@@ -239,7 +240,7 @@ function Flow({ tournament: t, form, only, inviteKey }: { tournament: Tournament
     }
   };
 
-  const fee = category ? formatInr(category.feePaise) : '';
+  const fee = category ? formatInr(category.feeNowPaise ?? category.feePaise) : '';
   const waitlist = category?.offer === 'waitlist';
   const payLabel = waitlist ? entryCopy.joinWaitlistSubmit : form.controls.collectsFee ? entryCopy.pay(fee) : entryCopy.submit;
 
@@ -348,7 +349,7 @@ function CategoryStep({ categories, chosen, entered, onChoose, error, captainNot
                 aria-checked={selected}
                 aria-disabled={off}
                 disabled={off}
-                accessibilityLabel={`${c.name}, ${formatInr(c.feePaise)}, ${entryCopy.placesLabel(c.places.taken, c.places.max)}${full ? `, ${entryCopy.full}` : ''}${why ? `, ${entryCopy.notEligible}: ${why}` : ''}`}
+                accessibilityLabel={`${c.name}, ${formatInr(c.feeNowPaise ?? c.feePaise)}, ${entryCopy.placesLabel(c.places.taken, c.places.max)}${full ? `, ${entryCopy.full}` : ''}${why ? `, ${entryCopy.notEligible}: ${why}` : ''}`}
                 onPress={() => onChoose(c.id)}
                 scaleTo={0.98}
                 testID={`category-${c.id}`}
@@ -358,9 +359,14 @@ function CategoryStep({ categories, chosen, entered, onChoose, error, captainNot
                   <View className="flex-1">
                     <Text variant="body-strong">{c.name}</Text>
                     {/* What kind of play and who may enter, before choosing (format, rating ceiling, age group). */}
-                    {c.formatId || c.ratingCeiling || c.ageGroup ? (
+                    {[c.formatId ? formatCopy[c.formatId].name : '', eligibilityLine(c), sessionLine(c)].some(Boolean) ? (
                       <Text variant="meta" tone="muted" testID={`category-about-${c.id}`}>
-                        {[c.formatId ? formatCopy[c.formatId].name : null, play.tournament.eligible(c.ratingCeiling ?? null, c.ageGroup?.minAge ?? null, c.ageGroup?.maxAge ?? null) || null].filter(Boolean).join(' · ')}
+                        {[c.formatId ? formatCopy[c.formatId].name : null, eligibilityLine(c) || null, sessionLine(c) || null].filter(Boolean).join(' · ')}
+                      </Text>
+                    ) : null}
+                    {c.earlyFee && (c.feeNowPaise ?? c.feePaise) < c.feePaise ? (
+                      <Text variant="meta" tone="ok" testID={`category-early-${c.id}`}>
+                        {categoryCopy.early(c.earlyFee.until, c.feePaise)}
                       </Text>
                     ) : null}
                   </View>
@@ -369,10 +375,12 @@ function CategoryStep({ categories, chosen, entered, onChoose, error, captainNot
                   </View>
                 </View>
                 <View className="mt-2 flex-row items-end gap-2">
-                  <Text variant="display-md">{formatInr(c.feePaise)}</Text>
-                  <Text variant="meta" tone="muted" className="pb-1">
-                    {entryCopy.feeUnit[c.feeUnit]}
-                  </Text>
+                  <Text variant="display-md">{(c.feeNowPaise ?? c.feePaise) > 0 ? formatInr(c.feeNowPaise ?? c.feePaise) : play.money.free}</Text>
+                  {(c.feeNowPaise ?? c.feePaise) > 0 ? (
+                    <Text variant="meta" tone="muted" className="pb-1">
+                      {entryCopy.feeUnit[c.feeUnit]}
+                    </Text>
+                  ) : null}
                 </View>
                 <View className="mt-3">
                   <ProgressBar value={c.places.max > 0 ? c.places.taken / c.places.max : 0} accessibilityLabel={entryCopy.placesLabel(c.places.taken, c.places.max)} />
@@ -578,7 +586,7 @@ function TeamStep({ tournament, value, onChange, error }: { tournament: Tourname
 }
 
 function PayStep({ tournament: t, form, category, draft, set, errors, isTeam, isPair }: { tournament: TournamentView; form: RegistrationForm; category: CategoryView | null; draft: Draft; set: (p: Partial<Draft>) => void; errors: Record<string, string>; isTeam: boolean; isPair: boolean }) {
-  const fee = category ? formatInr(category.feePaise) : '';
+  const fee = category ? formatInr(category.feeNowPaise ?? category.feePaise) : '';
   const policy = form.controls.refundPolicy;
   const rows: [string, string, string?][] = [
     [entryCopy.tournament, t.name],

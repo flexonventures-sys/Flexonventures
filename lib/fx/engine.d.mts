@@ -12,3 +12,4 @@ export function toCells(db: Db): Map<string, unknown>;
 export function initialDb(organisers: { email: string; name: string }[], now?: number): Db;
 export function methodKind(method: string): 'read' | 'write';
 export function builderKnowledge(): string;
+export function finishGuide(reply: string, input: { messages: readonly { text: string }[]; attachment?: { text?: string } | null }): { text: string; plan: unknown; sport: string | null };

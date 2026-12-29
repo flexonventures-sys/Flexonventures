@@ -7,18 +7,19 @@ import { useMemo, useState } from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 
 import { ApiFailure, useApiInfiniteQuery, useApiMutation, useApiQuery } from '@/api/hooks';
-import { categoryStage, formatInfo } from '@/contract';
+import { categoryStage, categoryStructure, formatInfo } from '@/contract';
+import { builder } from '@/copy/builder';
 import { formatCopy, formatsUi } from '@/copy/formats';
 import { run } from '@/copy/organiser-run';
 import { breakpoints } from '@/theme';
 import { Button, Seg, StandingsTable, Tag, Text, cx } from '@/ui';
 
+import { TypedNumber } from '../create/TypedNumber';
 import { KnockoutBoard, type SlotRef } from './Knockout';
 import { LeagueDraw } from './League';
 import { PrintDraw } from './print';
 import { CategoryPicker, Failed, Loading, Note, TabHead, groupName, reasonOf, useAll, useCategory, useNotice, useTournament, type CategoryView, type DrawView, type TournamentView } from './shared';
 
-type Count = 1 | 2 | 4;
 type Third = 'none' | 'match' | 'consolation';
 type Cell = { group: number; index: number };
 type Show = (message: string, tone?: 'ok' | 'live') => void;
@@ -190,10 +191,10 @@ function CategoryDraw({ tournament, category, locked, show }: { tournament: Tour
   const stage = categoryStage(tournament.format.stage, category.formatId);
   const ko = stage === 'ko';
   const rounds = stage === 'rounds';
-  const own = category.formatId ? formatInfo(category.formatId) : null;
   const draw = drawQ.data ?? null;
-  const [groups, setGroups] = useState<Count | null>(null);
-  const [through, setThrough] = useState<Count | null>(null);
+  const [groups, setGroups] = useState<number | null>(null);
+  const [through, setThrough] = useState<number | null>(null);
+  const [extra, setExtra] = useState<number | null>(null);
   const [third, setThird] = useState<Third | null>(null);
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState<Cell | null>(null);
@@ -203,11 +204,13 @@ function CategoryDraw({ tournament, category, locked, show }: { tournament: Tour
   if (drawQ.isPending) return <Loading rows={3} />;
   if (drawQ.isError) return <Failed error={drawQ.error} onRetry={() => void drawQ.refetch()} />;
   const confirmed = draw?.status === 'confirmed';
-  // The builder's step 4 (groups, who goes through, third place) when the tournament is played in groups; else the format's own.
-  const set = tournament.format.stage === 'groups' && own?.id !== 'box_league' ? null : own;
-  const g: Count = groups ?? (draw?.groupCount as Count | undefined) ?? set?.groupCount ?? (tournament.format.groupCount as Count);
-  const q: Count = through ?? (draw?.qualifiersPerGroup as Count | undefined) ?? set?.qualifiersPerGroup ?? (tournament.format.qualifiersPerGroup === 4 ? 2 : (tournament.format.qualifiersPerGroup as Count));
-  const tp: Third = third ?? draw?.thirdPlace ?? own?.thirdPlace ?? tournament.format.thirdPlace ?? 'none';
+  // What the builder set: the category's own numbers, else its format's, else step 4's.
+  const set = categoryStructure(tournament.format, category);
+  const g = groups ?? draw?.groupCount ?? set.groupCount;
+  const q = through ?? draw?.qualifiersPerGroup ?? set.qualifiersPerGroup;
+  const w = Math.min(g, extra ?? (draw ? (draw.wildcards ?? 0) : set.wildcards));
+  const tp: Third = third ?? draw?.thirdPlace ?? set.thirdPlace;
+  const short = category.minEntries && entries.length < category.minEntries ? category.minEntries : null;
 
   const doGenerate = () => {
     setError(null);
@@ -215,7 +218,7 @@ function CategoryDraw({ tournament, category, locked, show }: { tournament: Tour
     setSelected(null);
     setSwapped([]);
     generate.mutate(
-      { categoryId: category.id, groupCount: ko || rounds ? 1 : g, qualifiersPerGroup: ko || rounds ? 1 : q, thirdPlace: tp },
+      { categoryId: category.id, groupCount: ko || rounds ? 1 : g, qualifiersPerGroup: ko || rounds ? 1 : q, ...(ko || rounds ? {} : { wildcards: w }), thirdPlace: tp },
       { onSuccess: (d) => show(run.draw.generated(ko ? run.draw.knockout : rounds ? formatsUi.seedOrder : run.draw.groupsN(d.groupCount))), onError: (e) => setError(reasonOf(e)) },
     );
   };
@@ -243,21 +246,23 @@ function CategoryDraw({ tournament, category, locked, show }: { tournament: Tour
           {formatCopy[category.formatId].detail}
         </Text>
       ) : null}
+      {short && !confirmed ? (
+        <Note className="mb-4" testID="draw-short">
+          {run.draw.short(entries.length, short)}
+        </Note>
+      ) : null}
       {confirmed || rounds ? null : (
         <View className="gap-4 lg:flex-row">
           {ko ? null : (
             <>
-              <View className="lg:flex-1">
-                <Text variant="label" className="mb-2">
-                  {run.draw.groups}
-                </Text>
-                <Seg<string> testID="draw-groups-seg" accessibilityLabel={run.draw.groups} value={String(g)} onChange={(v) => setGroups(Number(v) as Count)} options={[1, 2, 4].map((n) => ({ value: String(n), label: run.draw.groupsN(n) }))} />
+              <View className="flex-row lg:flex-1">
+                <TypedNumber testID="draw-groups" label={run.draw.groups} value={g} picks={[1, 2, 4, 8]} min={1} max={32} onChange={setGroups} />
               </View>
-              <View className="lg:flex-1">
-                <Text variant="label" className="mb-2">
-                  {run.draw.through}
-                </Text>
-                <Seg<string> testID="draw-through-seg" accessibilityLabel={run.draw.through} value={String(q)} onChange={(v) => setThrough(Number(v) as Count)} options={[1, 2].map((n) => ({ value: String(n), label: run.draw.top(n) }))} />
+              <View className="flex-row lg:flex-1">
+                <TypedNumber testID="draw-through" label={run.draw.through} value={q} picks={[1, 2, 4]} min={1} max={16} onChange={setThrough} />
+              </View>
+              <View className="flex-row lg:flex-1">
+                <TypedNumber testID="draw-wildcards" label={builder.draw.wildcards} value={w} picks={[0, 2]} min={0} max={32} onChange={setExtra} />
               </View>
             </>
           )}

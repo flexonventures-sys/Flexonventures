@@ -14,7 +14,7 @@
  *
  * It is bundled with esbuild into `lib/fx/engine.mjs` for the Next.js API (`scripts/build-engine.mjs`).
  */
-import { type Result, type Role, type Session, err, ok, validationError } from '../src/contract';
+import { type BuilderPlan, type Result, type Role, type Session, type SportKey, err, ok, validationError } from '../src/contract';
 import { type ApiNamespace, type MethodSpec, apiSpec } from '../src/api/client';
 import { type Ctx, Fail } from '../src/api/mock/ctx';
 import { type Db, RuntimeSchema, cellsOf, dbFromSeed } from '../src/api/mock/db';
@@ -38,6 +38,9 @@ import { teams } from '../src/api/mock/handlers/teams';
 import { tournaments } from '../src/api/mock/handlers/tournaments';
 import { SeedSchema, VENUE_TIME_ZONE, buildSeed } from '../src/api/mock/seed';
 import { venueDate } from '../src/api/mock/time';
+import { READ_OFF_PICTURES, ivAi, missedGaps } from '../src/copy/iv-ai';
+import { analyzeFormat } from '../src/lib/guide/analyze';
+import { dropFalseGaps, planFromReading, planFromText, repairPlan } from '../src/lib/guide/plan';
 
 export type { Db };
 export { SeedSchema, RuntimeSchema };
@@ -286,3 +289,23 @@ export function methodKind(method: string): 'read' | 'write' {
 
 /** Production: IV-AI's builder knowledge, the language model's instructions (app/api/v1/rpc). */
 export { builderKnowledge } from '../src/copy/iv-ai';
+
+/**
+ * IV-AI's reply as the organiser reads it: the plan block taken out and checked, every gap FLEXON itself reads in
+ * the text but the model did not mention added, and the plan for the builder (the model's, else FLEXON's reading).
+ */
+export function finishGuide(reply: string, input: { messages: readonly { text: string }[]; attachment?: { text?: string } | null }): { text: string; plan: BuilderPlan | null; sport: SportKey | null } {
+  const { text: words, plan: raw } = planFromText(reply);
+  const text = dropFalseGaps(words);
+  const given = `${input.attachment?.text ?? ''}\n${input.messages[input.messages.length - 1]?.text ?? ''}`;
+  const reading = analyzeFormat(given);
+  // Everything said so far counts: a follow-up ("now add mixed") repeats none of the format.
+  const plan = raw ? repairPlan(raw, `${input.attachment?.text ?? ''}\n${input.messages.map((m) => m.text).join('\n')}`, reading) : null;
+  const isFormat = plan !== null || !!input.attachment?.text;
+  const missed = [...(input.attachment?.text?.startsWith(READ_OFF_PICTURES) ? [ivAi.checkAmounts] : []), ...(isFormat ? missedGaps(reading.gaps, text) : [])];
+  return {
+    text: missed.length > 0 ? `${text}\n\n### Also check\n\n${missed.map((g) => `- ${g}`).join('\n')}` : text,
+    plan: plan ?? (isFormat ? planFromReading(reading) : null),
+    sport: plan?.sport ?? reading.sport,
+  };
+}

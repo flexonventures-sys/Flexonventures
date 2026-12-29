@@ -32,7 +32,7 @@ export function venueDateOf(instant: string, offsetMinutes = 330): string {
   return new Date(Date.parse(instant) + offsetMinutes * 60_000).toISOString().slice(0, 10);
 }
 
-export const fee = (paise: number, unit: 'player' | 'pair' | 'team') => play.money.perUnit(formatInr(paise, { wholeRupees: true }), unit);
+export const fee = (paise: number, unit: 'player' | 'pair' | 'team') => (paise <= 0 ? play.money.free : play.money.perUnit(formatInr(paise, { wholeRupees: true }), unit));
 
 export const winRate = (stats: { played: number; won: number }) => (stats.played > 0 ? Math.round((stats.won / stats.played) * 100) : 0);
 /** D-28: the Flexon rating as shown, or "Not rated yet" before 5 completed matches. */

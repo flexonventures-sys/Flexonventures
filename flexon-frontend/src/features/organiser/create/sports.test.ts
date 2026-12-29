@@ -9,9 +9,9 @@ import { sportRules, SPORT_KEYS, SPORTS } from '@/lib/sports';
 
 import { accounts, createTestMock, must, playOut, refusal } from '../../../api/mock/__tests__/harness';
 
-import { applyLeagueTemplate, extraRulesOf, finalRules, LEAGUE_TEMPLATES, setSport, setType, toPayload, validateStep, type WizardDraft } from './draft';
+import { extraRulesOf, finalRules, setSport, setType, toPayload, validateStep, type WizardDraft } from './draft';
 import { rulesText } from './summary';
-import { fillStarters, starterDraft } from './testing';
+import { applyLeagueTemplate, LEAGUE_TEMPLATES, fillStarters, starterDraft } from './testing';
 
 const ready = (d: WizardDraft, name: string): WizardDraft => ({
   ...d,

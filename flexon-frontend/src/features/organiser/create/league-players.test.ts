@@ -6,8 +6,8 @@ import { RegistrationFormSchema, TournamentDraftSchema } from '@/contract';
 
 import { AARAV, KABIR, createTestMock, must } from '../../../api/mock/__tests__/harness';
 
-import { applyLeagueTemplate, draftForEdit, toEditPayloads, toPayload, type WizardDraft } from './draft';
-import { starterDraft } from './testing';
+import { draftForEdit, toEditPayloads, toPayload, type WizardDraft } from './draft';
+import { applyLeagueTemplate, starterDraft } from './testing';
 
 function league(playerFee: string): WizardDraft {
   const base = applyLeagueTemplate(starterDraft('league', `client-players-${playerFee || 'none'}-01`, '2026-09-01'), 'cups');

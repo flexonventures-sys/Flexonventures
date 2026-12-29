@@ -16,6 +16,7 @@ import { useFormErrors } from '../errors';
 
 import { ageOf, ceilingOf } from './draft';
 import { Note } from './parts';
+import { TypedNumber } from './TypedNumber';
 import { PhotosEditor, PromoVideoEditor } from './PhotosEditor';
 import { CategoryFormatFields, EligibilityFields } from './WizardSteps';
 
@@ -217,22 +218,10 @@ function SetupForm({ t, onDone }: { t: TournamentView; onDone: (message: string)
           {format.stage === 'groups' && !league ? (
             <Row>
               <Cell>
-                <Select
-                  testID="setup-groups"
-                  label={f.groups}
-                  value={String(format.groupCount)}
-                  onChange={(v) => setFormat({ ...format, groupCount: Number(v) as 1 | 2 | 4 })}
-                  options={['1', '2', '4'].map((v) => ({ value: v, label: v }))}
-                />
+                <TypedNumber testID="setup-groups" label={f.groups} value={format.groupCount} picks={[1, 2, 4]} min={1} max={32} onChange={(groupCount) => setFormat({ ...format, groupCount })} />
               </Cell>
               <Cell>
-                <Select
-                  testID="setup-top"
-                  label={f.qualifiers}
-                  value={String(format.qualifiersPerGroup)}
-                  onChange={(v) => setFormat({ ...format, qualifiersPerGroup: Number(v) as 1 | 2 })}
-                  options={['1', '2'].map((v) => ({ value: v, label: v }))}
-                />
+                <TypedNumber testID="setup-top" label={f.qualifiers} value={format.qualifiersPerGroup} picks={[1, 2, 4]} min={1} max={16} onChange={(qualifiersPerGroup) => setFormat({ ...format, qualifiersPerGroup })} />
               </Cell>
             </Row>
           ) : null}
@@ -715,6 +704,12 @@ const rowOf = (c: TournamentView['categories'][number]): CategoryRow => ({
   base: c,
 });
 
+/** The settings of a category this sheet does not show. */
+function keptFields(c: TournamentView['categories'][number]) {
+  const { groupCount, qualifiersPerGroup, wildcards, thirdPlace, stageRules, ratingFloor, ratingSource, ageOn, pairAge, minEntries, prizes, playsOn, startsAt, endsAt, earlyFee } = c;
+  return { groupCount, qualifiersPerGroup, wildcards, thirdPlace, stageRules, ratingFloor, ratingSource, ageOn, pairAge, minEntries, prizes, playsOn, startsAt, endsAt, earlyFee };
+}
+
 function rowErrors(rows: readonly CategoryRow[]): Record<string, string> {
   const e = oc.errors;
   const out: Record<string, string> = {};
@@ -753,6 +748,8 @@ function CategoriesForm({ t, onDone }: { t: TournamentView; onDone: (message: st
           const base = c.base ?? first;
           const [minAge, maxAge] = [ageOf(c.minAge) ?? null, ageOf(c.maxAge) ?? null];
           return {
+            // What the builder set for it (rounds, groups, session, prizes, limits) stays: this sheet changes the basics.
+            ...(c.base ? keptFields(c.base) : {}),
             ...(c.id ? { id: c.id } : {}),
             name: c.name.trim(),
             discipline: c.discipline,

@@ -31,7 +31,7 @@ import { leagueTiers } from '../../contract/tournament';
 import type { MatchResult, PlaceEntry } from '../../contract/rules';
 import { entryOffer, entryPhase, places, tournamentProgress, waitlist } from '../../lib/entries';
 import { pairName } from '../../lib/format';
-import { teamFeeState } from '../../lib/money';
+import { feeAt, teamFeeState } from '../../lib/money';
 import { replay } from '../../lib/scoring';
 import { tieResult } from '../../lib/standings';
 import { forfeitState, walkoverState, windowState } from '../../lib/window';
@@ -77,8 +77,8 @@ export const entryNameById = (db: Db, entryId: string | null): string | null => 
 
 // ---------- entries and places ----------
 
-/** Full years on 1 January of `year` (the IPA age cut-off, G-22), from a `YYYY-MM-DD` birth date. */
-const ageOnFirstJanuary = (dateOfBirth: string, year: number): number => year - Number(dateOfBirth.slice(0, 4)) - (dateOfBirth.slice(5) === '01-01' ? 0 : 1);
+/** Full years on `day` (`YYYY-MM-DD`; the IPA cut-off is 1 January, G-22), from a `YYYY-MM-DD` birth date. */
+const ageOn = (dateOfBirth: string, day: string): number => Number(day.slice(0, 4)) - Number(dateOfBirth.slice(0, 4)) - (dateOfBirth.slice(5) <= day.slice(5) ? 0 : 1);
 
 /**
  * Why these players may not enter the category together, or null: gender (C-16: a mixed pair is one man and
@@ -92,14 +92,23 @@ export function ineligibility(db: Db, categoryId: string, playerIds: readonly st
   if (category.eligibility === 'men' && genders.some((g) => g !== 'M')) return 'men_only';
   if (category.eligibility === 'women' && genders.some((g) => g !== 'F')) return 'women_only';
   if (category.eligibility === 'mixed' && genders.length === 2 && genders[0] === genders[1]) return 'mixed_needs_man_and_woman';
-  if (category.ratingCeiling != null && Math.max(...players.map((p) => p?.rating ?? 0)) > category.ratingCeiling) return 'rating_above_ceiling';
+  // Production: a DUPR limit is checked by the organiser (FLEXON holds no DUPR ratings), never by the Flexon rating.
+  const byFlexon = category.ratingSource !== 'dupr';
+  if (byFlexon && category.ratingFloor != null && Math.min(...players.map((p) => p?.rating ?? 0)) < category.ratingFloor) return 'rating_below_floor';
+  if (byFlexon && category.ratingCeiling != null && Math.max(...players.map((p) => p?.rating ?? 0)) > category.ratingCeiling) return 'rating_above_ceiling';
   const group = category.ageGroup;
+  const day = category.ageOn ?? `${(startsOn ?? tournament.startsOn).slice(0, 4)}-01-01`;
+  if (category.pairAge != null) {
+    const ages = playerIds.map((id) => db.contacts.find((c) => c.playerId === id)?.dateOfBirth);
+    if (ages.some((born) => !born)) return 'date_of_birth_missing';
+    // One partner this age or over, the other under it; a player alone always can be one of the two.
+    if (ages.length === 2 && ages.filter((born) => ageOn(born ?? day, day) >= (category.pairAge ?? 0)).length !== 1) return 'pair_age_split';
+  }
   if (group) {
-    const year = Number((startsOn ?? tournament.startsOn).slice(0, 4));
     for (const id of playerIds) {
       const born = db.contacts.find((c) => c.playerId === id)?.dateOfBirth;
       if (!born) return 'date_of_birth_missing';
-      const age = ageOnFirstJanuary(born, year);
+      const age = ageOn(born, day);
       if (group.minAge !== null && age < group.minAge) return 'age_below_minimum';
       if (group.maxAge !== null && age > group.maxAge) return 'age_above_maximum';
     }
@@ -140,7 +149,7 @@ export function entryView(ctx: Ctx, entry: Entry): In<typeof EntryViewSchema> {
     teamName: db.teams.find((t) => t.id === entry.teamId)?.name ?? null,
     tournamentName: tournament.name,
     categoryName: category.name,
-    feePaise: category.feePaise,
+    feePaise: feeAt(category, entry.createdAt),
     waitlistPosition: position > 0 ? position : null,
     tournamentStatus: tournament.status,
     mobiles: entry.playerIds.map((id) => (isOrganiser(ctx) ? (db.contacts.find((c) => c.playerId === id)?.mobile ?? null) : null)),
@@ -340,11 +349,11 @@ function actionOf(ctx: Ctx, tournament: Tournament, categories: In<typeof Catego
   if (phase === 'not_open') return { kind: 'not_open', opensAt: controls.opensAt };
   const offers = categories.filter((c) => c.isOffered);
   const offer = offers.some((c) => c.offer === 'enter') ? 'enter' : offers.some((c) => c.offer === 'waitlist') ? 'waitlist' : null;
-  const cheapest = [...offers].sort((a, b) => a.feePaise - b.feePaise)[0];
+  const cheapest = [...offers].sort((a, b) => (a.feeNowPaise ?? a.feePaise) - (b.feeNowPaise ?? b.feePaise))[0];
   if (phase !== 'open' || !offer || !cheapest) return { kind: 'none' };
   // A league's player registration is the cheapest way in: its places go with its fee.
   const placesLeft = tournament.type === 'league' ? cheapest.places.left : left;
-  return { kind: 'enter', offer, feeFromPaise: cheapest.feePaise, feeUnit: cheapest.feeUnit, placesLeft, closesAt: controls.closesAt };
+  return { kind: 'enter', offer, feeFromPaise: cheapest.feeNowPaise ?? cheapest.feePaise, feeUnit: cheapest.feeUnit, placesLeft, closesAt: controls.closesAt };
 }
 
 /** A league's captain link with its key, for the organiser to share; null with no team category or no key yet. */
@@ -375,6 +384,7 @@ export function tournamentView(ctx: Ctx, tournament: Tournament, inviteKey?: str
       ...category,
       isOffered,
       isInviteOnly: inviteOnly,
+      feeNowPaise: feeAt(category, ctx.now),
       places: place,
       offer: isOffered ? entryOffer(phase, place.isFull, controls.whenFull) : ('closed' as const),
       // A league's standings and bracket are its ties (C-19): they exist once the ties are made.
@@ -391,14 +401,14 @@ export function tournamentView(ctx: Ctx, tournament: Tournament, inviteKey?: str
   const today = venueDate(ctx.now, tournament.venue.timeZone);
   const of = daysBetween(tournament.startsOn, tournament.endsOn) + 1;
   const { coverPhotoId, galleryIds, ...stored } = tournament;
-  const cheapest = categories.filter((c) => c.isOffered).sort((a, b) => a.feePaise - b.feePaise)[0];
+  const cheapest = categories.filter((c) => c.isOffered).sort((a, b) => a.feeNowPaise - b.feeNowPaise)[0];
   const path = encodeURIComponent(tournament.id);
   return {
     ...stored,
     coverPhoto: mediaRefById(db, coverPhotoId),
     gallery: galleryIds.flatMap((id) => mediaRefById(db, id) ?? []),
     links: { page: `/play/t/${path}`, entry: `/play/enter/${path}`, captain: organiser ? captainLink(db, tournament) : null },
-    share: { name: tournament.name, startsOn: tournament.startsOn, endsOn: tournament.endsOn, venueName: tournament.venue.name, feeFromPaise: cheapest?.feePaise ?? null, feeUnit: cheapest?.feeUnit ?? null },
+    share: { name: tournament.name, startsOn: tournament.startsOn, endsOn: tournament.endsOn, venueName: tournament.venue.name, feeFromPaise: cheapest?.feeNowPaise ?? null, feeUnit: cheapest?.feeUnit ?? null },
     categories,
     champions,
     places: total,

@@ -129,6 +129,8 @@ const server = createServer((request, response) => {
     'Cache-Control': cacheControl(file),
     'X-Content-Type-Options': 'nosniff',
   };
+  // As on the live site, the page policy is for pages: a vendored worker (PDF.js, Tesseract) runs WebAssembly under its own.
+  if (file.startsWith('/vendor/')) delete headers['Content-Security-Policy'];
   if (file === '/sw.js') headers['Service-Worker-Allowed'] = '/';
   response.writeHead(status, headers);
   if (request.method === 'HEAD') {

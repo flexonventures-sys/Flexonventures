@@ -4,7 +4,7 @@
 
 Every view of the web app reads and writes through one typed client, `ApiClient` (`src/api/client.ts`), with two adapters: the mock (in memory, seeded with the Kolkata data) and Supabase (a stub: every method signed and documented, none written yet). This file lists every method and realtime channel with its request and response shapes. The Zod schemas in `src/contract` are the source of truth; this file is generated from them, and a test fails when it is out of date.
 
-168 methods in 19 namespaces, 1 mock-only method, 7 realtime channel families, 385 schemas, 35 error codes.
+168 methods in 19 namespaces, 1 mock-only method, 7 realtime channel families, 393 schemas, 35 error codes.
 
 ## Conventions
 
@@ -1179,6 +1179,40 @@ Blob
 }
 ```
 
+#### `BuilderPlan`
+
+```ts
+{
+  sport?: SportKey | null;
+  type?: 'singles' | 'doubles' | 'league' | null;
+  name?: string | null;
+  startsOn?: LocalDate | null;
+  endsOn?: LocalDate | null;
+  venue?: string | null;
+  courts?: number | null;
+  firstMatch?: LocalTime | null;
+  dayEnds?: LocalTime | null;
+  matchMinutes?: number | null;
+  restMinutes?: number | null;
+  walkoverMinutes?: number | null;
+  stage?: 'rr' | 'ko' | 'groups' | null;
+  groups?: number | null;
+  through?: number | null;
+  wildcards?: number | null;
+  thirdPlace?: ThirdPlace | null;
+  deuce?: 'advantage' | 'golden' | 'star' | null;
+  scoring?: { type?: ScoringType | null; target?: number | null; bestOf?: number | null; goldenAt?: number | null; decidingTo?: number | null } | null;
+  roundScoring?: Record<'group' | 'second_group' | 'round_of_32' | 'round_of_16' | 'qualifier' | 'quarter_final' | 'semi_final' | 'third_place' | 'final', { type?: ScoringType | null; target?: number | null; bestOf?: number | null; goldenAt?: number | null; decidingTo?: number | null } | null> | null;
+  categories?: PlanCategory[] | null;
+  league?: PlanLeague | null;
+  rules?: { label: string; text: string }[] | null;
+  entriesOpen?: LocalDate | null;
+  entriesClose?: LocalDate | null;
+  approval?: 'auto' | 'manual' | null;
+  whenFull?: 'waitlist' | 'close' | null;
+}
+```
+
 #### `BusinessAction`
 
 ```ts
@@ -1248,6 +1282,21 @@ string
   ageGroup?: AgeGroup | null;
   formatId?: FormatId | null;
   formatRounds?: number | null;
+  groupCount?: GroupCount | null;
+  qualifiersPerGroup?: Qualifiers | null;
+  wildcards?: number | null;
+  thirdPlace?: ThirdPlace | null;
+  stageRules?: StageRules | null;
+  ratingFloor?: number | null;
+  ratingSource?: 'flexon' | 'dupr' | null;
+  ageOn?: LocalDate | null;
+  pairAge?: number | null;
+  minEntries?: number | null;
+  prizes?: Prize[];
+  playsOn?: LocalDate | null;
+  startsAt?: LocalTime | null;
+  endsAt?: LocalTime | null;
+  earlyFee?: { feePaise: Paise; until: LocalDate } | null;
 }
 ```
 
@@ -1283,6 +1332,21 @@ string
   ageGroup?: AgeGroup | null;
   formatId?: FormatId | null;
   formatRounds?: number | null;
+  groupCount?: GroupCount | null;
+  qualifiersPerGroup?: Qualifiers | null;
+  wildcards?: number | null;
+  thirdPlace?: ThirdPlace | null;
+  stageRules?: StageRules | null;
+  ratingFloor?: number | null;
+  ratingSource?: 'flexon' | 'dupr' | null;
+  ageOn?: LocalDate | null;
+  pairAge?: number | null;
+  minEntries?: number | null;
+  prizes?: Prize[];
+  playsOn?: LocalDate | null;
+  startsAt?: LocalTime | null;
+  endsAt?: LocalTime | null;
+  earlyFee?: { feePaise: Paise; until: LocalDate } | null;
 }
 ```
 
@@ -1304,9 +1368,25 @@ string
   ageGroup?: AgeGroup | null;
   formatId?: FormatId | null;
   formatRounds?: number | null;
+  groupCount?: GroupCount | null;
+  qualifiersPerGroup?: Qualifiers | null;
+  wildcards?: number | null;
+  thirdPlace?: ThirdPlace | null;
+  stageRules?: StageRules | null;
+  ratingFloor?: number | null;
+  ratingSource?: 'flexon' | 'dupr' | null;
+  ageOn?: LocalDate | null;
+  pairAge?: number | null;
+  minEntries?: number | null;
+  prizes?: Prize[];
+  playsOn?: LocalDate | null;
+  startsAt?: LocalTime | null;
+  endsAt?: LocalTime | null;
+  earlyFee?: { feePaise: Paise; until: LocalDate } | null;
   places: Places;
   offer: EntryOffer;
   hasDraw: boolean;
+  feeNowPaise?: Paise;
   ineligibleReason: IneligibleReason | null;
   isInviteOnly?: boolean;
 }
@@ -1717,6 +1797,7 @@ string
   categoryId: CategoryId;
   groupCount: GroupCount;
   qualifiersPerGroup: Qualifiers;
+  wildcards?: number;
   groups: EntryId[][];
   manualOrder: EntryId[];
   status: 'draft' | 'confirmed';
@@ -1734,6 +1815,7 @@ string
   categoryId: CategoryId;
   groupCount: GroupCount;
   qualifiersPerGroup: Qualifiers;
+  wildcards?: number;
   groups: EntryId[][];
   manualOrder: EntryId[];
   status: 'draft' | 'confirmed';
@@ -2043,6 +2125,8 @@ string
   walkoverAfterMinutes: number;
   thirdPlace?: ThirdPlace;
   minRestMinutes?: number;
+  wildcards?: number;
+  dayEndsAt?: LocalTime;
 }
 ```
 
@@ -2059,6 +2143,7 @@ string
   categoryId: CategoryId;
   groupCount: GroupCount;
   qualifiersPerGroup: Qualifiers;
+  wildcards?: number;
   thirdPlace?: ThirdPlace;
 }
 ```
@@ -2075,7 +2160,7 @@ string
 #### `GroupCount`
 
 ```ts
-1 | 2 | 4
+number
 ```
 
 #### `GstInvoice`
@@ -2109,6 +2194,7 @@ string
   kind: 'pdf' | 'text';
   text?: string;
   data?: string;
+  pages?: string[];
 }
 ```
 
@@ -2128,6 +2214,7 @@ string
   text: string;
   source: 'ai' | 'offline';
   sport: SportKey | null;
+  plan?: BuilderPlan | null;
 }
 ```
 
@@ -2144,7 +2231,7 @@ string
 #### `IneligibleReason`
 
 ```ts
-'men_only' | 'women_only' | 'mixed_needs_man_and_woman' | 'rating_above_ceiling' | 'age_below_minimum' | 'age_above_maximum' | 'date_of_birth_missing'
+'men_only' | 'women_only' | 'mixed_needs_man_and_woman' | 'rating_above_ceiling' | 'age_below_minimum' | 'age_above_maximum' | 'date_of_birth_missing' | 'rating_below_floor' | 'pair_age_split'
 ```
 
 #### `Instant`
@@ -2166,6 +2253,7 @@ string (datetime)
   groupCount?: number;
   tableMode?: 'per_group' | 'combined';
   playoffPlan?: PlayoffPlan;
+  secondStage?: { qualifiersPerGroup: number; groupsPerCup: number; hasSilver: boolean };
   points?: LeaguePoints;
   tieBreaks?: 'official' | 'matches_points';
   onePlayerOneMatch?: boolean;
@@ -2189,6 +2277,7 @@ string (datetime)
   tieBreakOrder: TieBreak[];
   rows: ({ id: string; rank: number; played: number; won: number; lost: number; gamesFor: number; gamesAgainst: number; gameDiff: number; pointsFor: number; pointsAgainst: number; pointDiff: number; tablePoints: number; qualifies: boolean; decidedBy: TieBreak | null; removed: boolean; drawn: number; matchesFor: number; matchesAgainst: number; matchDiff: number; team: TeamRef })[];
   groups?: ({ group: number; rows: ({ id: string; rank: number; played: number; won: number; lost: number; gamesFor: number; gamesAgainst: number; gameDiff: number; pointsFor: number; pointsAgainst: number; pointDiff: number; tablePoints: number; qualifies: boolean; decidedBy: TieBreak | null; removed: boolean; drawn: number; matchesFor: number; matchesAgainst: number; matchDiff: number; team: TeamRef })[] })[];
+  secondGroups?: ({ cup: Cup; group: number; rows: ({ id: string; rank: number; played: number; won: number; lost: number; gamesFor: number; gamesAgainst: number; gameDiff: number; pointsFor: number; pointsAgainst: number; pointDiff: number; tablePoints: number; qualifies: boolean; decidedBy: TieBreak | null; removed: boolean; drawn: number; matchesFor: number; matchesAgainst: number; matchDiff: number; team: TeamRef })[] })[];
   zones?: { cup: Cup; from: number; to: number }[];
   points?: { basis: 'tie' | 'match'; tieWin: number; tieDraw: number; matchWin: number; closeLoss: number; closeMargin: number; sweepBonus: number; trump: number };
 }
@@ -2202,6 +2291,8 @@ string (datetime)
   category: 'mens' | 'womens' | 'mixed' | 'open' | 'veteran';
   players: 1 | 2;
   tiers?: Tier[];
+  rules?: RoundRules;
+  stages?: ('round_robin' | 'second_group' | 'playoffs')[];
   name: string;
 }
 ```
@@ -2930,6 +3021,92 @@ string
 string
 ```
 
+#### `PlanCategory`
+
+```ts
+{
+  name: string;
+  plays?: 'singles' | 'doubles' | null;
+  who?: 'men' | 'women' | 'mixed' | 'open' | null;
+  max?: number | null;
+  min?: number | null;
+  fee?: number | null;
+  earlyFee?: number | null;
+  earlyUntil?: LocalDate | null;
+  ratingMin?: number | null;
+  ratingMax?: number | null;
+  ageMin?: number | null;
+  ageMax?: number | null;
+  pairAge?: number | null;
+  ageOn?: LocalDate | null;
+  format?: FormatId | null;
+  rounds?: number | null;
+  groups?: number | null;
+  through?: number | null;
+  wildcards?: number | null;
+  thirdPlace?: ThirdPlace | null;
+  day?: LocalDate | null;
+  from?: LocalTime | null;
+  until?: LocalTime | null;
+  prizes?: ({ place: string; amount?: number | null; note?: string | null })[] | null;
+  scoring?: { type?: ScoringType | null; target?: number | null; bestOf?: number | null; goldenAt?: number | null; decidingTo?: number | null } | null;
+  roundScoring?: Record<'group' | 'second_group' | 'round_of_32' | 'round_of_16' | 'qualifier' | 'quarter_final' | 'semi_final' | 'third_place' | 'final', { type?: ScoringType | null; target?: number | null; bestOf?: number | null; goldenAt?: number | null; decidingTo?: number | null } | null> | null;
+}
+```
+
+#### `PlanLeague`
+
+```ts
+{
+  teams?: number | null;
+  teamFee?: number | null;
+  playerFee?: number | null;
+  squadMin?: number | null;
+  squadMax?: number | null;
+  minMen?: number | null;
+  minWomen?: number | null;
+  minVeterans?: number | null;
+  veteranAge?: number | null;
+  tiers?: ({ name: string; count?: number | null })[] | null;
+  matches?: PlanTieMatch[] | null;
+  groups?: number | null;
+  table?: 'per_group' | 'combined' | null;
+  playoffs?: PlayoffPlan | 'none' | null;
+  playoffTeams?: number | null;
+  secondThrough?: number | null;
+  secondGroups?: number | null;
+  secondSilver?: boolean | null;
+  pointsBasis?: 'tie' | 'match' | null;
+  tieWin?: number | null;
+  matchWin?: number | null;
+  closeLoss?: number | null;
+  closeMargin?: number | null;
+  sweepBonus?: number | null;
+  trump?: number | null;
+  mixedAdvantage?: number | null;
+  tieBreaks?: 'official' | 'matches_points' | null;
+  onePlayerOneMatch?: boolean | null;
+  lineupFinal?: boolean | null;
+  lineupWindow?: number | null;
+  stopOnceWon?: boolean | null;
+  prizes?: ({ place: string; amount?: number | null; note?: string | null })[] | null;
+}
+```
+
+#### `PlanTieMatch`
+
+```ts
+{
+  name: string;
+  who?: 'mens' | 'womens' | 'mixed' | 'open' | 'veteran' | null;
+  players?: number | null;
+  tiers?: string | null;
+  target?: number | null;
+  scoring?: ScoringType | null;
+  stage?: 'round_robin' | 'second_group' | 'playoffs' | null;
+}
+```
+
 #### `PlayerContact`
 
 ```ts
@@ -3074,6 +3251,16 @@ string
 }
 ```
 
+#### `Prize`
+
+```ts
+{
+  place: string;
+  amountPaise: Paise | null;
+  note?: string;
+}
+```
+
 #### `ProcessRefundInput`
 
 ```ts
@@ -3114,7 +3301,7 @@ string
 #### `Qualifiers`
 
 ```ts
-1 | 2 | 4
+number
 ```
 
 #### `QuestionId`
@@ -3360,7 +3547,7 @@ string
 ```ts
 {
   tournamentId: TournamentId;
-  categories: ({ name: string; discipline: Discipline; eligibility: Eligibility; maxEntries: number; feePaise: Paise; feeUnit: FeeUnit; isOffered?: boolean; rules?: ScoringRules; ratingCeiling?: number | null; ageGroup?: AgeGroup | null; formatId?: FormatId | null; formatRounds?: number | null; id?: CategoryId })[];
+  categories: ({ name: string; discipline: Discipline; eligibility: Eligibility; maxEntries: number; feePaise: Paise; feeUnit: FeeUnit; isOffered?: boolean; rules?: ScoringRules; ratingCeiling?: number | null; ageGroup?: AgeGroup | null; formatId?: FormatId | null; formatRounds?: number | null; groupCount?: GroupCount | null; qualifiersPerGroup?: Qualifiers | null; wildcards?: number | null; thirdPlace?: ThirdPlace | null; stageRules?: StageRules | null; ratingFloor?: number | null; ratingSource?: 'flexon' | 'dupr' | null; ageOn?: LocalDate | null; pairAge?: number | null; minEntries?: number | null; prizes?: Prize[]; playsOn?: LocalDate | null; startsAt?: LocalTime | null; endsAt?: LocalTime | null; earlyFee?: { feePaise: Paise; until: LocalDate } | null; id?: CategoryId })[];
 }
 ```
 
@@ -4518,7 +4705,7 @@ From `src/contract/rules.ts`, owned by the rules engines (D-10).
 #### `LeagueStage`
 
 ```ts
-'round_robin' | 'quarter_final' | 'qualifier' | 'eliminator' | 'semi_final' | 'final'
+'round_robin' | 'second_group' | 'quarter_final' | 'qualifier' | 'eliminator' | 'semi_final' | 'final'
 ```
 
 #### `LineupErrorCode`
@@ -4651,7 +4838,7 @@ RallyEvent | TimeoutEvent | { type: 'setup'; tossWinner: Side; choice: 'serve' |
 #### `PlayoffPlan`
 
 ```ts
-'seeded' | 'cross_groups' | 'page' | 'gold_silver'
+'seeded' | 'cross_groups' | 'page' | 'gold_silver' | 'second_groups'
 ```
 
 #### `PlaysIn`
@@ -4676,6 +4863,26 @@ RallyEvent | TimeoutEvent | { type: 'setup'; tossWinner: Side; choice: 'serve' |
 
 ```ts
 'until_close' | 'organiser_decides' | 'none'
+```
+
+#### `RoundKey`
+
+```ts
+'group' | 'second_group' | 'round_of_32' | 'round_of_16' | 'qualifier' | 'quarter_final' | 'semi_final' | 'third_place' | 'final'
+```
+
+#### `RoundRules`
+
+```ts
+{
+  scoring?: ScoringType;
+  target?: number;
+  bestOf?: number;
+  winBy?: number;
+  goldenPointAt?: number | null;
+  timeoutsPerGame?: number;
+  decidingTarget?: number | null;
+}
 ```
 
 #### `ScheduleSlot`
@@ -4724,7 +4931,23 @@ RallyEvent | TimeoutEvent | { type: 'setup'; tossWinner: Side; choice: 'serve' |
 #### `SlotSource`
 
 ```ts
-{ type: 'group'; group: number; position: number } | { type: 'seed'; seed: number } | { type: 'winner'; matchId: string } | { type: 'loser'; matchId: string }
+{ type: 'group'; group: number; position: number } | { type: 'best'; position: number; rank: number } | { type: 'seed'; seed: number } | { type: 'winner'; matchId: string } | { type: 'loser'; matchId: string }
+```
+
+#### `StageRules`
+
+```ts
+{
+  group?: RoundRules;
+  second_group?: RoundRules;
+  round_of_32?: RoundRules;
+  round_of_16?: RoundRules;
+  qualifier?: RoundRules;
+  quarter_final?: RoundRules;
+  semi_final?: RoundRules;
+  third_place?: RoundRules;
+  final?: RoundRules;
+}
 ```
 
 #### `StandingRow`
@@ -4769,6 +4992,8 @@ RallyEvent | TimeoutEvent | { type: 'setup'; tossWinner: Side; choice: 'serve' |
   category: 'mens' | 'womens' | 'mixed' | 'open' | 'veteran';
   players: 1 | 2;
   tiers?: Tier[];
+  rules?: RoundRules;
+  stages?: ('round_robin' | 'second_group' | 'playoffs')[];
 }
 ```
 
@@ -4786,7 +5011,7 @@ RallyEvent | TimeoutEvent | { type: 'setup'; tossWinner: Side; choice: 'serve' |
 #### `TieSource`
 
 ```ts
-{ type: 'rank'; rank: number; group: number | null } | { type: 'winner'; key: string } | { type: 'loser'; key: string }
+{ type: 'rank'; rank: number; group: number | null } | { type: 'qualifier'; cup: Cup; rank: number } | { type: 'second'; cup: Cup; group: number; rank: number } | { type: 'winner'; key: string } | { type: 'loser'; key: string }
 ```
 
 #### `Tier`

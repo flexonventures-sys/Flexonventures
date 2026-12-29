@@ -12,6 +12,8 @@ import { LeaguePointsSchema, leagueTiers, tierNameOf } from '@/contract';
 import { groupName, leagueRules, leagueUi, leagueWizard, planName, pointsLine, tableModeName, tieMatchName } from '@/copy/league';
 import { oc } from '@/copy/organiser-create';
 import { sportNames } from '@/copy/sports';
+import { builder } from '@/copy/builder';
+import { clock, roundLines } from '@/copy/category';
 import { formatCopy } from '@/copy/formats';
 import { ivAi } from '@/copy/iv-ai';
 import { builderInfo } from '@/copy/organiser-create-info';
@@ -19,9 +21,7 @@ import { formatDate, formatDateRange } from '@/lib/format';
 import { Button, Icon, InfoProvider, Sheet, Steps, Text, TextLink, TournamentTile, WithInfo, cx } from '@/ui';
 
 import {
-  ageOf,
   draftPayload,
-  ceilingOf,
   extraRulesOf,
   finalRules,
   firstBadStep,
@@ -30,10 +30,12 @@ import {
   validateStep,
   venueDate,
   hasPairs,
+  stageRulesOf,
   syncedForm,
   type WizardDraft,
   type WizardErrors,
 } from './draft';
+import { handbookSummary } from './CategoryHandbook';
 import { FormBuilder } from './FormBuilder';
 import { StructurePreview } from './StructurePreview';
 import { Crumb, Failed, Loading, Note, Page } from './parts';
@@ -133,6 +135,8 @@ function leagueLines(payload: ReturnType<typeof draftPayload>): string[] {
     ...(l.lineupFinal ? [leagueUi.lineupFinal] : []),
     ...(l.mixedAdvantage ? [leagueUi.mixedAdvantage(l.mixedAdvantage)] : []),
     ...(l.stopAtMajority ? [leagueUi.majority] : []),
+    ...(l.secondStage ? [leagueRules.secondStage(l.secondStage)] : []),
+    ...(payload.categories[0]?.prizes ?? []).map((p) => `${builder.category.sections.prizes}: ${p.place}${p.amountPaise ? ` ${rupees(p.amountPaise)}` : ''}${p.note ? ` ${p.note}` : ''}`),
     ...(l.semiFinalRules ? [leagueUi.stageRules('Semi-finals', l.semiFinalRules.target, l.semiFinalRules.goldenPointAt)] : []),
     ...(l.finalRules ? [leagueUi.stageRules('Finals', l.finalRules.target, l.finalRules.goldenPointAt)] : []),
   ];
@@ -162,14 +166,12 @@ function StepReview({ draft, go }: { draft: WizardDraft; go: (step: number) => v
             c.limit.trim() ? `${c.limit} ${unitWord(c.feeUnit)}` : `${unitWord(c.feeUnit)}: ${oc.categories.noLimit.toLowerCase()}`,
             feeText(Number(c.fee) * 100, c.feeUnit).replace(/ per \w+$/, ''),
           );
-          const who = oc.categories.eligible.line(
-            ceilingOf(c.ceiling) ?? null,
-            ageOf(c.minAge) ?? null,
-            ageOf(c.maxAge) ?? null,
-          );
+          // Everything the handbook fields hold, each in one phrase; nothing for what is left as the tournament's.
+          const own = handbookSummary(c, draft, finalRules(draft, c.override));
+          const set = (['who', 'draw', 'session', 'rounds', 'prizes', 'money'] as const).flatMap((f) => (own[f] === builder.category.none[f] ? [] : [f === 'prizes' ? `${builder.category.sections.prizes}: ${own[f]}` : own[f]]));
           // Its own format from the Format Library, with the rounds when they are set.
-          const own = c.formatId ? r.categoryFormat(formatCopy[c.formatId].name, c.rounds.trim() ? Number(c.rounds) : null) : null;
-          return [line, own, who].filter(Boolean).join('. ');
+          const format = c.formatId ? r.categoryFormat(formatCopy[c.formatId].name, c.rounds.trim() ? Number(c.rounds) : null) : null;
+          return [line, format, ...set].filter(Boolean).join('. ');
         });
   const rules =
     draft.type === 'league'
@@ -224,8 +226,10 @@ function StepReview({ draft, go }: { draft: WizardDraft; go: (step: number) => v
           // The tournament's stage only plays the categories that have no format of their own.
           draft.type !== 'league' && on.length > 0 && on.every((c) => c.formatId) ? r.ownFormats : draft.type !== 'league' && on.some((c) => c.formatId) ? r.stageForRest(stageText(draft.format, draft.type)) : stageText(draft.format, draft.type),
           ...rules,
+          ...roundLines(finalRules(draft, null), stageRulesOf(draft), draft.sport).map((l) => `${l.label}: ${l.text}`),
           oc.summary.timeouts(draft.rules.timeoutsPerGame),
           oc.summary.matchLength(draft.format.matchMinutes, draft.format.firstMatchTime, draft.format.walkoverAfterMinutes),
+          ...(draft.format.dayEndsAt ? [`${builder.dayEnds} ${clock(draft.format.dayEndsAt)}`] : []),
           draft.type === 'league' && draft.league ? `${leagueRules.level}: ${leagueRules.levelLine[draft.league.tieBreaks]}` : oc.summary.standings(draft.format.pointsPerWin),
           ...extra,
         ]}
@@ -469,7 +473,8 @@ export function WizardScreen() {
         </WithInfo>
       </View>
       {draft.editing ? <Note testID="wizard-editing" text={w.editing(draft.name)} /> : null}
-      {state.resumed && step > 0 && !draft.editing ? <Note testID="wizard-resumed" text={w.resumed} /> : null}
+      {draft.fromGuide && !draft.editing ? <Note testID="wizard-from-guide" text={builder.ivAiFilled} tone="ok" /> : null}
+      {state.resumed && step > 0 && !draft.editing && !draft.fromGuide ? <Note testID="wizard-resumed" text={w.resumed} /> : null}
       {Object.keys(errors).length > 0 ? (
         <Note testID="wizard-errors" text={w.fixErrors} tone="live" />
       ) : null}

@@ -89,14 +89,11 @@ export const oc = {
     title: 'Type',
     label: 'Tournament type',
     options: {
-      singles: { title: 'Singles', detail: 'One player per entry.' },
-      doubles: { title: 'Doubles', detail: 'Pairs. Players invite their partner.' },
-      league: {
-        title: 'League',
-        detail: 'Teams with owners and lineup windows. Only organisers can create leagues.',
-      },
-    } satisfies Record<TypeKey, { title: string; detail: string }>,
-    name: { singles: 'Singles', doubles: 'Doubles', league: 'League' } satisfies Record<
+      tournament: { title: 'Tournament', detail: "Players and pairs. Any number of events together: men's, women's, mixed or open, singles and doubles." },
+      tournamentPairs: { title: 'Tournament', detail: "Pairs. Any number of events together: men's, women's, mixed or open doubles." },
+      league: { title: 'Team league', detail: 'Teams with captains, squads and lineups. Teams meet in ties of several matches.' },
+    },
+    name: { singles: 'Tournament', doubles: 'Tournament', league: 'Team league' } satisfies Record<
       TypeKey,
       string
     >,
@@ -171,7 +168,7 @@ export const oc = {
 
   categories: {
     title: 'Categories',
-    intro: 'Add each category you run: Singles or Doubles, who may enter, the entry limit and the fee. Nothing is filled in for you.',
+    intro: 'Add each category you run: Singles or Doubles, who may enter, the entry limit and the fee. Limits, groups, times and prizes are inside each one.',
     offered: (name: string) => `Offer ${name}`,
     name: 'Name',
     limit: { pair: 'Max pairs', player: 'Max players', team: 'Max teams' },
@@ -224,18 +221,6 @@ export const oc = {
         xd: 'Mixed doubles',
         ms: "Men's singles",
         ws: "Women's singles",
-      },
-      templateTies: {
-        open: 'Open doubles',
-        md: "Men's doubles",
-        vet: 'Veteran doubles (50+)',
-        wd: "Women's doubles",
-        xd: 'Mixed doubles',
-        d1: 'Doubles 1 (A/B)',
-        d2: 'Doubles 2 (B/C)',
-        d3: 'Doubles 3 (B/C)',
-        d4: 'Doubles 4 (C/C)',
-        s1: 'Singles (B)',
       },
     },
   },
@@ -415,8 +400,8 @@ export const oc = {
   },
 
   summary: {
-    stage: (stage: string, groups: number, top: number, hasGroups: boolean) =>
-      hasGroups ? `${stage}, ${plural(groups, 'group', 'groups')}, top ${top} go through` : stage,
+    stage: (stage: string, groups: number, top: number, hasGroups: boolean, extra = 0) =>
+      hasGroups ? `${stage}, ${plural(groups, 'group', 'groups')}, top ${top}${extra > 0 ? ` and the ${extra} best next-placed` : ''} go through` : stage,
     rules: (bestOf: number, target: number, scoring: string) =>
       `${bestOf === 1 ? '1 game' : `Best of ${bestOf}`} to ${target}, ${scoring.toLowerCase()} scoring`,
     golden: (at: number) => `Golden point at ${at}–${at}`,
@@ -464,7 +449,22 @@ export const oc = {
     featuredCreative: 'Add a cover photo or a promo video to feature this tournament, or untick Feature.',
     startInPast: 'The first day is in the past. Choose today or a later day.',
     tooManyGroups: (most: number) => `Each group needs at least two teams: choose ${most} groups or fewer.`,
-    crossGroups: 'Group winners against runners-up needs 2, 4 or 8 groups. Change the groups or the playoffs.',
+    crossGroups: 'Group knockouts need at least two groups. Change the groups or the playoffs.',
+    secondNeedsGroups: 'A second group stage needs at least two groups in the first.',
+    secondTooMany: (need: number, have: number) => `${need} teams from each group are asked for, but a group has ${have}.`,
+    secondTooFew: (most: number) => `Each new group needs at least two teams: choose ${Math.max(1, most)} or fewer.`,
+    groupsFit: (entries: number) => `Each group needs at least two entries: ${entries} entries make at most ${Math.floor(entries / 2)} groups.`,
+    throughFit: (size: number) => `The smallest group has ${size} entries: at most ${size} can go through from each.`,
+    wildcardsFit: (groups: number) => `There is one next-placed entry a group: at most ${groups}.`,
+    minEntries: 'The fewest entries is a whole number, 2 or more.',
+    minOverMax: 'The fewest entries cannot be more than the most.',
+    floorOverCeiling: 'The lowest rating is above the highest.',
+    earlyUntil: 'Choose the last day of the early fee.',
+    earlyBelow: 'The early fee must be lower than the fee.',
+    sessionDay: 'Its day must be one of the tournament’s days.',
+    clock: 'Type a time like 09:00 or 18:30.',
+    sessionOrder: 'It must end after it starts.',
+    prize: 'Give every prize a place, and its amount in whole rupees or blank.',
     playoffTeams: (n: number) => `These playoffs need at least ${n} teams in the league.`,
     closeAfterStart: 'Entries must close on or before the first playing day.',
     venue: 'Give the venue.',
@@ -482,6 +482,7 @@ export const oc = {
     opensOn: 'Choose the day entries open.',
     closesOn: 'Choose the day entries close.',
     closeAfterOpen: 'Entries must close after they open.',
+    tieStage: 'Every stage needs at least one match: set “Played in” so the group stage and the playoffs each have one.',
     tieName: 'Give every match of the tie a name.',
     whole: 'Enter a whole number.',
     lineupWindow: 'Enter 5 to 240 minutes.',

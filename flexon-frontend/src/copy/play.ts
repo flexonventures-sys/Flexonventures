@@ -34,6 +34,7 @@ export const play = {
     entriesNotOpen: (date: string) => `Entries open ${date}`,
   },
   money: {
+    free: 'Free',
     perUnit: (amount: string, unit: 'player' | 'pair' | 'team') => `${amount} per ${unit}`,
   },
   places: {
@@ -208,6 +209,17 @@ export const play = {
     noDraw: 'The draw for this category is not made yet. Standings show here once it is.',
     leagueTable: 'League table',
     // Bracket
+    gallery: 'Photos',
+    photoOf: (n: number, of: number) => `${n} of ${of}`,
+    openPhoto: (n: number, of: number) => `Open photo ${n} of ${of}`,
+    closePhoto: 'Close the photo',
+    groupsLabel: 'Groups',
+    dayLabel: 'Playing hours',
+    dayRule: (from: string, to: string) => `First match at ${from}; a day’s play ends by ${to}.`,
+    thirdPlaceRound: 'Third place',
+    consolationTitle: 'Consolation bracket',
+    consolationRound: (n: number, last: boolean) => (last ? 'Last match' : `Round ${n}`),
+    secondGroup: (cup: string, group: string) => (cup ? `${cup}, ${group}` : `Second stage, ${group}`),
     noKnockout: 'This category has no knockout. The group table decides it.',
     playoffsLater: 'The playoffs are drawn from the league table when the round robin ends.',
     bracketNotYet: 'The knockout shows here once the draw is made.',

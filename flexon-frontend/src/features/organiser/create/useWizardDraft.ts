@@ -7,6 +7,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useApiQuery } from '@/api/hooks';
+import type { BuilderPlan } from '@/contract';
 import { storage } from '@/storage';
 import { useHydrated } from '@/ui';
 
@@ -18,6 +19,7 @@ import {
   WizardDraftSchema,
   type WizardDraft,
 } from './draft';
+import { draftFromPlan } from './fromPlan';
 
 const KEY = 'organiser/wizard-draft';
 const EDIT_KEY = 'organiser/wizard-edit';
@@ -28,6 +30,20 @@ const newClientId = () =>
 /** The venue's date today: the default day entries open. */
 const today = () => venueDate(new Date().toISOString());
 
+/** The unfinished new tournament on this device, or null when the builder is blank. */
+export async function savedDraft(): Promise<WizardDraft | null> {
+  const saved = await storage.get(KEY, WizardDraftSchema);
+  return saved && (saved.step > 0 || saved.name.trim() || saved.categories.length > 0) ? saved : null;
+}
+
+/** Puts IV-AI's plan on this device as the new tournament's draft; the builder opens on it. */
+export async function startFromPlan(plan: BuilderPlan): Promise<string> {
+  const draft = draftFromPlan(plan, newClientId(), today());
+  await storage.set(KEY, draft);
+  // Names this filling, so a builder still open behind IV-AI reads the draft again (`?plan=`).
+  return draft.clientId;
+}
+
 export type DraftState =
   | { status: 'loading' }
   | { status: 'failed' }
@@ -36,7 +52,7 @@ export type DraftState =
 export function useWizardDraft() {
   const router = useRouter();
   const hydrated = useHydrated();
-  const params = useLocalSearchParams<{ from?: string; edit?: string }>();
+  const params = useLocalSearchParams<{ from?: string; edit?: string; plan?: string }>();
   const edit = hydrated && typeof params.edit === 'string' && params.edit ? params.edit : null;
   const from = edit ?? (hydrated && typeof params.from === 'string' && params.from ? params.from : null);
   const [state, setState] = useState<DraftState>({ status: 'loading' });
@@ -77,6 +93,17 @@ export function useWizardDraft() {
       }
     });
   }, [hydrated, from, edit, source.data, sourceForm.data, router]);
+
+  // The builder may still be mounted behind IV-AI when a plan is put on this device: it reads the draft again.
+  const planned = hydrated && typeof params.plan === 'string' ? params.plan : null;
+  const seenPlan = useRef<string | null>(null);
+  useEffect(() => {
+    if (planned === null || seenPlan.current === planned) return;
+    seenPlan.current = planned;
+    void storage.get(KEY, WizardDraftSchema).then((saved) => {
+      if (saved?.fromGuide) setState({ status: 'ready', draft: saved, resumed: false });
+    });
+  }, [planned]);
 
   const update = useCallback((change: (draft: WizardDraft) => WizardDraft) => {
     setState((current) => {

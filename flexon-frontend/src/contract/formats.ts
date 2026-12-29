@@ -43,8 +43,8 @@ export interface FormatInfo {
   participant: 'pair' | 'player' | 'team';
   stage: CategoryStage;
   /** `groups` stage: the groups and how many go through; a knockout's third place. */
-  groupCount?: 1 | 2 | 4;
-  qualifiersPerGroup?: 1 | 2;
+  groupCount?: number;
+  qualifiersPerGroup?: number;
   thirdPlace?: 'none' | 'match' | 'consolation';
   /** `rounds` stage: rounds made when the category does not say. Null: until the format decides (double elimination). */
   rounds?: number | null;
@@ -82,6 +82,31 @@ export const formatInfo = (id: FormatId): FormatInfo => FORMATS.find((f) => f.id
 /** The formats a singles or doubles tournament's categories may use (team formats are league tournaments). */
 export const CATEGORY_FORMATS = FORMATS.filter((f) => f.participant !== 'team');
 export const TEAM_FORMATS = FORMATS.filter((f) => f.participant === 'team');
+
+/** How a category's draw is made: its own numbers, else its format's, else the tournament's (step 4). */
+export interface CategoryStructure {
+  stage: CategoryStage;
+  groupCount: number;
+  qualifiersPerGroup: number;
+  wildcards: number;
+  thirdPlace: 'none' | 'match' | 'consolation';
+}
+export function categoryStructure(
+  format: { stage: 'rr' | 'ko' | 'groups' | 'rr_playoffs'; groupCount: number; qualifiersPerGroup: number; wildcards?: number | undefined; thirdPlace?: 'none' | 'match' | 'consolation' | undefined },
+  category: { formatId?: FormatId | null | undefined; groupCount?: number | null | undefined; qualifiersPerGroup?: number | null | undefined; wildcards?: number | null | undefined; thirdPlace?: 'none' | 'match' | 'consolation' | null | undefined },
+): CategoryStructure {
+  const stage = categoryStage(format.stage, category.formatId);
+  const info = category.formatId ? formatInfo(category.formatId) : null;
+  // Step 4's groups apply to every category played in groups, except a Box league, which keeps its own boxes.
+  const own = format.stage === 'groups' && info?.id !== 'box_league' ? null : info;
+  return {
+    stage,
+    groupCount: category.groupCount ?? own?.groupCount ?? format.groupCount,
+    qualifiersPerGroup: category.qualifiersPerGroup ?? own?.qualifiersPerGroup ?? format.qualifiersPerGroup,
+    wildcards: category.wildcards ?? (own ? 0 : (format.wildcards ?? 0)),
+    thirdPlace: category.thirdPlace ?? info?.thirdPlace ?? format.thirdPlace ?? 'none',
+  };
+}
 
 /** The stage a category plays: its format's, else the tournament's (`rr_playoffs` is groups then a knockout). */
 export function categoryStage(tournamentStage: 'rr' | 'ko' | 'groups' | 'rr_playoffs', formatId?: FormatId | null): CategoryStage {

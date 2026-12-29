@@ -4,7 +4,7 @@
  */
 import type { Cup, LeagueStage, PlayoffPlan, TieSource } from '@/contract';
 
-const LETTERS = 'ABCDEFGH';
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 export const groupName = (group: number) => `Group ${LETTERS[group] ?? group + 1}`;
 const ordinal = (n: number) => {
   const tens = n % 100;
@@ -13,6 +13,9 @@ const ordinal = (n: number) => {
   return `${n}${suffix[n % 10] ?? 'th'}`;
 };
 
+/** "Best 3rd place, 1": the best next-placed entry across the groups. */
+export const bestPlacedLabel = (position: number, rank: number) => `${ordinal(rank)} best ${ordinal(position)} place`;
+
 export const cupName: Record<Cup, string> = { main: 'Playoffs', gold: 'Gold Cup', silver: 'Silver Cup' };
 
 const STAGE_WORD: Record<string, string> = { QF: 'Quarter-final', SF: 'Semi-final', F: 'Final', Q: 'Qualifier', E: 'Eliminator' };
@@ -20,6 +23,8 @@ const STAGE_WORD: Record<string, string> = { QF: 'Quarter-final', SF: 'Semi-fina
 /** "Qualifier 1", "Eliminator 3", "Semi-final 2", "Final" from a playoff tie's key ("gold-Q1", "silver-F", "QF2"). */
 export function playoffTitle(key: string | null, stage: LeagueStage): string {
   const bare = (key ?? '').replace(/^(gold|silver)-/, '');
+  const second = /^G([A-P])(\d+)$/.exec(bare);
+  if (second) return `Group ${second[1]}, tie ${second[2]}`;
   const m = /^(QF|SF|F|Q|E)(\d*)$/.exec(bare);
   if (m) {
     const word = STAGE_WORD[m[1] ?? ''] ?? '';
@@ -31,6 +36,8 @@ export function playoffTitle(key: string | null, stage: LeagueStage): string {
 /** Who fills a side that is not known yet: "1st in the table", "Group B, 2nd", "Winner of Eliminator 1". */
 export function sourceLabel(source: TieSource): string {
   if (source.type === 'rank') return source.group === null ? `${ordinal(source.rank)} in the table` : `${groupName(source.group)}, ${ordinal(source.rank)}`;
+  if (source.type === 'qualifier') return `${source.cup === 'main' ? 'Qualifier' : cupName[source.cup]} seed ${source.rank}`;
+  if (source.type === 'second') return `${source.cup === 'main' ? '' : `${cupName[source.cup]} `}${groupName(source.group)}, ${ordinal(source.rank)}`;
   const title = playoffTitle(source.key, 'final');
   return source.type === 'winner' ? `Winner of ${title}` : `Loser of ${title}`;
 }
@@ -41,6 +48,7 @@ export const planName: Record<PlayoffPlan | 'none', string> = {
   cross_groups: 'Group knockouts (A1 v B2, B1 v A2)',
   page: 'Page playoffs (Qualifier, Eliminator)',
   gold_silver: 'Gold and Silver cups (1 to 6, 7 to 10)',
+  second_groups: 'Second group stage, then a knockout (Super 12)',
 };
 
 export const planNote: Record<PlayoffPlan, string> = {
@@ -49,6 +57,7 @@ export const planNote: Record<PlayoffPlan, string> = {
   page: 'Qualifier 1: first v second, the winner to the final. Eliminator: third v fourth. Qualifier 2: the loser of Q1 v the winner of the Eliminator.',
   gold_silver:
     'Gold Cup for places 1 to 6: Q1 1 v 2 (winner to the final), E1 3 v 5, E2 4 v 6, E3 the winners of E1 and E2, Q2 the loser of Q1 v the winner of E3. Silver Cup for places 7 to 10: 7 v 10, 8 v 9, then a final. The rest go out.',
+  second_groups: 'The top teams of each group go into new groups by their place in the whole table (1, 8 and 12 together, then 2, 7 and 11, and so on). Each new group’s winner goes to the knockout: A v D and B v C, then the final. With a Silver Cup, the next teams of each group play the same way for it.',
 };
 
 export const tableModeName = { per_group: 'A table for each group', combined: 'One table of every team' } as const;
@@ -120,17 +129,6 @@ export const leagueUi = {
 
 /** The Tournament Builder's league fields. */
 export const leagueWizard = {
-  template: 'Start from',
-  templates: {
-    custom: { label: 'A plain league', note: 'Everyone plays everyone; set it up yourself' },
-    top4: { label: 'Round robin, top four semi-finals', note: '8 teams, one table, 1 v 4 and 2 v 3, then a final' },
-    page: { label: 'Round robin, qualifier and eliminator', note: 'Top four: the table toppers get a second chance' },
-    two_groups: { label: 'Two groups, cross semi-finals', note: '8 teams, A1 v B2 and B1 v A2, then a final' },
-    four_groups: { label: 'Four groups, quarter-finals', note: '16 teams, five matches a tie, group winners v runners-up' },
-    cups: { label: 'Groups, one table, Gold and Silver cups', note: 'Mixed squads, five doubles a tie, places split into two cups' },
-    tiers: { label: 'Category squads (A, B, C), group knockouts', note: 'Squads graded by category, a table per group, quarter-finals' },
-  },
-  templateHint: 'A template fills every field below; change anything afterwards.',
   playerFee: 'Fee per player (₹, optional)',
   playerFeeHint: 'With a fee, players register on their own link as well as the captains. A captain who plays registers as a player too.',
   playerCategory: 'Player registration',
@@ -210,6 +208,8 @@ export const leagueRules = {
     const parts = tiers.map((t) => `${t.need} ${/^[A-F]$/.test(t.name) ? `category ${t.name}` : t.name}`);
     return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1] ?? ''}` : (parts[0] ?? '');
   },
+  secondStage: (s: { qualifiersPerGroup: number; groupsPerCup: number; hasSilver: boolean }) =>
+    `Second group stage: the top ${s.qualifiersPerGroup} of each group in ${s.groupsPerCup} new ${s.groupsPerCup === 1 ? 'group' : 'groups'}${s.hasSilver ? ', and the next ones the same way for the Silver Cup' : ''}.`,
   lineups: 'Lineups',
   lineupLine: (minutes: number) => `Each team owner sends a lineup; it opens ${minutes} minutes before the tie, closes at the start and stays hidden from the other team until then.`,
   playoffRules: 'Playoff games',

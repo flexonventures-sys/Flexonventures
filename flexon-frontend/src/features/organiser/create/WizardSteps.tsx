@@ -13,6 +13,8 @@ import {
   type MediaRef,
   type TournamentType,
 } from '@/contract';
+import { builder as b } from '@/copy/builder';
+import { groupsLine } from '@/copy/category';
 import { familyCopy, formatCopy, formatsUi } from '@/copy/formats';
 import { leagueRules, leagueWizard as lw, planName, tableModeName, tierPlace } from '@/copy/league';
 import { oc } from '@/copy/organiser-create';
@@ -24,6 +26,7 @@ import { Button, Checkbox, Chip, DateField, Field, Icon, LabelWithInfo, Seg, Sel
 
 import { StructurePreview } from './StructurePreview';
 import {
+  finalRules,
   goldenFor,
   venueDate,
   PLAYOFF_PLANS,
@@ -39,7 +42,12 @@ import {
 } from './draft';
 import { useFormErrors } from '../errors';
 
+import { CategoryHandbook, PrizeEditor, handbookSummary } from './CategoryHandbook';
+import { newCategoryItem } from './combine';
+import { ChangeAllSheet, FormatGallery, ManyCategoriesSheet } from './ManyCategories';
 import { Heading, Note, Panel } from './parts';
+import { RoundScoring, roundKeysFor } from './RoundScoring';
+import { TypedNumber } from './TypedNumber';
 import { PhotosEditor, PromoVideoEditor } from './PhotosEditor';
 
 export type StepProps = {
@@ -53,116 +61,6 @@ function Label({ text }: { text: string }) {
     <Text variant="label-strong" className="text-[13px]">
       {text}
     </Text>
-  );
-}
-
-/** A labelled segmented control for numbers. */
-function NumberSeg({
-  label,
-  value,
-  options,
-  onChange,
-  format = String,
-  testID,
-}: {
-  label: string;
-  value: number;
-  options: readonly number[];
-  onChange: (n: number) => void;
-  format?: (n: number) => string;
-  testID: string;
-}) {
-  return (
-    <View className="min-w-0 flex-1 gap-1.5">
-      <Label text={label} />
-      <Seg
-        testID={testID}
-        accessibilityLabel={label}
-        value={String(value)}
-        onChange={(v) => onChange(Number(v))}
-        options={options.map((n) => ({ value: String(n), label: format(n) }))}
-      />
-    </View>
-  );
-}
-
-/**
- * Part A rule 1: a number is typed, with three or four quick picks under it. Only a valid number is kept; the
- * limits come from the rules (best of is odd), not from the screen.
- */
-export function TypedNumber({
-  label,
-  value,
-  picks,
-  min,
-  max,
-  odd = false,
-  onChange,
-  format = String,
-  hint,
-  testID,
-}: {
-  label: string;
-  value: number;
-  picks: readonly number[];
-  min: number;
-  max: number;
-  odd?: boolean;
-  onChange: (n: number) => void;
-  format?: (n: number) => string;
-  hint?: string;
-  testID: string;
-}) {
-  const [text, setText] = useState(String(value));
-  const [seen, setSeen] = useState(value);
-  if (seen !== value) {
-    setSeen(value);
-    setText(String(value));
-  }
-  const t = oc.format.typed;
-  const problem = (typed: string): string | null => {
-    if (!/^\d{1,3}$/.test(typed.trim())) return t.whole;
-    const n = Number(typed);
-    if (n < min || n > max) return t.range(min, max);
-    if (odd && n % 2 === 0) return t.odd;
-    return null;
-  };
-  const error = problem(text);
-  return (
-    <View className="min-w-[140px] flex-1 gap-1.5">
-      <Field
-        testID={testID}
-        label={label}
-        hint={hint}
-        value={text}
-        onChangeText={(typed) => {
-          setText(typed);
-          if (problem(typed) === null) {
-            setSeen(Number(typed));
-            onChange(Number(typed));
-          }
-        }}
-        error={error ?? undefined}
-        inputMode="numeric"
-        keyboardType="number-pad"
-        maxLength={3}
-      />
-      <View role="group" accessibilityLabel={t.picks(label)} className="flex-row flex-wrap gap-1.5">
-        {picks.map((n) => (
-          <Chip
-            key={n}
-            testID={`${testID}-pick-${n}`}
-            label={format(n)}
-            selected={value === n && error === null}
-            onPress={() => {
-              setText(String(n));
-              setSeen(n);
-              onChange(n);
-            }}
-          />
-        ))}
-      </View>
-    </View>
   );
 }
 
@@ -205,7 +103,8 @@ function TypedClock({ label, hint, value, onChange, picks, testID }: { label: st
 // ---------- step 1: type ----------
 
 export function StepType({ draft, update }: StepProps) {
-  const types: TournamentType[] = ['singles', 'doubles', 'league'];
+  // Singles, doubles and mixed are events of one tournament; what it is stored as follows from them (`storedType`).
+  const types: TournamentType[] = ['doubles', 'league'];
   const pairsOnly = !sportOf(draft.sport).hasSingles;
   return (
     <View className="gap-5" testID="step-type">
@@ -215,15 +114,29 @@ export function StepType({ draft, update }: StepProps) {
         </LabelWithInfo>
         <View role="radiogroup" accessibilityLabel={sb.sportLabel} className="flex-row flex-wrap gap-2">
           {SPORT_KEYS.map((sport) => (
-            <Chip
+            <Pressable
               key={sport}
               testID={`wizard-sport-${sport}`}
-              label={sportNames[sport]}
-              selected={draft.sport === sport}
+              role="radio"
+              aria-checked={draft.sport === sport}
               disabled={!!draft.editing && draft.sport !== sport}
+              aria-disabled={!!draft.editing && draft.sport !== sport}
               accessibilityLabel={`${sportNames[sport]}. ${sportDetail[sport]}`}
               onPress={() => update((d) => setSport(d, sport))}
-            />
+              className={cx(
+                'min-h-[84px] min-w-[150px] flex-1 basis-[46%] rounded-tile border-control p-3 md:basis-[30%]',
+                draft.sport === sport ? 'border-text bg-surface' : 'border-line bg-bg',
+                draft.editing && draft.sport !== sport ? 'opacity-50' : '',
+              )}
+            >
+              <View className="flex-row items-center justify-between gap-2">
+                <Text variant="body-strong">{sportNames[sport]}</Text>
+                {draft.sport === sport ? <Icon name="tick" size={18} tone="ok" /> : null}
+              </View>
+              <Text variant="meta" tone="muted" className="mt-0.5">
+                {b.sportHint[sport]}
+              </Text>
+            </Pressable>
           ))}
         </View>
         <Text testID="sport-detail" variant="body-sm" tone="muted">
@@ -238,9 +151,9 @@ export function StepType({ draft, update }: StepProps) {
       {draft.editing ? <Note testID="type-locked" text={oc.wizard.typeLocked} /> : null}
       {pairsOnly ? <Note testID="type-pairs-only" text={sb.pairsOnly(sportNames[draft.sport])} /> : null}
       {types.map((type) => {
-        const selected = draft.type === type;
-        const o = oc.type.options[type];
-        const off = (!!draft.editing && !selected) || (pairsOnly && type === 'singles');
+        const selected = (draft.type === 'league') === (type === 'league');
+        const o = oc.type.options[type === 'league' ? 'league' : pairsOnly ? 'tournamentPairs' : 'tournament'];
+        const off = !!draft.editing && !selected;
         return (
           <WithInfo key={type} id={`type-${type}`} title={o.title} grow>
           <Pressable
@@ -250,7 +163,7 @@ export function StepType({ draft, update }: StepProps) {
             accessibilityLabel={`${o.title}. ${o.detail}`}
             disabled={off}
             aria-disabled={off}
-            onPress={() => (draft.editing || off ? undefined : update((d) => setType(d, type)))}
+            onPress={() => (draft.editing || off || selected ? undefined : update((d) => setType(d, type)))}
             className={cx(
               'min-h-[72px] flex-row items-center gap-3.5 rounded-tile border-control px-4 py-3.5',
               selected ? 'border-text bg-bg' : 'border-line bg-bg',
@@ -686,9 +599,15 @@ function CategoryPanel({
   onChange,
   onRename,
   onRemove,
-  sport,
+  onCopy,
+  open,
+  onToggle,
+  draft,
 }: {
-  sport: WizardDraft['sport'];
+  draft: WizardDraft;
+  open: boolean;
+  onToggle: () => void;
+  onCopy: () => void;
   c: CategoryItem;
   errors: WizardErrors;
   onChange: (c: CategoryItem) => void;
@@ -696,6 +615,19 @@ function CategoryPanel({
   onRemove: (() => void) | null;
 }) {
   const k = `cat.${c.key}`;
+  const sport = draft.sport;
+  const base = finalRules(draft, c.override);
+  const failing = Object.keys(errors).some((key) => key.startsWith(`${k}.`));
+  const shown = c.isOffered && (open || failing);
+  const line = handbookSummary(c, draft, base);
+  const unit = c.feeUnit === 'player' ? 'players' : 'pairs';
+  // Closed, a card says what it holds: places, fee and whatever differs from the tournament.
+  const facts = [
+    c.limit.trim() ? `${c.limit} ${unit}` : b.category.unlimited,
+    c.fee.trim() ? `₹${(Number(c.fee) || 0).toLocaleString('en-IN')}` : b.category.free,
+    c.formatId ? formatCopy[c.formatId].name : null,
+    ...(['who', 'draw', 'session', 'rounds'] as const).map((f) => (line[f] === b.category.none[f] ? null : line[f])),
+  ].filter(Boolean);
   return (
     <Panel testID={`cat-${c.key}`}>
       <View className="flex-row items-center gap-2">
@@ -708,26 +640,23 @@ function CategoryPanel({
             error={errors[`${k}.name`]}
           />
         </View>
-        <Button
-          label={oc.categories.rename}
-          accessibilityLabel={`${oc.categories.rename} ${c.name}`}
-          variant="ghost"
-          size="sm"
-          onPress={onRename}
-          testID={`cat-${c.key}-rename`}
-        />
-        {onRemove ? (
+        {c.isOffered ? (
           <Button
-            label={oc.categories.remove}
-            accessibilityLabel={`${oc.categories.remove} ${c.name}`}
-            variant="ghost"
+            label={shown ? b.category.close : b.category.open}
+            accessibilityLabel={shown ? b.category.closeOf(c.name) : b.category.openOf(c.name)}
+            variant={shown ? 'ghost' : 'outline'}
             size="sm"
-            onPress={onRemove}
-            testID={`cat-${c.key}-remove`}
+            onPress={onToggle}
+            testID={`cat-${c.key}-open`}
           />
         ) : null}
       </View>
-      {c.isOffered ? (
+      {c.isOffered && !shown ? (
+        <Text variant="body-sm" tone="muted" className="mt-1" testID={`cat-${c.key}-facts`}>
+          {facts.join(' · ')}
+        </Text>
+      ) : null}
+      {shown ? (
         <View className="mt-3 gap-3">
           <View className="flex-row gap-2.5">
             <View className="flex-1">
@@ -780,11 +709,15 @@ function CategoryPanel({
             />
           </View>
           <CategoryFormatFields c={c} sport={sport} onChange={(patch) => onChange({ ...c, ...patch })} />
-          <EligibilityFields
-            c={c}
-            errors={errors}
-            onChange={(patch) => onChange({ ...c, ...patch })}
-          />
+          <CategoryHandbook c={c} draft={draft} base={base} errors={errors} onChange={(patch) => onChange({ ...c, ...patch })} />
+        </View>
+      ) : null}
+      {shown || !c.isOffered ? (
+        // Under the settings, not beside the name: a phone has no room for both.
+        <View className="mt-2 flex-row flex-wrap gap-x-1 border-t border-line-soft pt-2">
+          <Button label={oc.categories.rename} accessibilityLabel={`${oc.categories.rename} ${c.name}`} variant="ghost" size="sm" onPress={onRename} testID={`cat-${c.key}-rename`} />
+          <Button label={b.category.duplicate} accessibilityLabel={b.category.duplicateOf(c.name)} variant="ghost" size="sm" onPress={onCopy} testID={`cat-${c.key}-copy`} />
+          {onRemove ? <Button label={oc.categories.remove} accessibilityLabel={`${oc.categories.remove} ${c.name}`} variant="ghost" size="sm" onPress={onRemove} testID={`cat-${c.key}-remove`} /> : null}
         </View>
       ) : null}
     </Panel>
@@ -836,7 +769,9 @@ function TierEditor({ rows, onChange, errors }: { rows: TierRow[]; onChange: (ro
 }
 
 /** Production: the matches of a tie, one row each: name, who plays, singles or doubles, the places' categories. */
-function TieEditor({ ties, tiers, onChange, pairsOnly = false }: { ties: TieItem[]; tiers: TierRow[] | null; onChange: (ties: TieItem[]) => void; pairsOnly?: boolean }) {
+function TieEditor({ ties, tiers, onChange, pairsOnly = false, sideout = false, playoffs = false, second = false }: { ties: TieItem[]; tiers: TierRow[] | null; onChange: (ties: TieItem[]) => void; pairsOnly?: boolean; sideout?: boolean; playoffs?: boolean; second?: boolean }) {
+  const stageOptions = ['all', 'round_robin', ...(second ? ['second_group'] : []), 'playoffs', ...(second ? ['no_playoffs'] : [])] as (keyof typeof b.league.playedInNames)[];
+  const stageOf = (t: TieItem) => (!t.stages ? 'all' : t.stages.length === 2 ? 'no_playoffs' : (t.stages[0] ?? 'all'));
   const nameOf = (id: string) => tiers?.[TIER_IDS.indexOf(id as (typeof TIER_IDS)[number])]?.name.trim() || id;
   const placesLabel = (t: string) => (t ? tierPlace(t.split('').map(nameOf)) : lw.anyPlaces);
   const set = (i: number, patch: Partial<TieItem>) => onChange(ties.map((t, k) => (k === i ? { ...t, ...patch } : t)));
@@ -882,9 +817,36 @@ function TieEditor({ ties, tiers, onChange, pairsOnly = false }: { ties: TieItem
               </View>
             ) : null}
           </View>
+          <View className="gap-2 md:flex-row md:items-end">
+            <View className="md:flex-1">
+              <Field testID={`tie-target-${i}`} label={b.league.matchTarget} placeholder={b.league.matchTargetHint} value={t.target ?? ''} onChangeText={(target) => set(i, { target: target.replace(/\D/g, '') })} inputMode="numeric" keyboardType="number-pad" maxLength={2} />
+            </View>
+            {sideout ? (
+              <View className="md:flex-1">
+                <Select<string>
+                  testID={`tie-scoring-${i}`}
+                  label={b.league.matchScoring}
+                  value={t.scoring ?? 'same'}
+                  onChange={(v) => set(i, { scoring: v === 'sideout' || v === 'rally' ? v : null })}
+                  options={[{ value: 'same', label: b.league.matchScoringSame }, ...(['sideout', 'rally'] as const).map((v) => ({ value: v as string, label: oc.format.scoringNames[v] }))]}
+                />
+              </View>
+            ) : null}
+            {playoffs ? (
+              <View className="md:flex-1">
+                <Select<string>
+                  testID={`tie-stages-${i}`}
+                  label={b.league.playedIn}
+                  value={stageOf(t)}
+                  onChange={(v) => set(i, { stages: v === 'all' ? null : v === 'no_playoffs' ? ['round_robin', 'second_group'] : [v as 'round_robin' | 'second_group' | 'playoffs'] })}
+                  options={stageOptions.map((v) => ({ value: v as string, label: b.league.playedInNames[v] }))}
+                />
+              </View>
+            ) : null}
+          </View>
         </View>
       ))}
-      {ties.length < 7 ? (
+      {ties.length < 15 ? (
         <View className="flex-row">
           <Button label={lw.addMatch} icon="plus" size="sm" variant="outline" onPress={() => onChange([...ties, { id: nextId(), name: '', category: 'open', players: 2, tiers: '' }])} testID="tie-add" />
         </View>
@@ -904,13 +866,7 @@ function LeagueSettings({ draft, update, errors }: StepProps) {
     <View className="gap-4" testID="league-settings">
       <View className="gap-4 md:flex-row">
         <View className="md:flex-1">
-          <Select
-            testID="league-teams"
-            label={l.teams}
-            value={String(league.teamCount)}
-            onChange={(v) => set({ teamCount: Number(v) })}
-            options={[4, 6, 8, 10, 12, 14, 16, 20, 24, 32].map((n) => ({ value: String(n), label: l.teamsOption(n) }))}
-          />
+          <TypedNumber testID="league-teams" label={l.teams} value={league.teamCount} picks={[8, 12, 16, 24]} min={2} max={64} onChange={(teamCount) => set({ teamCount })} />
         </View>
         <View className="md:flex-1">
           <Field
@@ -979,7 +935,7 @@ function LeagueSettings({ draft, update, errors }: StepProps) {
           />
         </View>
         {league.customTies ? (
-          <TieEditor ties={league.customTies} tiers={league.tiered ? league.tierRows : null} pairsOnly={!sportOf(draft.sport).hasSingles} onChange={(customTies) => set({ customTies })} />
+          <TieEditor ties={league.customTies} tiers={league.tiered ? league.tierRows : null} pairsOnly={!sportOf(draft.sport).hasSingles} sideout={sportOf(draft.sport).hasSideout} playoffs second={league.playoffPlan === 'second_groups'} onChange={(customTies) => set({ customTies })} />
         ) : (
           <View
             role="group"
@@ -1018,6 +974,10 @@ function LeagueSettings({ draft, update, errors }: StepProps) {
           <Field testID="league-lineup-window" label={lw.lineupWindow} value={league.lineupWindow} onChangeText={(lineupWindow) => set({ lineupWindow })} error={errors['league.lineupWindow']} inputMode="numeric" keyboardType="number-pad" maxLength={3} />
         </View>
       </View>
+      <View className="gap-1.5">
+        <Label text={b.prizes.title} />
+        <PrizeEditor testID="league-prize" value={draft.leaguePrizes} onChange={(leaguePrizes) => update((x) => ({ ...x, leaguePrizes }))} error={errors.leaguePrizes} />
+      </View>
     </View>
   );
 }
@@ -1028,20 +988,22 @@ function LeagueStructure({ draft, update, errors = {} }: Pick<StepProps, 'draft'
   if (!league) return null;
   const set = (patch: Partial<typeof league>) => update((x) => (x.league ? { ...x, league: { ...x.league, ...patch } } : x));
   const plan = league.playoffPlan ?? (draft.format.stage === 'rr_playoffs' ? 'seeded' : 'none');
-  const targets = ['', '11', '15', '21'];
   return (
     <View className="gap-4" testID="league-structure">
       <Heading title={lw.structure} />
-      <View className="gap-1.5">
-        <Label text={lw.groups} />
-        <Seg
-          testID="league-groups"
-          accessibilityLabel={lw.groups}
-          value={String(league.groupCount)}
-          // Crossed groups need 1, 2, 4 or 8 groups: another count falls back to a seeded playoff.
-          onChange={(v) => set({ groupCount: Number(v), ...(league.playoffPlan === 'cross_groups' && ![1, 2, 4, 8].includes(Number(v)) ? { playoffPlan: 'seeded' as const } : {}) })}
-          options={[1, 2, 3, 4, 6, 8].map((n) => ({ value: String(n), label: String(n) }))}
-        />
+      <View>
+        <View className="flex-row">
+          <TypedNumber
+            testID="league-groups"
+            label={lw.groups}
+            value={league.groupCount}
+            picks={[1, 2, 4, 6]}
+            min={1}
+            max={16}
+            // The group plans need two groups: one group falls back to a seeded playoff.
+            onChange={(groupCount) => set({ groupCount, ...(groupCount < 2 && (league.playoffPlan === 'cross_groups' || league.playoffPlan === 'second_groups') ? { playoffPlan: 'seeded' as const } : {}) })}
+          />
+        </View>
         <Note testID="league-groups-error" text={errors['league.groups'] ?? null} tone="live" />
       </View>
       {league.groupCount > 1 ? (
@@ -1055,26 +1017,26 @@ function LeagueStructure({ draft, update, errors = {} }: Pick<StepProps, 'draft'
         label={lw.playoffs}
         value={plan}
         onChange={(playoffPlan) => update((x) => (x.league ? { ...x, league: { ...x.league, playoffPlan }, format: { ...x.format, stage: playoffPlan === 'none' ? 'rr' : 'rr_playoffs' } } : x))}
-        options={PLAYOFF_PLANS.map((v) => ({ value: v, label: planName[v], disabled: v === 'cross_groups' && ![2, 4, 8].includes(league.groupCount) }))}
+        options={PLAYOFF_PLANS.map((v) => ({ value: v, label: planName[v], disabled: (v === 'cross_groups' || v === 'second_groups') && league.groupCount < 2 }))}
         error={errors['league.playoffs']}
       />
       {plan === 'seeded' ? (
         <View className="flex-row">
-          <NumberSeg testID="league-playoff-teams" label={lw.playoffTeams} value={league.playoffTeams} options={[2, 4, 6, 8]} onChange={(playoffTeams) => set({ playoffTeams, playoffPlan: 'seeded' })} />
+          <TypedNumber testID="league-playoff-teams" label={lw.playoffTeams} value={league.playoffTeams} picks={[2, 4, 6, 8]} min={2} max={32} onChange={(playoffTeams) => set({ playoffTeams, playoffPlan: 'seeded' })} />
+        </View>
+      ) : null}
+      {plan === 'second_groups' ? (
+        <View className="gap-3" testID="league-second">
+          <View className="flex-row flex-wrap gap-3">
+            <TypedNumber testID="league-second-through" label={b.league.secondThrough} value={league.secondThrough} picks={[1, 2]} min={1} max={8} onChange={(secondThrough) => set({ secondThrough })} />
+            <TypedNumber testID="league-second-groups" label={b.league.secondGroups} value={league.secondGroups} picks={[2, 4]} min={1} max={16} onChange={(secondGroups) => set({ secondGroups })} />
+          </View>
+          <Checkbox testID="league-second-silver" label={b.league.secondSilver} checked={league.secondSilver} onChange={(secondSilver) => set({ secondSilver })} />
         </View>
       ) : null}
       {plan !== 'none' ? (
         <View className="gap-3">
           <Checkbox testID="league-majority" label={lw.stopAtMajority} checked={league.stopAtMajority} onChange={(stopAtMajority) => set({ stopAtMajority })} />
-          <View className="gap-3 md:flex-row">
-            <View className="md:flex-1">
-              <Select<string> testID="league-semi-target" label={lw.semiTarget} value={league.semiTarget} onChange={(semiTarget) => set({ semiTarget })} options={targets.map((v) => ({ value: v, label: v || lw.sameTarget }))} />
-            </View>
-            <View className="md:flex-1">
-              <Select<string> testID="league-final-target" label={lw.finalTarget} value={league.finalTarget} onChange={(finalTarget) => set({ finalTarget })} options={targets.map((v) => ({ value: v, label: v || lw.sameTarget }))} />
-            </View>
-          </View>
-          <Checkbox testID="league-final-nocap" label={lw.finalNoCap} checked={league.finalNoCap} onChange={(finalNoCap) => set({ finalNoCap })} />
         </View>
       ) : null}
       <View className="gap-1.5">
@@ -1112,9 +1074,11 @@ function LeagueStructure({ draft, update, errors = {} }: Pick<StepProps, 'draft'
 
 export function StepCategories(props: StepProps) {
   const { draft, update, errors } = props;
-  const [sheet, setSheet] = useState<{ mode: 'add' } | { mode: 'rename'; key: string } | null>(
+  const [sheet, setSheet] = useState<{ mode: 'add' } | { mode: 'many' } | { mode: 'all' } | { mode: 'rename'; key: string } | null>(
     null,
   );
+  // A few categories show in full; a long list starts closed, and what was just added opens.
+  const [openKeys, setOpenKeys] = useState<readonly string[]>(() => (draft.categories.length <= 3 ? draft.categories.map((c) => c.key) : []));
   if (draft.type === 'league') return <LeagueSettings {...props} />;
   const first = draft.categories[0];
   const setCat = (c: CategoryItem) =>
@@ -1129,9 +1093,20 @@ export function StepCategories(props: StepProps) {
       <Text variant="body" tone="muted">
         {oc.categories.intro}
       </Text>
+      <View className="flex-row flex-wrap gap-2">
+        <Button testID="category-many" label={b.many.open} icon="grid" size="sm" variant="outline" onPress={() => setSheet({ mode: 'many' })} />
+        {draft.categories.filter((c) => c.isOffered).length > 1 ? <Button testID="category-all" label={b.all.open} size="sm" variant="outline" onPress={() => setSheet({ mode: 'all' })} /> : null}
+      </View>
       {draft.categories.map((c) => (
         <CategoryPanel
-          sport={draft.sport}
+          draft={draft}
+          open={openKeys.includes(c.key)}
+          onToggle={() => setOpenKeys((keys) => (keys.includes(c.key) ? keys.filter((x) => x !== c.key) : [...keys, c.key]))}
+          onCopy={() => {
+            const key = `add-${Date.now().toString(36)}`;
+            update((x) => ({ ...x, categories: x.categories.flatMap((y) => (y.key === c.key ? [y, { ...y, key, id: null, name: b.category.copyName(y.name).slice(0, 80) }] : [y])) }));
+            setOpenKeys((keys) => [...keys.filter((x) => x !== c.key), key]);
+          }}
           key={c.key}
           c={c}
           errors={errors}
@@ -1157,7 +1132,27 @@ export function StepCategories(props: StepProps) {
       <Text variant="meta" tone="muted">
         {oc.categories.eligibilityNote}
       </Text>
-      {sheet ? (
+      {sheet?.mode === 'many' ? (
+        <ManyCategoriesSheet
+          draft={draft}
+          onClose={() => setSheet(null)}
+          onAdd={(items) => {
+            update((x) => ({ ...x, categories: [...x.categories, ...items] }));
+            setSheet(null);
+          }}
+        />
+      ) : null}
+      {sheet?.mode === 'all' ? (
+        <ChangeAllSheet
+          draft={draft}
+          onClose={() => setSheet(null)}
+          onApply={(change) => {
+            update((x) => ({ ...x, categories: x.categories.map((c) => (c.isOffered ? change(c) : c)) }));
+            setSheet(null);
+          }}
+        />
+      ) : null}
+      {sheet?.mode === 'add' || sheet?.mode === 'rename' ? (
         <CategorySheet
           key={sheet.mode === 'rename' ? sheet.key : 'add'}
           visible
@@ -1165,7 +1160,7 @@ export function StepCategories(props: StepProps) {
           action={sheet?.mode === 'rename' ? oc.categories.save : oc.categories.addAction}
           initial={initial}
           unit={first?.feeUnit ?? 'pair'}
-          plays={sheet.mode === 'add' ? { initial: draft.type === 'singles' ? 'singles' : 'doubles', pairsOnly: !sportOf(draft.sport).hasSingles } : null}
+          plays={sheet.mode === 'add' ? { initial: 'doubles', pairsOnly: !sportOf(draft.sport).hasSingles } : null}
           onClose={() => setSheet(null)}
           onSave={({ name, limit, plays }) => {
             if (sheet?.mode === 'rename')
@@ -1178,23 +1173,11 @@ export function StepCategories(props: StepProps) {
             else {
               // A new category: nothing pre-filled but its name, limit and Singles or Doubles.
               const singles = plays === 'singles';
-              const added: CategoryItem = {
-                key: `add-${Date.now().toString(36)}`,
-                name,
-                discipline: singles ? 'singles' : 'doubles',
-                eligibility: 'open',
-                limit,
-                fee: '',
-                feeUnit: singles ? 'player' : 'pair',
-                isOffered: true,
-                override: null,
-                ceiling: '',
-                minAge: '',
-                maxAge: '',
-                formatId: null,
-                rounds: '',
-                id: null,
-              };
+              const added = newCategoryItem(
+                { name, discipline: singles ? 'singles' : 'doubles', eligibility: 'open', feeUnit: singles ? 'player' : 'pair', ceiling: '', minAge: '', maxAge: '', limit, fee: '' },
+                draft.sport,
+              );
+              setOpenKeys((keys) => [...keys, added.key]);
               update((x) => ({ ...x, categories: [...x.categories, added] }));
             }
             setSheet(null);
@@ -1297,6 +1280,18 @@ export function StepFormat({ draft, update, errors }: StepProps) {
       // Another sport's cap or tie-break moves with the target (29 all in a game to 21, 6 all in a set of 6).
       ...(pickleball ? {} : { goldenAt: String(goldenDefault(sport, target) ?? '') }),
     }));
+  // The rounds of the tournament's stage. A league's older semi-final and final targets read as its rounds' own.
+  const rounds = roundKeysFor(draft);
+  const old = draft.league;
+  const leagueRounds: WizardDraft['stageRules'] =
+    league && old && !draft.stageRules && (old.semiTarget || old.finalTarget || old.finalNoCap)
+      ? {
+          ...(old.semiTarget ? { semi_final: { target: Number(old.semiTarget) } } : {}),
+          ...(old.finalTarget || old.finalNoCap ? { final: { target: Number(old.finalTarget) || rules.target, ...(old.finalNoCap ? { goldenPointAt: null } : {}) } } : {}),
+        }
+      : draft.stageRules;
+  const setRounds = (stageRules: WizardDraft['stageRules']) =>
+    update((x) => ({ ...x, stageRules, league: x.league ? { ...x.league, semiTarget: '', finalTarget: '', finalNoCap: false } : x.league }));
   const setDeciding = (value: number) =>
     update((x) => {
       const { decidingTarget: _old, ...rest } = x.rules;
@@ -1319,23 +1314,19 @@ export function StepFormat({ draft, update, errors }: StepProps) {
         </View>
       )}
       {format.stage === 'groups' && !league ? (
-        <View className="flex-row gap-3" testID="format-groups-row">
-          <NumberSeg
-            testID="format-groups"
-            label={f.groups}
-            value={format.groupCount}
-            options={[1, 2, 4]}
-            onChange={(n) => setFormat({ groupCount: n as 1 | 2 | 4 })}
-          />
-          <NumberSeg
-            testID="format-top"
-            label={f.qualifiers}
-            value={format.qualifiersPerGroup}
-            options={[1, 2]}
-            onChange={(n) => setFormat({ qualifiersPerGroup: n as 1 | 2 })}
-          />
+        <View className="flex-row flex-wrap gap-3" testID="format-groups-row">
+          <TypedNumber testID="format-groups" label={f.groups} value={format.groupCount} picks={[1, 2, 3, 4, 8]} min={1} max={32} onChange={(groupCount) => setFormat({ groupCount })} />
+          <TypedNumber testID="format-top" label={f.qualifiers} value={format.qualifiersPerGroup} picks={[1, 2, 4]} min={1} max={16} onChange={(qualifiersPerGroup) => setFormat({ qualifiersPerGroup })} />
+          <TypedNumber testID="format-wildcards" label={b.draw.wildcards} value={format.wildcards ?? 0} picks={[0, 2]} min={0} max={32} onChange={(wildcards) => setFormat({ wildcards })} />
         </View>
       ) : null}
+      {format.stage === 'groups' && !league ? (
+        <Text variant="meta" tone="muted" testID="format-groups-line">
+          {`${groupsLine(format.groupCount, format.qualifiersPerGroup, format.wildcards ?? 0)}. ${b.draw.wildcardsHint}`}
+        </Text>
+      ) : null}
+      <Note testID="format-groups-error" text={errors.groups ?? null} tone="live" />
+      {league ? null : <FormatGallery draft={draft} update={update} />}
       {prof.hasSideout ? (
         <View className="gap-1.5">
           <Label text={f.scoring} />
@@ -1393,14 +1384,9 @@ export function StepFormat({ draft, update, errors }: StepProps) {
       </View>
       {prof.decidingTargets.length > 0 && rules.bestOf > 1 ? (
         <View className="gap-1.5">
-          <Label text={sb.deciding} />
-          <Seg
-            testID="format-deciding"
-            accessibilityLabel={sb.deciding}
-            value={String(rules.decidingTarget ?? 0)}
-            onChange={(v) => setDeciding(Number(v))}
-            options={[0, ...prof.decidingTargets].map((n) => ({ value: String(n), label: n === 0 ? sb.decidingFull : sb.decidingTo(n) }))}
-          />
+          <View className="flex-row">
+            <TypedNumber testID="format-deciding" label={sb.deciding} hint={sb.decidingHint} value={rules.decidingTarget ?? 0} picks={[0, ...prof.decidingTargets]} min={0} max={21} format={(n) => (n === 0 ? sb.decidingFull : sb.decidingTo(n))} onChange={setDeciding} />
+          </View>
           {rules.decidingTarget !== undefined ? (
             <Text variant="meta" tone="muted">
               {sb.decidingNote}
@@ -1434,7 +1420,7 @@ export function StepFormat({ draft, update, errors }: StepProps) {
           ) : null}
           {draft.golden ? (
             <View className="max-w-[260px]">
-              <Field testID="format-golden-at" label={pickleball ? lw.goldenAt : sb.goldenAt(sport)} hint={lw.goldenAtHint(goldenDefault(sport, rules.target) ?? rules.target - 1)} value={draft.goldenAt} onChangeText={(value) => update((x) => ({ ...x, goldenAt: value }))} inputMode="numeric" keyboardType="number-pad" maxLength={2} />
+              <Field testID="format-golden-at" label={pickleball ? lw.goldenAt : sb.goldenAt(sport)} hint={(pickleball ? lw.goldenAtHint : sb.goldenAtHint)(goldenDefault(sport, rules.target) ?? rules.target - 1)} value={draft.goldenAt} onChangeText={(value) => update((x) => ({ ...x, goldenAt: value }))} inputMode="numeric" keyboardType="number-pad" maxLength={2} />
             </View>
           ) : null}
         </View>
@@ -1493,11 +1479,13 @@ export function StepFormat({ draft, update, errors }: StepProps) {
           onChange={(matchMinutes) => setFormat({ matchMinutes })}
         />
         {perMatch ? null : (
-          <NumberSeg
+          <TypedNumber
             testID="format-points"
             label={f.pointsPerWin}
             value={format.pointsPerWin}
-            options={[1, 2, 3]}
+            picks={[1, 2, 3]}
+            min={1}
+            max={20}
             onChange={(pointsPerWin) => setFormat({ pointsPerWin })}
           />
         )}
@@ -1521,6 +1509,14 @@ export function StepFormat({ draft, update, errors }: StepProps) {
           max={60}
           onChange={(walkoverAfterMinutes) => setFormat({ walkoverAfterMinutes })}
         />
+        <TypedClock
+          testID="format-day-ends"
+          label={b.dayEnds}
+          hint={b.dayEndsHint}
+          value={format.dayEndsAt ?? (league ? '22:00' : '21:00')}
+          picks={['18:00', '21:00', '22:00', '23:30']}
+          onChange={(dayEndsAt) => setFormat({ dayEndsAt })}
+        />
       </View>
       <Field
         testID="format-rest"
@@ -1533,6 +1529,15 @@ export function StepFormat({ draft, update, errors }: StepProps) {
         keyboardType="number-pad"
         maxLength={4}
       />
+      {rounds.length > 0 ? (
+        <View testID="format-rounds">
+          <Heading title={b.rounds.title} />
+          <Text variant="body-sm" tone="muted" className="mb-2">
+            {b.rounds.intro}
+          </Text>
+          <RoundScoring testID="format-round" rounds={rounds} base={finalRules(draft, null)} value={leagueRounds} sport={sport} onChange={setRounds} />
+        </View>
+      ) : null}
       {!league && draft.categories.some((c) => c.isOffered) ? (
         <View testID="format-overrides">
           <Heading title={f.overrides} />

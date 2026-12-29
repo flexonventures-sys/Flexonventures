@@ -29,8 +29,10 @@ describe('IV-AI offline: reading a format', () => {
   });
 
   it('flags what the builder does not offer', () => {
-    const p = analyzeFormat('Squash and badminton festival, 40 teams with a player auction, best of 7, live stream on YouTube, prize money ₹50,000, payment online by UPI.');
-    expect(p.gaps).toEqual(expect.arrayContaining(['multi_sport', 'teams_over_32', 'auction', 'best_of_7', 'streaming', 'prize_split', 'online_payment']));
+    const p = analyzeFormat('Squash and badminton festival, 80 teams with a player auction, best of 7, live stream on YouTube, prize money ₹50,000, payment online by UPI.');
+    expect(p.gaps).toEqual(expect.arrayContaining(['multi_sport', 'teams_over_64', 'auction', 'online_payment']));
+    // Streams, prize tables and best of 7 are settings now.
+    expect(p.gaps).toHaveLength(4);
   });
 
   it('padel singles is flagged; a pickleball league reads its ties', () => {

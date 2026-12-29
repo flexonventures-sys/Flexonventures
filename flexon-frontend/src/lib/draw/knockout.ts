@@ -204,6 +204,11 @@ const isPowerOfTwo = (n: number) => Number.isInteger(n) && n >= 1 && (n & (n - 1
  * - 4 groups, top 1: semi-finals A1 v B1, C1 v D1. 2 groups, top 1: a final.
  * - 1 group, top 2: a final. 1 group, top 1: no knockout, the table decides.
  *
+ * Production: any other number of groups or qualifiers, and `wildcards` (the best next-placed entries across the
+ * groups), are seeded: group winners first, then second places and so on, the wildcards last, with byes for the
+ * top seeds when the field is not a power of two and no two entries of a group meeting in the first round while
+ * it can be avoided.
+ *
  * Slots start empty; `placeQualifiers` fills them from the group tables.
  */
 export function groupKnockout(
@@ -211,13 +216,14 @@ export function groupKnockout(
   qualifiers: number,
   options: KnockoutOptions = {},
 ): Bracket {
-  if (!isPowerOfTwo(groupCount)) {
-    throw new RangeError('groupKnockout: groupCount must be 1, 2, 4 or another power of two');
-  }
-  if (qualifiers !== 1 && qualifiers !== 2) {
-    throw new RangeError('groupKnockout: qualifiers must be 1 or 2');
-  }
+  const wildcards = Math.max(0, Math.floor(options.wildcards ?? 0));
+  if (!Number.isInteger(groupCount) || groupCount < 1) throw new RangeError('groupKnockout: groupCount must be a whole number, 1 or more');
+  if (!Number.isInteger(qualifiers) || qualifiers < 1) throw new RangeError('groupKnockout: qualifiers must be a whole number, 1 or more');
+  if (wildcards > groupCount) throw new RangeError('groupKnockout: there is one next-placed entry a group');
   const from = (group: number, position: number) => slot({ type: 'group', group, position });
+  if (wildcards > 0 || qualifiers > 2 || !isPowerOfTwo(groupCount)) {
+    return buildBracket(seededGroupPairs(groupCount, qualifiers, wildcards), options);
+  }
   const pairs: [BracketSlot, BracketSlot][] = [];
   if (groupCount === 1) {
     if (qualifiers === 2) pairs.push([from(0, 1), from(0, 2)]);
@@ -230,22 +236,77 @@ export function groupKnockout(
   return buildBracket(pairs, options);
 }
 
+/** The first round of any number of groups and qualifiers, as seeds: every group's first, then every second ... */
+function seededGroupPairs(groupCount: number, qualifiers: number, wildcards: number): [BracketSlot, BracketSlot][] {
+  type Seed = { slot: BracketSlot; group: number | null };
+  const seeds: Seed[] = [];
+  for (let position = 1; position <= qualifiers; position += 1) {
+    // Every other place is read backwards, so a group's first and second land in different halves.
+    for (let g = 0; g < groupCount; g += 1) {
+      const group = position % 2 === 1 ? g : groupCount - 1 - g;
+      seeds.push({ slot: slot({ type: 'group', group, position }), group });
+    }
+  }
+  for (let rank = 1; rank <= wildcards; rank += 1) seeds.push({ slot: slot({ type: 'best', position: qualifiers + 1, rank }), group: null });
+  if (seeds.length < 2) return [];
+  let size = 2;
+  while (size < seeds.length) size *= 2;
+  const empty = (seed: number): Seed => ({ slot: slot({ type: 'seed', seed }, null, true), group: null });
+  const placed = seedOrder(size).map((seed) => seeds[seed - 1] ?? empty(seed));
+  const pairs: [Seed, Seed][] = [];
+  for (let i = 0; i < size; i += 2) pairs.push([placed[i] as Seed, placed[i + 1] as Seed]);
+  // Two entries of one group are kept apart in the first round: the lower seed changes places with another pair's.
+  const clash = (a: Seed, b: Seed) => a.group !== null && a.group === b.group;
+  for (const pair of pairs) {
+    if (!clash(pair[0], pair[1])) continue;
+    const other = pairs.find((p) => p !== pair && !p[0].slot.bye && !p[1].slot.bye && !clash(pair[0], p[1]) && !clash(p[0], pair[1]));
+    if (other) [pair[1], other[1]] = [other[1], pair[1]];
+  }
+  return pairs.map(([a, b]) => [a.slot, b.slot]);
+}
+
 /**
  * Fills the group slots from the group tables: `rankings[0]` is Group A's
  * entry ids from first place down. A slot whose group has no table yet stays
- * open. A slot that changes clears the results that depended on it.
+ * open. A slot that changes clears the results that depended on it. `best` holds the
+ * next-placed entries across the groups, best first, once every group is over.
  */
-export function placeQualifiers(bracket: Bracket, rankings: readonly (readonly string[])[]): Bracket {
+export function placeQualifiers(bracket: Bracket, rankings: readonly (readonly string[])[], best: readonly string[] = []): Bracket {
   const next = cloneBracket(bracket);
   for (const match of allMatches(next)) {
     ([0, 1] as const).forEach((side) => {
       const { source } = match.slots[side];
-      if (source.type !== 'group') return;
-      const entryId = rankings[source.group]?.[source.position - 1] ?? null;
+      if (source.type !== 'group' && source.type !== 'best') return;
+      const entryId = (source.type === 'group' ? rankings[source.group]?.[source.position - 1] : best[source.rank - 1]) ?? null;
       place(next, { matchId: match.id, side }, entryId);
+      // A first-round bye: the entry goes straight on once it is known.
+      const placed = findMatch(next, match.id);
+      if (entryId !== null && placed.slots[side === 0 ? 1 : 0].bye && placed.winner === null) {
+        placed.winner = side;
+        place(next, placed.winnerTo, entryId);
+      }
     });
   }
   return next;
+}
+
+/**
+ * Production: the entries that finished `position` in their groups, best first: win rate, then point difference a
+ * match, then points scored a match (groups may be of different sizes); level after that, in group order.
+ */
+export function bestPlaced(tables: readonly (readonly StandingRow[])[], position: number): string[] {
+  const rows = tables.flatMap((rows, group) => (rows[position - 1] ? [{ row: rows[position - 1] as StandingRow, group }] : []));
+  const rate = (value: number, played: number) => (played > 0 ? value / played : 0);
+  return rows
+    .filter(({ row }) => !row.removed)
+    .sort(
+      (a, b) =>
+        rate(b.row.won, b.row.played) - rate(a.row.won, a.row.played) ||
+        rate(b.row.pointDiff, b.row.played) - rate(a.row.pointDiff, a.row.played) ||
+        rate(b.row.pointsFor, b.row.played) - rate(a.row.pointsFor, a.row.played) ||
+        a.group - b.group,
+    )
+    .map(({ row }) => row.id);
 }
 
 /** The entries that go through from each group table, first place first. */

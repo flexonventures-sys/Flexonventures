@@ -2,9 +2,10 @@
  * Group tables, league tables and brackets, all computed from confirmed results by the engines (C-15, C-30),
  * and the one place that moves winners on: `syncBracket` writes what the bracket says into the stored matches.
  */
-import { type Category, type CategoryStage, type Draw, type Match, type Round, type Side, type Tie, type Tournament, channels, formatInfo } from '../../../contract';
-import type { Bracket, BracketMatch, LeagueRow, StandingRow, StandingsMatch } from '../../../contract/rules';
-import { PARTNER_FORMATS, type PlayedRound, advance, groupKnockout, placeQualifiers, playoffTeams, resolvePlayoffs, roundsStandings, seededKnockout, setSlot } from '../../../lib/draw';
+import { type Category, type CategoryStage, type Draw, type LeagueTieMatch, type Match, type Round, type RoundKey, type Side, type Tie, type Tournament, channels, formatInfo } from '../../../contract';
+import type { Bracket, BracketMatch, LeagueRow, ScoringRules, StandingRow, StandingsMatch } from '../../../contract/rules';
+import { PARTNER_FORMATS, type PlayedRound, advance, bestPlaced, groupKnockout, placeQualifiers, playoffTeams, resolvePlayoffs, roundsStandings, secondStageQualifiers, seededKnockout, setSlot } from '../../../lib/draw';
+import { knockoutRoundKey, rulesForRound, withRoundRules } from '../../../lib/scoring';
 import { leagueStandings, standings, tieResult } from '../../../lib/standings';
 
 import { type Ctx, categoryOf, emit, notStarted } from '../ctx';
@@ -108,7 +109,7 @@ export function leagueGroups(db: Db, tournamentId: string): string[][] {
  * keeps one group's teams and ties (a group's table). Production: the league's points system and tie-break
  * preset apply; the rows that go through follow the playoff plan (each group's top two, or the cups' places).
  */
-export function leagueTable(db: Db, tournament: Tournament, only?: readonly string[]): LeagueRow[] {
+export function leagueTable(db: Db, tournament: Tournament, only?: readonly string[], second?: { cup: string; group: number }): LeagueRow[] {
   const league = tournament.league;
   const teams = db.teams.filter((t) => t.tournamentId === tournament.id && (!only || only.includes(t.id)));
   // A team that withdrew after playing stays in the table, last, with its ties counted for nobody (15.B.4.a).
@@ -118,7 +119,9 @@ export function leagueTable(db: Db, tournament: Tournament, only?: readonly stri
   const teamIds = [...teams.filter((t) => status(t.entryId) === 'confirmed').map((t) => t.id), ...removed];
   const trumpOf = (tieId: string, teamId: string) => db.lineups.find((l) => l.tieId === tieId && l.teamId === teamId)?.trumpMatchId ?? null;
   const ties = db.ties.flatMap((tie) => {
-    if (tie.tournamentId !== tournament.id || tie.stage !== 'round_robin' || tie.status !== 'completed' || !tie.teamAId || !tie.teamBId) return [];
+    // `second`: a group of the second group stage, counted from its own ties alone.
+    const counts = second ? tie.stage === 'second_group' && (tie.cup ?? 'main') === second.cup && tie.group === second.group : tie.stage === 'round_robin';
+    if (tie.tournamentId !== tournament.id || !counts || tie.status !== 'completed' || !tie.teamAId || !tie.teamBId) return [];
     const matches = tie.matchIds.flatMap((id) => db.matches.find((m) => m.id === id) ?? []).filter((m) => m.result);
     return [
       {
@@ -131,7 +134,8 @@ export function leagueTable(db: Db, tournament: Tournament, only?: readonly stri
     ];
   });
   const plan = league?.playoffPlan ?? 'seeded';
-  const qualifiers = !league ? 0 : plan === 'cross_groups' ? (only ? 2 : 0) : only && plan !== 'seeded' ? 0 : playoffTeams(plan, league.playoffTeamCount);
+  const stage = league?.secondStage;
+  const qualifiers = !league ? 0 : second ? (stage && stage.groupsPerCup === 1 ? 2 : 1) : plan === 'second_groups' ? (only ? (stage?.qualifiersPerGroup ?? 2) * (stage?.hasSilver ? 2 : 1) : 0) : plan === 'cross_groups' ? (only ? 2 : 0) : only && plan !== 'seeded' ? 0 : playoffTeams(plan, league.playoffTeamCount);
   return leagueStandings(teamIds, ties, {
     pointsPerWin: tournament.format.pointsPerWin,
     qualifiers,
@@ -144,6 +148,75 @@ export function leagueTable(db: Db, tournament: Tournament, only?: readonly stri
 /** Production: each group's table, Group A first; empty when the league plays as one group. */
 export function leagueGroupTables(db: Db, tournament: Tournament): { group: number; rows: LeagueRow[] }[] {
   return leagueGroups(db, tournament.id).map((members, group) => ({ group, rows: leagueTable(db, tournament, members) }));
+}
+
+/** Production: the tables of the second group stage (each cup's groups), from its ties; empty when there is none. */
+export function secondGroupTables(db: Db, tournament: Tournament): { cup: 'main' | 'gold' | 'silver'; group: number; isComplete: boolean; rows: LeagueRow[] }[] {
+  const groups = new Map<string, { cup: 'main' | 'gold' | 'silver'; group: number; ties: Tie[] }>();
+  for (const tie of db.ties) {
+    if (tie.tournamentId !== tournament.id || tie.stage !== 'second_group' || tie.group === undefined || tie.group === null) continue;
+    const cup = tie.cup ?? 'main';
+    const key = `${cup}:${tie.group}`;
+    const found = groups.get(key) ?? { cup, group: tie.group, ties: [] };
+    found.ties.push(tie);
+    groups.set(key, found);
+  }
+  return [...groups.values()]
+    .sort((a, b) => (a.cup === b.cup ? a.group - b.group : a.cup < b.cup ? -1 : 1))
+    .map(({ cup, group, ties }) => {
+      const members = [...new Set(ties.flatMap((t) => [t.teamAId, t.teamBId]).filter((id): id is NonNullable<typeof id> => id !== null))];
+      return { cup, group, isComplete: ties.every((t) => t.status === 'completed'), rows: leagueTable(db, tournament, members, { cup, group }) };
+    });
+}
+
+/**
+ * The rules of one tie match: the league's, played as singles for a one-player match. Production: semi-finals
+ * and finals may play to another target, with or without a golden point (null: win by 2, no cap).
+ */
+export function tieMatchRules(tournament: Tournament, category: Pick<Category, 'rules' | 'stageRules'>, stage: Tie['stage'], spec: Pick<LeagueTieMatch, 'players' | 'rules'>): ScoringRules {
+  const older = stage === 'final' ? tournament.league?.finalRules : stage === 'semi_final' ? tournament.league?.semiFinalRules : undefined;
+  const key: RoundKey = stage === 'round_robin' ? 'group' : stage === 'eliminator' ? 'qualifier' : stage;
+  const ofRound = rulesForRound(category.rules, category.stageRules?.[key] ? category.stageRules : older ? { [key]: older } : null, key);
+  return { ...withRoundRules(ofRound, spec.rules), format: spec.players === 1 ? 'singles' : 'doubles' };
+}
+
+/**
+ * Production: scoring changed after the matches were made reaches every match that has not started ("after the
+ * rain, the rest of the event is one game to 11"); a match that is live or over keeps what it was played with.
+ */
+export function refreshRules(db: Db, tournament: Tournament, category: Category): void {
+  const bracket = tournament.type === 'league' ? EMPTY_BRACKET : bracketOf(db, tournament, category);
+  for (const match of db.matches) {
+    if (match.categoryId !== category.id || !notStarted(match) || match.rules.startPoints) continue;
+    const tie = match.tieId ? db.ties.find((t) => t.id === match.tieId) : undefined;
+    const spec = tie ? tournament.league?.tieMatches.find((m) => m.id === match.tieMatchId) : undefined;
+    match.rules = tie && spec ? tieMatchRules(tournament, category, tie.stage, spec) : { ...rulesOfMatch(category, bracket, match), format: match.rules.format };
+  }
+}
+
+/**
+ * Production: who goes on from a knockout tie: more matches, then games, then points (`tieResult`); level on all
+ * three (possible with an even number of matches), the team placed higher in the league, so the playoffs never stall.
+ */
+export function knockoutWinner(db: Db, tournament: Tournament, tie: Tie): Side | null {
+  const { winner } = tieResult(resultsOfTie(db, tie));
+  if (winner !== null || !tie.teamAId || !tie.teamBId) return winner;
+  const order = leagueTable(db, tournament).map((row) => row.id);
+  return order.indexOf(tie.teamAId) <= order.indexOf(tie.teamBId) ? 0 : 1;
+}
+
+/** Which round's scoring a bracket match plays: its place from the final; the third-place match has its own. */
+export function roundKeyOfSlot(bracket: Bracket, slotId: string): RoundKey | null {
+  if (bracket.thirdPlace?.id === slotId) return 'third_place';
+  const round = bracket.rounds.findIndex((r) => r.some((m) => m.id === slotId));
+  // A consolation match plays the category's scoring.
+  return round === -1 ? null : knockoutRoundKey(bracket.rounds.length - 1 - round);
+}
+
+/** The scoring a match of an individual event is played with: its round's own, else its category's. */
+export function rulesOfMatch(category: Category, bracket: Bracket, match: { round: Pick<Round, 'kind'>; bracketMatchId: string | null }): ScoringRules {
+  const key = match.bracketMatchId ? roundKeyOfSlot(bracket, match.bracketMatchId) : match.round.kind === 'group' ? 'group' : null;
+  return rulesForRound(category.rules, category.stageRules, key);
 }
 
 export const playoffTies = (db: Db, tournamentId: string): Tie[] => db.ties.filter((t) => t.tournamentId === tournamentId && t.stage !== 'round_robin');
@@ -169,7 +242,7 @@ export function bracketOf(db: Db, tournament: Tournament, category: Category): B
     let bracket = seededKnockout(order as string[]);
     for (const slot of allMatches(bracket)) {
       const tie = ties.find((t) => t.bracketMatchId === slot.id);
-      const winner = tie && tie.status === 'completed' ? tieResult(resultsOfTie(db, tie)).winner : null;
+      const winner = tie && tie.status === 'completed' ? knockoutWinner(db, tournament, tie) : null;
       if (winner !== null) bracket = advance(bracket, slot.id, winner);
     }
     return bracket;
@@ -184,7 +257,10 @@ export function bracketOf(db: Db, tournament: Tournament, category: Category): B
   else {
     const tables = groupTables(db, tournament, draw);
     const rankings = tables.map((t) => (t.isComplete ? t.rows.map((row) => row.id) : []));
-    bracket = placeQualifiers(groupKnockout(draw.groupCount, draw.qualifiersPerGroup === 1 ? 1 : 2, options), rankings);
+    const wildcards = Math.min(draw.wildcards ?? 0, draw.groupCount);
+    // The best next-placed entries are known once every group is over.
+    const best = wildcards > 0 && tables.every((t) => t.isComplete) ? bestPlaced(tables.map((t) => t.rows), draw.qualifiersPerGroup + 1) : [];
+    bracket = placeQualifiers(groupKnockout(draw.groupCount, draw.qualifiersPerGroup, { ...options, wildcards }), rankings, best);
   }
   const stored = knockoutMatches(db, category.id);
   for (const round of [...bracket.rounds, ...(bracket.thirdPlace ? [[bracket.thirdPlace]] : []), ...(bracket.consolation ?? [])]) {
@@ -260,10 +336,17 @@ export function syncPlayoffs(ctx: Ctx, tournament: Tournament): void {
     const tables = roundRobin.length > 0 && roundRobin.every((t) => t.status === 'completed')
       ? { league: leagueTable(db, tournament).filter((r) => !r.removed).map((r) => r.id), groups: leagueGroupTables(db, tournament).map((g) => g.rows.filter((r) => !r.removed).map((r) => r.id)) }
       : null;
+    const stage = tournament.league?.secondStage;
+    if (tables && stage && tournament.league?.playoffPlan === 'second_groups') {
+      Object.assign(tables, {
+        qualifiers: secondStageQualifiers(tables, stage),
+        second: new Map(secondGroupTables(db, tournament).filter((g) => g.isComplete).map((g) => [`${g.cup}:${g.group}`, g.rows.filter((r) => !r.removed).map((r) => r.id)])),
+      });
+    }
     const outcomes = new Map<string, { winner: string; loser: string }>();
     for (const tie of planned) {
       if (tie.status !== 'completed' || !tie.teamAId || !tie.teamBId || !tie.bracketMatchId) continue;
-      const winner = tieResult(resultsOfTie(db, tie)).winner;
+      const winner = knockoutWinner(db, tournament, tie);
       if (winner === null) continue;
       outcomes.set(tie.bracketMatchId, { winner: winner === 0 ? tie.teamAId : tie.teamBId, loser: winner === 0 ? tie.teamBId : tie.teamAId });
     }

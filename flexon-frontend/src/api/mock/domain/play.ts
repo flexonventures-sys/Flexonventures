@@ -15,6 +15,7 @@ import {
   type Side,
   type Tie,
   channels,
+  tieMatchesOf,
 } from '../../../contract';
 import type { MatchEvent, MatchResult, ScheduleSlot } from '../../../contract/rules';
 import { rateMatch } from '../../../lib/rating';
@@ -122,11 +123,11 @@ function applyMixedAdvantage(db: Db, tie: Tie): void {
  */
 function stopAtMajority(db: Db, tie: Tie): void {
   const league = db.tournaments.find((t) => t.id === tie.tournamentId)?.league;
-  if (!league?.stopAtMajority || tie.stage === 'round_robin') return;
+  if (!league?.stopAtMajority || tie.stage === 'round_robin' || tie.stage === 'second_group') return;
   const matches = tie.matchIds.flatMap((id) => db.matches.find((m) => m.id === id) ?? []);
   const won: [number, number] = [0, 0];
   for (const m of matches) if (m.status === 'completed' && m.result) won[m.result.winner] += 1;
-  if (Math.max(...won) * 2 <= league.tieMatches.length) return;
+  if (Math.max(...won) * 2 <= tieMatchesOf(league, tie.stage).length) return;
   const unplayed = matches.filter((m) => m.status === 'scheduled' || m.status === 'called');
   if (unplayed.length === 0) return;
   const gone = new Set(unplayed.map((m) => m.id as string));

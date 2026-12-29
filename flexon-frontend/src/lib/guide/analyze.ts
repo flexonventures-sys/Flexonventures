@@ -10,20 +10,24 @@ import { goldenDefault, sportRules, SPORTS } from '../sports';
 
 export type GapKey =
   | 'timed_matches'
-  | 'stage_scoring'
   | 'multi_sport'
   | 'online_payment'
-  | 'streaming'
   | 'ranking_points'
   | 'handicap'
-  | 'best_of_7'
-  | 'prize_split'
+  | 'best_over_9'
   | 'lets_and_faults'
   | 'pairs_only'
-  | 'teams_over_32'
-  | 'ties_over_7'
+  | 'teams_over_64'
+  | 'ties_over_15'
   | 'courts_over_24'
-  | 'auction';
+  | 'auction'
+  | 'dupr_check'
+  | 'toss_order'
+  | 'tag_match'
+  | 're_entry'
+  | 'promotion'
+  | 'late_penalty'
+  | 'discounts';
 
 export type Plan = {
   sport: SportKey | null;
@@ -39,6 +43,8 @@ export type Plan = {
   thirdPlace: 'match' | 'consolation' | null;
   target: number | null;
   bestOf: number | null;
+  /** The final's own target, when the text gives one ("finals to 15"). */
+  finalTarget: number | null;
   scoring: 'sideout' | 'rally' | null;
   golden: number | null;
   decidingTarget: number | null;
@@ -128,7 +134,7 @@ export function analyzeFormat(raw: string): Plan {
     ? knockout ? 'rr_playoffs' : 'rr'
     : groupWords && knockout ? 'groups' : groupWords ? 'rr' : knockout ? 'ko' : null;
   const groupCount = num(text, /\b(\d{1,2})\s+(?:groups|pools|boxes)\b/i) ?? (has(text, /\btwo (groups|pools)\b/i) ? 2 : has(text, /\bfour (groups|pools)\b/i) ? 4 : null);
-  const qualifiers = num(text, /\btop\s+(\d)\s+(?:from|of|in)?\s*(?:each|every)?\s*(?:group|pool)/i) ?? (has(text, /\btop two\b/i) ? 2 : null);
+  const qualifiers = num(text, /\btop\s+(\d)\s+(?:from|of|in)?\s*(?:each|every)?\s*(?:group|pool)/i) ?? (has(text, /\btop two\b/i) ? 2 : groupWords ? num(text, /\btop\s+(\d)\b(?!\s*\w*\s*(?:teams?|players?) (?:win|get))/i) : null);
   const thirdPlace = has(text, /\bthird[\s-]place\b|\b3rd[\s-]place\b|\bbronze\b/i) ? 'match' : has(text, /\bconsolation\b|\bplate\b/i) ? 'consolation' : null;
 
   // Scoring.
@@ -138,6 +144,7 @@ export function analyzeFormat(raw: string): Plan {
     num(text, /\bto\s+(\d{1,2})\s+points\b/i) ??
     num(text, /\b(\d{1,2})[\s-]point (?:games?|rally)\b/i) ??
     (has(text, /\bpro[\s-]?set\b/i) ? 8 : has(text, /\bshort sets?\b|\bfast ?4\b/i) ? 4 : null);
+  const finalTarget = num(text.replace(/\b(?:semi|quarter)[\s-]*finals?\b/gi, 'knockouts'), /\bfinals?\b[^.]{0,40}\b(?:to|of|at)\s+(\d{1,2})\s*(?:points?)?\b/i);
   const scoring = has(text, /\bside[\s-]?out\b/i) ? 'sideout' : has(text, /\brally[\s-]?(point )?scoring\b|\bpoint[\s-]a[\s-]rally\b|\bpar\b/i) ? 'rally' : null;
   const cap = num(text, /\bcap(?:ped)?\s+(?:at\s+)?(\d{2})\b/i);
   const goldenAt = num(text, /\bgolden point at\s+(\d{1,2})/i);
@@ -149,7 +156,9 @@ export function analyzeFormat(raw: string): Plan {
   const deuce = has(text, /\bstar point\b/i) ? 'star' : has(text, /\bno[\s-]?ad\b|\bgolden point at deuce\b|\bdeuce.{0,30}golden point\b|\bgolden point.{0,20}40/i) ? 'golden' : has(text, /\badvantage\b/i) ? 'advantage' : null;
 
   // League.
-  const teamCount = num(text, /\b(\d{1,3})\s+teams\b/i);
+  // "6 groups of 4 teams" are 24 teams; else the largest "N teams" the text gives ("top 4 teams" is smaller).
+  const groupOf = text.match(/\b(\d{1,2})\s+(?:groups?|pools?)\s*(?:of|x|×)\s*(\d{1,2})\s+teams?\b/i);
+  const teamCount = groupOf ? Number(groupOf[1]) * Number(groupOf[2]) : [...text.matchAll(/\b(\d{1,3})\s+teams\b/gi)].reduce<number | null>((most, m) => Math.max(most ?? 0, Number(m[1])), null);
   const ties: string[] = [];
   const tieText = text.match(/\b(?:each|every) tie[^.]{0,160}/i)?.[0] ?? '';
   for (const [key, re] of [
@@ -171,20 +180,24 @@ export function analyzeFormat(raw: string): Plan {
 
   // What the builder cannot do.
   if (has(text, /\b(\d{1,2})[\s-]?min(ute)?s?\s+(?:per\s+)?(?:match|game|round)s?\b.*\b(timed|time[\s-]limit|whoever leads|when the (bell|whistle|time))\b|\btimed (matches|games|rounds)\b/i)) gaps.add('timed_matches');
-  if (!league && has(text, /\b(semi[\s-]?finals?|finals?|knock[\s-]?outs?)\b[^.]{0,60}\b(best of|to \d{2}|games? to)\b/i) && has(text, /\b(groups?|pools?|league)\b[^.]{0,60}\b(best of|to \d{2}|one game|games? to)\b/i)) gaps.add('stage_scoring');
   if (sports > 1) gaps.add('multi_sport');
   if (has(text, /\bpay(ment)? online\b|\bupi\b|\brazorpay\b|\bpayment gateway\b/i)) gaps.add('online_payment');
-  if (has(text, /\blive[\s-]?stream|\bbroadcast\b|\byoutube\b/i)) gaps.add('streaming');
   if (has(text, /\branking points\b|\bAITA points\b|\bBWF points\b|\bITTF points\b|\bdupr (?:points|update)\b/i)) gaps.add('ranking_points');
   if (!league && has(text, /\bhandicap\b/i)) gaps.add('handicap');
-  if (bestOf === 7 && sport !== 'table_tennis') gaps.add('best_of_7');
-  if (has(text, /\bprize (money|pool|purse)\b|\bcash prize\b/i)) gaps.add('prize_split');
+  if (bestOf !== null && bestOf > 9) gaps.add('best_over_9');
   if (has(text, /\blet\b|\bfoot[\s-]?fault\b|\bservice fault\b/i)) gaps.add('lets_and_faults');
   if (sport && profile && !profile.hasSingles && singles) gaps.add('pairs_only');
-  if (teamCount !== null && teamCount > 32) gaps.add('teams_over_32');
-  if (tieCount !== null && tieCount > 7) gaps.add('ties_over_7');
+  if (teamCount !== null && teamCount > 64) gaps.add('teams_over_64');
+  if (tieCount !== null && tieCount > 15) gaps.add('ties_over_15');
   if (courts !== null && courts > 24) gaps.add('courts_over_24');
-  if (has(text, /\bauction\b|\bbidding\b|\bpurse\b/i)) gaps.add('auction');
+  if (has(text, /\bauction\b|\bbidding\b|\bwallet\b/i)) gaps.add('auction');
+  if (has(text, /\bdupr\b/i)) gaps.add('dupr_check');
+  if (league && has(text, /\btoss winner\b|\btoss\b[^.]{0,60}\b(selects?|chooses?|order)\b/i)) gaps.add('toss_order');
+  if (has(text, /\btag (match|game)/i)) gaps.add('tag_match');
+  if (has(text, /\bre-?entry\b/i)) gaps.add('re_entry');
+  if (has(text, /\bpromotion (for|and|to)\b|\brelegat/i)) gaps.add('promotion');
+  if (has(text, /\blate\b[^.]{0,80}\b(handicap|points?)\b/i)) gaps.add('late_penalty');
+  if (has(text, /\bdiscount\b|\bcoupon\b|\bpromo code\b|\bcode\s*[-:]\s*[A-Z0-9]{4,}/i)) gaps.add('discounts');
 
   const missing: Plan['missing'] = [];
   if (!sport) missing.push('sport');
@@ -205,6 +218,7 @@ export function analyzeFormat(raw: string): Plan {
     thirdPlace,
     target,
     bestOf,
+    finalTarget: finalTarget !== null && finalTarget !== target && finalTarget > 3 ? finalTarget : null,
     scoring: sport && sport !== 'pickleball' ? 'rally' : scoring,
     golden,
     decidingTarget,

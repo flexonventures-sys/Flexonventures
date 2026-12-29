@@ -6,4 +6,5 @@ export type { SideNames, UndoDescription, UndoLastDescription } from './correcti
 export { endChangeAtFor, gamePoint, rulesForGame, isGameWon, matchPoint, timeoutSecondsFor, timeoutsForTarget, winningScore } from './game';
 export { applyEvent, firstServerOfGame, gamesNeeded, initialState, replay, undo } from './replay';
 export { resultFromGames, resultOf, summary, walkoverResult, withdrawalResult } from './result';
+export { knockoutRoundKey, rulesForRound, withRoundRules } from './round-rules';
 export { momentum, stats } from './stats';

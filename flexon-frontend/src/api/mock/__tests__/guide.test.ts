@@ -19,14 +19,18 @@ describe('IV-AI, the Tournament Builder Guide', () => {
     expect(reply.text).toContain('Points to win a game: 21');
     expect(reply.text).toContain('Capped at 29');
     expect(reply.text).toContain('Third place: A match');
-    expect(reply.text).toContain('Prize money');
+    // The same reading, as the plan the builder is filled from.
+    expect(reply.plan).toMatchObject({ sport: 'badminton', type: 'singles', stage: 'ko', thirdPlace: 'match', scoring: { target: 21, bestOf: 3, goldenAt: 29 } });
     expect(reply.text).toContain('Timed matches');
   });
 
   it('a PDF needs the connected IV-AI; a plain question gets the sports', async () => {
     const mock = createTestMock();
     await mock.organiser();
-    expect((await must(mock.api.guide.ask({ messages: [{ role: 'user', text: 'Read this' }], attachment: { name: 'f.pdf', kind: 'pdf', data: 'JVBERi0x' } }))).text).toContain('cannot read PDFs');
+    expect((await must(mock.api.guide.ask({ messages: [{ role: 'user', text: 'Read this' }], attachment: { name: 'f.pdf', kind: 'pdf', data: 'JVBERi0x' } }))).text).toContain('pictures of pages');
+    // The text of a PDF, read on the device, is answered like any other.
+    const read = await must(mock.api.guide.ask({ messages: [{ role: 'user', text: 'Read this' }], attachment: { name: 'f.pdf', kind: 'pdf', text: '[Page 1]\nSquash singles, 4 groups, top 2 to a knockout' } }));
+    expect(read.plan).toMatchObject({ sport: 'squash', groups: 4, through: 2 });
     expect((await must(mock.api.guide.ask({ messages: [{ role: 'user', text: 'What can you do?' }] }))).text).toContain('Table tennis');
   });
 
@@ -40,6 +44,6 @@ describe('IV-AI, the Tournament Builder Guide', () => {
 
   it('knows every sport, every format and every step', () => {
     const k = builderKnowledge();
-    for (const word of ['Pickleball', 'Padel', 'Badminton', 'Tennis', 'Table tennis', 'Squash', 'Americano', 'Box league', 'Step 5 · Registration form', 'What FLEXON does not do', 'Match tie-break to 10']) expect(k).toContain(word);
+    for (const word of ['Pickleball', 'Padel', 'Badminton', 'Tennis', 'Table tennis', 'Squash', 'Americano', 'Box league', 'Step 5 · Registration form', 'Can the builder do it?', 'Make captain link', 'Scoring by round', 'Make round N', 'Match tie-break to 10']) expect(k).toContain(word);
   });
 });

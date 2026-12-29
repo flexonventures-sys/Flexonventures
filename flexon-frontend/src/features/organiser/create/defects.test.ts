@@ -126,8 +126,8 @@ describe('Part F defects', () => {
 
   it('14: impossible playoffs are refused on the Format step', () => {
     const league = dated(fillStarters(starterDraft('league', 'client-defects-05', TODAY)));
-    const crossed = { ...league, league: { ...league.league!, groupCount: 3, playoffPlan: 'cross_groups' as const } };
-    expect(validateStep(crossed, 3)['league.playoffs']).toMatch(/2, 4 or 8 groups/);
+    const crossed = { ...league, league: { ...league.league!, groupCount: 1, playoffPlan: 'cross_groups' as const } };
+    expect(validateStep(crossed, 3)['league.playoffs']).toMatch(/at least two groups/);
     const crowded = { ...league, league: { ...league.league!, teamCount: 6, groupCount: 4 } };
     expect(validateStep(crowded, 3)['league.groups']).toMatch(/at least two teams/);
     const gold = { ...league, league: { ...league.league!, teamCount: 8, playoffPlan: 'gold_silver' as const } };

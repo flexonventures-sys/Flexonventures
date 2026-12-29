@@ -6,13 +6,13 @@ import type { ScheduleFixture } from '../../../contract/rules';
 import { groupFixtures } from '../../../lib/draw';
 import { buildSchedule, findClashes, moveSlot } from '../../../lib/schedule';
 import { type Ctx, alertUsers, audit, emit, fail, need, ownerOf, tournamentFollowers, tournamentOf, usersOfEntry } from '../ctx';
-import { allMatches, bracketOf, drawOf, roundOfSlot, stageOf, syncBracket } from '../domain/tables';
+import { allMatches, bracketOf, drawOf, roundOfSlot, rulesOfMatch, stageOf, syncBracket } from '../domain/tables';
 import { addDays, daysBetween, iso, venueInstant } from '../time';
 import { entryNameById, isDrawDone } from '../views';
 
 import type { Handlers } from './types';
 
-/** shortcut: play ends at 9 PM at the venue; give the wizard a field for it when a venue needs another hour. */
+/** Play ends at 9 PM at the venue unless the organiser typed another time (`format.dayEndsAt`). */
 const DAY_END = '21:00';
 
 type Draft = z.input<typeof ScheduleDraftSchema>;
@@ -25,7 +25,21 @@ interface Fixture extends ScheduleFixture {
   stage: number;
   sides: [MatchSide, MatchSide];
   bracketMatchId: string | null;
+  rules: Category['rules'];
 }
+
+/** A category's own session as two instants: its day (or any), from and until its times. */
+function sessionOf(tournament: Tournament, category: Category): Pick<ScheduleFixture, 'notBefore' | 'notAfter'> {
+  const zone = tournament.venue.timeZone;
+  const day = category.playsOn ?? (category.startsAt || category.endsAt ? tournament.startsOn : null);
+  if (!day) return {};
+  return {
+    notBefore: iso(venueInstant(day, category.startsAt ?? tournament.format.firstMatchTime, zone)),
+    notAfter: iso(venueInstant(day, category.endsAt ?? dayEndOf(tournament), zone)),
+  };
+}
+/** The latest a day's play goes on: the tournament's day end, or a category's session when that is later. */
+const dayEndOf = (tournament: Tournament): string => tournament.format.dayEndsAt ?? DAY_END;
 
 /** Every match of the tournament as the draws define it: group fixtures, then the knockout that follows. */
 function fixturesOf(ctx: Ctx, tournament: Tournament): Fixture[] {
@@ -44,11 +58,12 @@ function fixturesOf(ctx: Ctx, tournament: Tournament): Fixture[] {
     // A round-by-round format's matches are made a round at a time (draw.nextRound), not here.
     if (stage === 'rounds') continue;
     const groups = stage === 'ko' ? [] : groupFixtures(draw.groups);
+    const session = sessionOf(tournament, category);
+    const bracket = bracketOf(db, tournament, category);
     for (const fixture of groups) {
       const [a, b] = fixture.sides;
-      fixtures.push({ id: id(fixture.id), participants: [a, b, ...playersOf(a), ...playersOf(b)], after: [], category, round: { kind: 'group', group: fixture.group, number: null }, stage: fixture.round, sides: [side(a, null), side(b, null)], bracketMatchId: null });
+      fixtures.push({ id: id(fixture.id), participants: [a, b, ...playersOf(a), ...playersOf(b)], after: [], category, round: { kind: 'group', group: fixture.group, number: null }, stage: fixture.round, sides: [side(a, null), side(b, null)], bracketMatchId: null, rules: rulesOfMatch(category, bracket, { round: { kind: 'group' }, bracketMatchId: null }), ...session });
     }
-    const bracket = bracketOf(db, tournament, category);
     for (const slot of allMatches(bracket)) {
       // A bye is not played: the entry opposite the empty slot is through.
       if (slot.slots.some((s) => s.bye)) continue;
@@ -64,6 +79,8 @@ function fixturesOf(ctx: Ctx, tournament: Tournament): Fixture[] {
         stage: 1000 + slot.round,
         sides: [side(a.entryId, a.source), side(b.entryId, b.source)],
         bracketMatchId: slot.id,
+        rules: rulesOfMatch(category, bracket, { round: { kind: 'knockout' }, bracketMatchId: slot.id }),
+        ...session,
       });
     }
   }
@@ -74,7 +91,16 @@ const daysOf = (tournament: Tournament, firstMatchTime: string) =>
   Array.from({ length: daysBetween(tournament.startsOn, tournament.endsOn) + 1 }, (_, i) => {
     const date = addDays(tournament.startsOn, i);
     const zone = tournament.venue.timeZone;
-    return { startsAt: iso(venueInstant(date, firstMatchTime, zone)), endsAt: iso(venueInstant(date, DAY_END, zone)) };
+    // A category's session may start before the first match time or run past the day's end.
+    const sessions = tournament.categories.filter((c) => c.isOffered && (c.playsOn ?? tournament.startsOn) === date);
+    const from = [firstMatchTime, ...sessions.flatMap((c) => c.startsAt ?? [])].sort()[0] ?? firstMatchTime;
+    const until = [dayEndOf(tournament), ...sessions.flatMap((c) => c.endsAt ?? [])].sort().at(-1) ?? DAY_END;
+    return {
+      startsAt: iso(venueInstant(date, from, zone)),
+      endsAt: iso(venueInstant(date, until, zone)),
+      ...(from !== firstMatchTime ? { openFrom: iso(venueInstant(date, firstMatchTime, zone)) } : {}),
+      ...(until !== dayEndOf(tournament) ? { openUntil: iso(venueInstant(date, dayEndOf(tournament), zone)) } : {}),
+    };
   });
 
 /** The clashes that stop a schedule from being published: a court or a person in two places at once. */
@@ -142,7 +168,7 @@ export const schedule: Handlers<'schedule'> = {
             scheduledAt: slot.startsAt,
             status: 'scheduled',
             sides: fixture.sides,
-            rules: fixture.category.rules,
+            rules: fixture.rules,
             firstServer: 0,
             calledAt: null,
             startedAt: null,

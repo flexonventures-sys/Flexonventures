@@ -2,9 +2,10 @@ import { useRouter, type Href } from 'expo-router';
 import { View } from 'react-native';
 
 import { groupName, leagueRules, leagueUi, planNote, pointsLine, tieMatchName } from '@/copy/league';
+import { categoryCopy, clock, groupsLine, roundLines } from '@/copy/category';
 import { play } from '@/copy/play';
 import { sportScoringLine } from '@/copy/sports';
-import { leagueTiers, tierNameOf, type SportKey } from '@/contract';
+import { categoryStructure, leagueTiers, tierNameOf, type SportKey } from '@/contract';
 import { Text, TextLink } from '@/ui';
 
 import type { CategoryView, TournamentView } from '../shared/types';
@@ -93,8 +94,38 @@ function leagueLines(t: TournamentView): { key: string; label: string; text: str
     { key: 'lineups', label: R.lineups, text: lineup },
     ...(l.mixedAdvantage ? [{ key: 'mixed', label: leagueUi.mixedAdvantage(l.mixedAdvantage).split(':')[0] ?? '', text: leagueUi.mixedAdvantage(l.mixedAdvantage) }] : []),
     { key: 'playoffs', label: R.playoffs, text: playoffs },
+    ...(l.secondStage ? [{ key: 'second', label: R.structure, text: R.secondStage(l.secondStage) }] : []),
     ...(stage ? [{ key: 'stage', label: R.playoffRules, text: stage }] : []),
   ];
+}
+
+/** Production: the rounds that play their own scoring, once for all categories that share them, else by category. */
+function roundRules(t: TournamentView): { label: string; text: string; detail: string }[] {
+  const groups = new Map<string, { label: string; text: string; names: string[] }>();
+  for (const c of t.categories) {
+    if (t.type === 'league' && c.discipline !== 'team') continue;
+    for (const l of roundLines(c.rules, c.stageRules, t.sport)) {
+      const key = `${l.label}|${l.text}`;
+      const found = groups.get(key);
+      if (found) found.names.push(c.name);
+      else groups.set(key, { ...l, names: [c.name] });
+    }
+  }
+  const all = t.categories.length;
+  return [...groups.values()].map((g) => ({ label: g.label, text: `${g.text}.`, detail: g.names.length === all || t.type === 'league' ? '' : g.names.join(', ') }));
+}
+
+/** Production: how the groups lead to the knockout: the tournament's, then any category with its own numbers. */
+function groupRules(t: TournamentView): { key: string; text: string; detail: string }[] {
+  if (t.type === 'league') return [];
+  const lines = new Map<string, string[]>();
+  for (const c of t.categories) {
+    const s = categoryStructure(t.format, c);
+    if (s.stage !== 'groups') continue;
+    const text = `${groupsLine(s.groupCount, s.qualifiersPerGroup, s.wildcards)}.`;
+    lines.set(text, [...(lines.get(text) ?? []), c.name]);
+  }
+  return [...lines.entries()].map(([text, names]) => ({ key: text, text, detail: lines.size > 1 ? names.join(', ') : '' }));
 }
 
 /** PLAY-014: this tournament's own rules, read from its categories and format, with links into the guide. */
@@ -110,13 +141,21 @@ export function Rules({ t }: { t: TournamentView }) {
       {lines.map((l) => (
         <RuleLine key={l.text + l.names} testID={`rule-${l.format}`} label={play.tournament.rulesFormats[l.format] ?? l.format} text={l.text} detail={l.names} />
       ))}
+      {roundRules(t).map((l) => (
+        <RuleLine key={`${l.label}-${l.text}`} testID="rule-round" label={l.label} text={l.text} detail={l.detail} />
+      ))}
+      {groupRules(t).map((l) => (
+        <RuleLine key={l.key} testID="rule-groups" label={play.tournament.groupsLabel} text={l.text} detail={l.detail} />
+      ))}
+      {t.categories.some((c) => c.ratingSource === 'dupr') ? <RuleLine testID="rule-dupr" label="DUPR" text={categoryCopy.duprNote} /> : null}
       {t.type === 'league' && t.league ? (
         leagueLines(t).map((l) => <RuleLine key={l.key} testID={`rule-league-${l.key}`} label={l.label} text={l.text} />)
       ) : (
         <RuleLine testID="rule-standings" label={play.tournament.standingsLabel} text={play.tournament.standingsRule(t.format.pointsPerWin)} />
       )}
-      {t.format.stage === 'groups' ? <RuleLine label={play.tournament.knockoutLabel} text={play.tournament.knockoutRule} /> : null}
+      {t.format.stage === 'groups' && t.format.qualifiersPerGroup === 2 && t.format.groupCount > 1 && !t.format.wildcards ? <RuleLine label={play.tournament.knockoutLabel} text={play.tournament.knockoutRule} /> : null}
       {first && first.timeoutsPerGame > 0 ? <RuleLine label={play.tournament.timeoutsLabel} text={play.tournament.timeoutsRule(first.timeoutsPerGame, first.timeoutSeconds)} /> : null}
+      {t.format.dayEndsAt ? <RuleLine testID="rule-day" label={play.tournament.dayLabel} text={play.tournament.dayRule(clock(t.format.firstMatchTime), clock(t.format.dayEndsAt))} /> : null}
       <RuleLine testID="rule-late" label={play.tournament.lateLabel} text={play.tournament.lateRule(t.format.walkoverAfterMinutes)} />
       {t.extraRules.map((r, i) => (
         <RuleLine key={`${i}-${r.label}`} label={r.label} text={r.text} />

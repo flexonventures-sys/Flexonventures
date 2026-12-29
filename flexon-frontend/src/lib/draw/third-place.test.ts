@@ -6,6 +6,7 @@ const source = (slot: BracketSlot): string => {
   const s = slot.source;
   if (s.type === 'seed') return `S${s.seed}`;
   if (s.type === 'group') return `G${s.group}.${s.position}`;
+  if (s.type === 'best') return `B${s.position}.${s.rank}`;
   return `${s.type === 'winner' ? 'W' : 'L'}(${s.matchId})${slot.bye ? ' bye' : ''}`;
 };
 const to = (ref: BracketMatch['winnerTo']) => (ref ? `${ref.matchId}.${ref.side}` : '-');

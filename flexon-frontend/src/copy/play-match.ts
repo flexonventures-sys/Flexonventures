@@ -294,6 +294,10 @@ export const entryCopy = {
         return typeof rule.maxAge === 'number' ? `For ages up to ${rule.maxAge}.` : 'You are over the age group of this category.';
       case 'date_of_birth_missing':
         return 'This category has an age group. Ask the organiser at the desk to add your date of birth.';
+      case 'rating_below_floor':
+        return 'Your Flexon rating is below the lowest of this category.';
+      case 'pair_age_split':
+        return 'A split-age pair: one partner at or over the age, the other under it.';
     }
   },
   // step 2

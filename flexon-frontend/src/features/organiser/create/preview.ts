@@ -3,9 +3,11 @@
  * made (groups, ties, playoff and knockout brackets, how many matches and how long on the courts), worked out
  * from the draft alone. Pure: no API, no clock; the screen draws it.
  */
-import { categoryStage, formatInfo } from '@/contract/formats';
+import { categoryStructure, formatInfo } from '@/contract/formats';
+import { tieMatchesOf } from '@/contract/tournament';
 import type { Bracket, BracketMatch, BracketSlot, PlayoffPlan, PlayoffSpec, ThirdPlace, TieSource } from '@/contract/rules';
-import { cupName, groupName, playoffTitle, sourceLabel } from '@/copy/league';
+import { bestPlacedLabel, cupName, groupName, playoffTitle, sourceLabel } from '@/copy/league';
+import { groupsLine } from '@/copy/category';
 import { formatCopy } from '@/copy/formats';
 import { groupKnockout, leaguePlayoffPlan, seededKnockout } from '@/lib/draw';
 
@@ -37,7 +39,6 @@ export type TournamentPreview = {
 
 const LIMIT_SHOWN = 16;
 const rrMatches = (n: number) => (n * (n - 1)) / 2;
-const isPowerOfTwo = (n: number) => n >= 1 && (n & (n - 1)) === 0;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
 
@@ -107,6 +108,7 @@ function engineBrackets(bracket: Bracket, seedWord: string): { brackets: Preview
     const s = slot.source;
     if (s.type === 'seed') return `${seedWord} ${s.seed}`;
     if (s.type === 'group') return `${groupName(s.group)}, ${ordinal(s.position)}`;
+    if (s.type === 'best') return bestPlacedLabel(s.position, s.rank);
     return `${s.type === 'winner' ? 'Winner' : 'Loser'} ${titles.get(s.matchId) ?? s.matchId}`;
   };
   const played = (m: BracketMatch) => !m.slots[0].bye && !m.slots[1].bye;
@@ -158,24 +160,28 @@ function leaguePart(draft: WizardDraft): PreviewPart | null {
   const labels = Array.from({ length: teams }, (_, i) => `Team ${i + 1}`);
   const groups = snakeGroups(labels, groupCount);
   const rrTies = groups.reduce((sum, g) => sum + rrMatches(g.length), 0);
-  const perTie = l.tieMatches.length;
   const plan: PlayoffPlan | null = payload.format.stage === 'rr_playoffs' ? (l.playoffPlan ?? 'seeded') : null;
-  const specs = plan ? leaguePlayoffPlan(plan, { teams: plan === 'seeded' ? l.playoffTeamCount : teams, groupCount }) : [];
+  const specs = plan ? leaguePlayoffPlan(plan, { teams: plan === 'seeded' ? l.playoffTeamCount : teams, groupCount, second: l.secondStage }) : [];
   const label = plan === 'cross_groups' ? groupPlaceLabel : (s: TieSource) => (s.type === 'rank' ? `${ordinal(s.rank)} in the table` : sourceLabel(s));
+  const second = specs.filter((s) => s.stage === 'second_group');
   const lines = [
     groupCount > 1
       ? `${plural(teams, 'team', 'teams')} in ${groupCount} groups; each group plays a round robin (${plural(rrTies, 'tie', 'ties')}).`
       : `${plural(teams, 'team', 'teams')}, everyone plays everyone once (${plural(rrTies, 'tie', 'ties')}).`,
-    `Each tie: ${plural(perTie, 'match', 'matches')} (${l.tieMatches.map((m) => m.name).join(', ')}).`,
-    plan ? `Then ${plural(specs.length, 'playoff tie', 'playoff ties')}.` : 'No playoffs: the table decides.',
+    `Each tie: ${plural(tieMatchesOf(l, 'round_robin').length, 'match', 'matches')} (${tieMatchesOf(l, 'round_robin').map((m) => m.name).join(', ')}).`,
+    ...(second.length > 0
+      ? [`Then a second group stage of ${plural(second.length, 'tie', 'ties')}${tieMatchesOf(l, 'second_group').length !== tieMatchesOf(l, 'round_robin').length ? `, ${plural(tieMatchesOf(l, 'second_group').length, 'match', 'matches')} each` : ''}.`]
+      : []),
+    plan ? `Then ${plural(specs.length - second.length, 'playoff tie', 'playoff ties')}.` : 'No playoffs: the table decides.',
   ];
   return {
     key: 'league',
     title: 'Team league',
     lines,
     groups: groupCount > 1 ? groups.map((entries, g) => ({ name: groupName(g), entries })) : [],
-    brackets: brackets(specs, label),
-    matches: (rrTies + specs.length) * perTie,
+    // The second groups are listed; only their knockout is drawn as a bracket.
+    brackets: brackets(specs.filter((s) => s.stage !== 'second_group'), label),
+    matches: rrTies * tieMatchesOf(l, 'round_robin').length + specs.reduce((sum, s) => sum + tieMatchesOf(l, s.stage).length, 0),
   };
 }
 
@@ -186,14 +192,16 @@ function categoryParts(draft: WizardDraft): PreviewPart[] {
       const entries = Math.max(0, Number.parseInt(c.limit, 10) || 0);
       const unit = c.feeUnit === 'player' ? 'Player' : c.feeUnit === 'team' ? 'Team' : 'Pair';
       const units = `${entries} ${unit.toLowerCase()}${entries === 1 ? '' : 's'}`;
-      const stage = categoryStage(draft.format.stage, c.formatId);
+      const typedNumber = (text: string) => (/^\d+$/.test(text.trim()) && Number(text) > 0 ? Number(text) : null);
+      const structure = categoryStructure({ ...draft.format, thirdPlace: draft.thirdPlace }, { formatId: c.formatId, groupCount: typedNumber(c.groups), qualifiersPerGroup: typedNumber(c.through), wildcards: c.wildcards.trim() ? Number(c.wildcards) || 0 : null, thirdPlace: c.third });
+      const stage = structure.stage;
       const info = c.formatId ? formatInfo(c.formatId) : null;
       const name = info ? formatCopy[info.id].name : null;
       const labels = Array.from({ length: entries }, (_, i) => `${unit} ${i + 1}`);
       const base: PreviewPart = { key: c.key, title: c.name, lines: [], groups: [], brackets: [], matches: 0 };
       // No entry limit: nothing to draw until the entries come in.
       if (!c.limit.trim()) return { ...base, lines: [`No limit on entries: the draw is made from the ${unit.toLowerCase()}s that enter.`] };
-      const third: ThirdPlace = info?.thirdPlace ?? draft.thirdPlace;
+      const third: ThirdPlace = structure.thirdPlace;
       if (stage === 'ko') {
         const ko = knockoutPart(entries, 'Seed', third);
         const names = Array.from({ length: ko.rounds }, (_, r) => roundName(r + 1, ko.rounds)).join(', ');
@@ -213,20 +221,18 @@ function categoryParts(draft: WizardDraft): PreviewPart[] {
         return { ...base, lines: [`${name ?? 'Round robin'}: ${units}, everyone plays everyone once.`], matches: rrMatches(entries) };
       }
       if (stage === 'groups') {
-        // Step 4's groups and qualifiers when the tournament is played in groups; else the format's own.
-        // A box league always keeps its own boxes (four, the winners go through).
-        const own = draft.format.stage === 'groups' && info?.id !== 'box_league' ? null : info;
-        const groupCount = Math.max(1, Math.min(own?.groupCount ?? draft.format.groupCount, Math.floor(entries / 2) || 1));
-        const perGroup = own?.qualifiersPerGroup ?? (draft.format.qualifiersPerGroup === 1 ? 1 : 2);
+        const groupCount = Math.max(1, Math.min(structure.groupCount, Math.floor(entries / 2) || 1));
+        const perGroup = Math.max(1, Math.min(structure.qualifiersPerGroup, Math.floor(entries / groupCount)));
+        const wildcards = Math.min(structure.wildcards, groupCount, Math.max(0, entries - groupCount * perGroup));
         const groups = snakeGroups(labels, groupCount);
-        const knockout = entries >= groupCount * 2 && isPowerOfTwo(groupCount) ? groupKnockout(groupCount, perGroup, { thirdPlace: third }) : null;
+        const knockout = entries >= groupCount * 2 ? groupKnockout(groupCount, perGroup, { thirdPlace: third, wildcards }) : null;
         const made = knockout && knockout.rounds.length > 0 ? engineBrackets(knockout, 'Seed') : { brackets: [], matches: 0 };
         const madeThird = !!knockout && (knockout.thirdPlace !== null || (knockout.consolation?.length ?? 0) > 0);
         return {
           ...base,
           lines: [
             `${name ?? 'Groups, then a knockout'}: ${units} in ${plural(groupCount, 'group', 'groups')}; ${
-              made.matches === 0 ? 'the table decides, no knockout' : groupCount === 1 ? `the top ${perGroup} go through` : `the top ${perGroup} of each go through`
+              made.matches === 0 ? 'the table decides, no knockout' : groupCount === 1 ? `the top ${perGroup} go through` : wildcards > 0 ? groupsLine(groupCount, perGroup, wildcards).replace(/^\d+ groups?, /, 'the ') : `the top ${perGroup} of each go through`
             }.`,
             ...(made.matches > 0 ? thirdLine(third, madeThird) : []),
           ],

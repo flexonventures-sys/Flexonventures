@@ -6,9 +6,9 @@ import { RegistrationFormSchema, TournamentDraftSchema } from '@/contract';
 
 import { createTestMock, must, refusal } from '../../../api/mock/__tests__/harness';
 
-import { applyLeagueTemplate, draftForEdit, LEAGUE_TEMPLATES, toEditPayloads, toPayload, validateStep, type WizardDraft } from './draft';
+import { draftForEdit, toEditPayloads, toPayload, validateStep, type WizardDraft } from './draft';
 import { previewOf, snakeGroups } from './preview';
-import { starterDraft } from './testing';
+import { applyLeagueTemplate, LEAGUE_TEMPLATES, starterDraft } from './testing';
 
 const ready = (d: WizardDraft, name: string): WizardDraft => ({
   ...d,

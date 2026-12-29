@@ -8,6 +8,7 @@ const source = (slot: BracketSlot): string => {
   const s = slot.source;
   if (s.type === 'group') return `${'ABCDEFGH'[s.group]}${s.position}`;
   if (s.type === 'seed') return `S${s.seed}`;
+  if (s.type === 'best') return `B${s.position}.${s.rank}`;
   return `${s.type === 'winner' ? 'W' : 'L'}(${s.matchId})`;
 };
 const to = (ref: BracketMatch['winnerTo']) => (ref ? `${ref.matchId}.${ref.side}` : '-');
@@ -88,9 +89,10 @@ describe('groupKnockout: group winners meet runners-up from another group', () =
   });
 
   it('refuses group counts and qualifier counts it has no bracket for', () => {
-    expect(() => groupKnockout(3, 2)).toThrow(RangeError);
+    expect(() => groupKnockout(1.5, 2)).toThrow(RangeError);
     expect(() => groupKnockout(0, 2)).toThrow(RangeError);
-    expect(() => groupKnockout(4, 3)).toThrow(RangeError);
+    expect(() => groupKnockout(4, 0)).toThrow(RangeError);
+    expect(() => groupKnockout(3, 2, { wildcards: 4 })).toThrow(RangeError);
   });
 });
 

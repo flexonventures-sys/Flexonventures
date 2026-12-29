@@ -1,7 +1,7 @@
 import { leaguePlayoffPlan, playoffZones, resolvePlayoffs } from './index';
 
 const outline = (plan: ReturnType<typeof leaguePlayoffPlan>) =>
-  plan.map((s) => `${s.key}:${s.sources.map((x) => (x.type === 'rank' ? `${x.group === null ? '' : 'ABCD'[x.group]}${x.rank}` : `${x.type === 'winner' ? 'W' : 'L'}(${x.key})`)).join('v')}`);
+  plan.map((s) => `${s.key}:${s.sources.map((x) => (x.type === 'rank' ? `${x.group === null ? '' : 'ABCD'[x.group]}${x.rank}` : x.type === 'qualifier' ? `${x.cup[0]}${x.rank}` : x.type === 'second' ? `${x.cup[0]}${'ABCD'[x.group]}${x.rank}` : `${x.type === 'winner' ? 'W' : 'L'}(${x.key})`)).join('v')}`);
 
 describe('leaguePlayoffPlan', () => {
   it('seeded four: 1 v 4, 2 v 3, final', () => {

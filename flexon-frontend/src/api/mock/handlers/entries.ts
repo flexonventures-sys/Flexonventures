@@ -3,7 +3,7 @@ import type { z } from 'zod';
 
 import { type ApiError, type Entry, type EntryViewSchema, type ReviewItemSchema, channels } from '../../../contract';
 import { places, promotions } from '../../../lib/entries';
-import { moneyTotals } from '../../../lib/money';
+import { feeAt, moneyTotals } from '../../../lib/money';
 import { type Ctx, Fail, alertUsers, audit, canSeeEntry, categoryOf, contactOf, emit, entryOf, fail, formOf, includesText, isOrganiser, need, notStarted, page, playerOf, requireEntry, tournamentOf, userOf } from '../ctx';
 import {
   capture,
@@ -347,7 +347,7 @@ export const entries: Handlers<'entries'> = {
         categoryName: category.name,
         names: entry.teamId ? [entryName(db, entry)] : entry.playerIds.map((id) => playerOf(db, id).name),
         opponentName: null,
-        amountPaise: category.feePaise,
+        amountPaise: feeAt(category, ctx.now),
         at: entry.updatedAt,
       };
     });

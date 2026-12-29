@@ -181,7 +181,7 @@ export const TeamRefInputSchema = z.object({ teamId: TeamIdSchema });
  */
 export const GenerateTiesInputSchema = z.object({
   tournamentId: TournamentIdSchema,
-  groups: z.array(z.array(TeamIdSchema).min(2)).min(1).max(8).optional(),
+  groups: z.array(z.array(TeamIdSchema).min(2)).min(1).max(16).optional(),
 });
 export const TieTeamInputSchema = z.object({ tieId: TieIdSchema, teamId: TeamIdSchema });
 /** A refused lineup answers `lineup_invalid` with the tie match id in `field` and the engine's code in `params.reason`. */
@@ -200,6 +200,8 @@ export const LeagueTableSchema = z.object({
   rows: z.array(LeagueRowSchema.extend({ team: TeamRefSchema })),
   /** Production: a table for each group when the league's table is kept by group; empty otherwise. */
   groups: z.array(z.object({ group: z.number().int().min(0), rows: z.array(LeagueRowSchema.extend({ team: TeamRefSchema })) })).optional(),
+  /** Production: the tables of the second group stage, once its ties are made ("Gold Cup, Group A"). */
+  secondGroups: z.array(z.object({ cup: CupSchema, group: z.number().int().min(0), rows: z.array(LeagueRowSchema.extend({ team: TeamRefSchema })) })).optional(),
   /** Production: places of the table that go to each cup ("Gold Cup: 1 to 6"); places below the last zone go out. */
   zones: z.array(z.object({ cup: CupSchema, from: z.number().int().min(1), to: z.number().int().min(1) })).optional(),
   /** Production: how table points are given, for the note under the table. */

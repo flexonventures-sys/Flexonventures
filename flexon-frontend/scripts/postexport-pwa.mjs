@@ -97,7 +97,12 @@ const shells = findDynamicShells(files);
 // The home's picture loops (D-33) are not precached: they load only on screen, never under Save-Data.
 const precache = files.filter(
   (file) =>
-    file !== '/sw.js' && !file.endsWith('.map') && !file.endsWith('.mp4') && file !== '/metadata.json',
+    file !== '/sw.js' &&
+    !file.endsWith('.map') &&
+    !file.endsWith('.mp4') &&
+    // The PDF reader loads only when an organiser gives IV-AI a PDF.
+    !file.startsWith('/vendor/') &&
+    file !== '/metadata.json',
 );
 
 const hash = createHash('sha256');

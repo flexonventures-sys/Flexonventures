@@ -263,6 +263,16 @@ export function LeagueDraw({ tournament, gate }: { tournament: TournamentView; g
           ) : (
             <Table table={table.data} />
           )}
+          {(table.data?.secondGroups ?? []).map((g) =>
+            table.data ? (
+              <View key={`${g.cup}-${g.group}`} className="mt-5" testID={`league-second-${g.cup}-${g.group}`}>
+                <Text variant="meta-strong" tone="muted" className="mb-1">
+                  {`${g.cup === 'main' ? run.league.secondStage : cupName[g.cup]}, ${groupName(g.group)}`}
+                </Text>
+                <Table table={table.data} rows={g.rows} testID={`league-second-table-${g.cup}-${g.group}`} />
+              </View>
+            ) : null,
+          )}
           {table.data ? (
             <Text variant="meta" tone="muted" className="mt-2 max-w-[70ch]" testID="league-points">
               {pointsLine(table.data.points, table.data.pointsPerWin)}

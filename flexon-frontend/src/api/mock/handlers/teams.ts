@@ -1,6 +1,5 @@
 /** League teams, squads, ties and lineups (state machine 4, L-13). */
-import { type Lineup, LineupSchema, MATCHES_POINTS_ORDER, MatchSchema, TIE_BREAK_ORDER, type Team, type Tie, TieSchema, type Tournament, channels } from '../../../contract';
-import type { ScoringRules } from '../../../contract/rules';
+import { type Lineup, LineupSchema, MATCHES_POINTS_ORDER, MatchSchema, TIE_BREAK_ORDER, type Team, type Tie, TieSchema, type Tournament, channels, tieMatchesOf } from '../../../contract';
 import { leaguePlayoffPlan, makeGroups, playoffZones, roundRobin, seededKnockout } from '../../../lib/draw';
 import { buildSchedule } from '../../../lib/schedule';
 import { canRemoveFromSquad, lineupStatus, removeFromLineup, validateLineup } from '../../../lib/window';
@@ -8,7 +7,7 @@ import { type Ctx, alertUsers, audit, contactOf, emit, entryOf, fail, isOrganise
 import { emitReviews, findOrCreatePlayer, isOver, newTeamEntry } from '../domain/entries';
 import { squadPhoto } from '../domain/media';
 import { moveTie } from '../domain/play';
-import { leagueGroupTables, leagueTable, playoffTies, syncPlayoffs } from '../domain/tables';
+import { leagueGroupTables, leagueTable, playoffTies, secondGroupTables, syncPlayoffs, tieMatchRules } from '../domain/tables';
 import { MINUTE, addDays, daysBetween, iso, venueInstant } from '../time';
 import { nextTieOf, phaseOf, teamRef, teamView, tieView, tiesOfTeam, windowOf } from '../views';
 
@@ -47,17 +46,6 @@ function clearFromLineups(ctx: Ctx, team: Team, playerId: string): void {
   }
 }
 
-/**
- * The rules of one tie match: the league's, played as singles for a one-player match. Production: semi-finals
- * and finals may play to another target, with or without a golden point (null: win by 2, no cap).
- */
-function tieMatchRules(tournament: Tournament, rules: ScoringRules, stage: Tie['stage'], players: 1 | 2): ScoringRules {
-  const stageRules = stage === 'final' ? tournament.league?.finalRules : stage === 'semi_final' ? tournament.league?.semiFinalRules : undefined;
-  const { goldenPointAt, ...rest } = rules;
-  const golden = stageRules ? stageRules.goldenPointAt : goldenPointAt;
-  return { ...rest, ...(stageRules ? { target: stageRules.target } : {}), ...(golden === null || golden === undefined ? {} : { goldenPointAt: golden }), format: players === 1 ? 'singles' : 'doubles' };
-}
-
 /** One tie with a match for each of the league's tie matches, one after the other on one court. */
 function addTie(
   ctx: Ctx,
@@ -68,7 +56,7 @@ function addTie(
   const category = need(tournament.categories[0], 'league category');
   const id = nextId(db, 'tie', 'tie', 2);
   const entryIdOf = (teamId: string | null) => db.teams.find((t) => t.id === teamId)?.entryId ?? null;
-  const matches = (tournament.league?.tieMatches ?? []).map((spec, i) =>
+  const matches = (tournament.league ? tieMatchesOf(tournament.league, fields.stage) : []).map((spec, i) =>
     MatchSchema.parse({
       id: `l${String(nextNumber(db, 'leagueMatch') + 100).padStart(3, '0')}`,
       tournamentId: tournament.id,
@@ -84,7 +72,7 @@ function addTie(
         { entryId: entryIdOf(fields.teamAId), playerIds: [], source: null },
         { entryId: entryIdOf(fields.teamBId), playerIds: [], source: null },
       ],
-      rules: tieMatchRules(tournament, category.rules, fields.stage, spec.players),
+      rules: tieMatchRules(tournament, category, fields.stage, spec),
       firstServer: 0,
       calledAt: null,
       startedAt: null,
@@ -109,13 +97,15 @@ function planPlayoffs(ctx: Ctx, tournament: Tournament, league: NonNullable<Tour
   const { db } = ctx;
   const plan = league.playoffPlan ?? 'seeded';
   const groupCount = league.groupCount ?? 1;
-  const specs = leaguePlayoffPlan(plan, { teams: league.playoffTeamCount, groupCount });
+  const second = league.secondStage;
+  const specs = leaguePlayoffPlan(plan, { teams: league.playoffTeamCount, groupCount, second });
   if (specs.length === 0) fail('invalid_state', 'This league plays no playoffs');
   const confirmed = db.teams.filter((t) => t.tournamentId === tournament.id && entryOf(db, t.entryId).status === 'confirmed').length;
-  const needed = plan === 'gold_silver' ? 10 : plan === 'page' ? 4 : plan === 'cross_groups' ? groupCount * 2 : league.playoffTeamCount;
+  const needed = plan === 'gold_silver' ? 10 : plan === 'page' ? 4 : plan === 'cross_groups' ? groupCount * 2 : plan === 'second_groups' ? groupCount * (second?.qualifiersPerGroup ?? 2) * (second?.hasSilver ? 2 : 1) : league.playoffTeamCount;
   if (confirmed < needed) fail('invalid_state', 'There are not enough teams for the playoffs');
   const zone = tournament.venue.timeZone;
-  const tieMs = tournament.format.matchMinutes * league.tieMatches.length * MINUTE;
+  const longest = Math.max(...specs.map((s) => tieMatchesOf(league, s.stage).length), 1);
+  const tieMs = tournament.format.matchMinutes * tieMatchesOf(league, 'round_robin').length * MINUTE;
   const lastEnd = Math.max(...roundRobinTies.map((t) => Date.parse(t.startsAt) + tieMs));
   const lastDay = roundRobinTies.map((t) => t.startsAt).sort().at(-1) ?? tournament.endsOn;
   const lastDate = lastDay.slice(0, 10);
@@ -123,20 +113,27 @@ function planPlayoffs(ctx: Ctx, tournament: Tournament, league: NonNullable<Tour
   const dates = Array.from({ length: total }, (_, i) => addDays(tournament.startsOn, i)).filter((d) => d > lastDate);
   const days = (dates.length > 0 ? dates : [tournament.endsOn]).map((date, i) => {
     const opens = Date.parse(iso(venueInstant(date, tournament.format.firstMatchTime, zone)));
-    return { startsAt: iso(dates.length > 0 || i > 0 ? opens : Math.max(opens, lastEnd)), endsAt: iso(venueInstant(date, DAY_END, zone)) };
+    return { startsAt: iso(dates.length > 0 || i > 0 ? opens : Math.max(opens, lastEnd)), endsAt: iso(venueInstant(date, tournament.format.dayEndsAt ?? DAY_END, zone)) };
   });
   // Ties of a later round wait for the ties that feed them; the placeholders keep two ties of one team apart.
-  const feeds = (spec: (typeof specs)[number]) => spec.sources.flatMap((s) => (s.type === 'rank' ? [] : [s.key]));
+  const feeds = (spec: (typeof specs)[number]) =>
+    spec.sources.flatMap((s) =>
+      s.type === 'rank' || s.type === 'qualifier' ? [] : s.type === 'second' ? specs.filter((x) => x.stage === 'second_group' && x.cup === s.cup && x.group === s.group).map((x) => x.key) : [s.key],
+    );
+  const whoIs = (spec: (typeof specs)[number], side: 0 | 1) => {
+    const s = spec.sources[side];
+    return s.type === 'qualifier' ? `${s.cup}:${s.rank}` : `${spec.key}:${side}`;
+  };
   const { slots, unscheduled } = buildSchedule(
-    specs.map((spec) => ({ id: spec.key, participants: [`${spec.key}:a`, `${spec.key}:b`], after: feeds(spec) })),
-    { days, matchMinutes: tournament.format.matchMinutes * league.tieMatches.length, courts: tournament.courtCount, minRestMinutes: 0 },
+    specs.map((spec) => ({ id: spec.key, participants: [whoIs(spec, 0), whoIs(spec, 1)], after: feeds(spec) })),
+    { days, matchMinutes: tournament.format.matchMinutes * longest, courts: tournament.courtCount, minRestMinutes: 0 },
   );
   if (unscheduled.length > 0) fail('invalid_state', `${unscheduled.length} playoff ties do not fit the league's days`, undefined, { unscheduled: unscheduled.length });
   const lastRound = Math.max(...roundRobinTies.map((t) => t.round));
   const made = specs.flatMap((spec) => {
     const slot = slots.find((s) => s.fixtureId === spec.key);
     return slot
-      ? [addTie(ctx, tournament, { round: lastRound + spec.round, stage: spec.stage, bracketMatchId: spec.key, teamAId: null, teamBId: null, startsAt: slot.startsAt, court: slot.court, cup: spec.cup, sources: spec.sources })]
+      ? [addTie(ctx, tournament, { round: lastRound + spec.round, stage: spec.stage, bracketMatchId: spec.key, teamAId: null, teamBId: null, startsAt: slot.startsAt, court: slot.court, cup: spec.cup, sources: spec.sources, group: spec.group ?? null })]
       : [];
   });
   syncPlayoffs(ctx, tournament);
@@ -342,12 +339,12 @@ export const teams: Handlers<'teams'> = {
     const zone = tournament.venue.timeZone;
     const days = Array.from({ length: daysBetween(tournament.startsOn, tournament.endsOn) + 1 }, (_, i) => {
       const date = addDays(tournament.startsOn, i);
-      return { startsAt: iso(venueInstant(date, tournament.format.firstMatchTime, zone)), endsAt: iso(venueInstant(date, DAY_END, zone)) };
+      return { startsAt: iso(venueInstant(date, tournament.format.firstMatchTime, zone)), endsAt: iso(venueInstant(date, tournament.format.dayEndsAt ?? DAY_END, zone)) };
     });
     // The schedule engine places the ties: a tie takes as long as its matches, and no team is on two courts at once.
     const { slots, unscheduled } = buildSchedule(
       fixtures.map((f) => ({ id: f.id, participants: [f.a, f.b] })),
-      { days, matchMinutes: tournament.format.matchMinutes * league.tieMatches.length, courts: tournament.courtCount, ...(grouped ? { minRestMinutes: tournament.format.minRestMinutes ?? 0 } : {}) },
+      { days, matchMinutes: tournament.format.matchMinutes * tieMatchesOf(league, 'round_robin').length, courts: tournament.courtCount, ...(grouped ? { minRestMinutes: tournament.format.minRestMinutes ?? 0 } : {}) },
     );
     if (unscheduled.length > 0) fail('invalid_state', `${unscheduled.length} ties do not fit the league's days`, undefined, { unscheduled: unscheduled.length });
     const made = fixtures.flatMap((fixture) => {
@@ -437,7 +434,7 @@ export const teams: Handlers<'teams'> = {
     const before = lineupOf(ctx, tie.id, team.id);
     if (league.lineupFinal && before && before.rejectedAt === null && before.clearedMatchIds.length === 0) fail('lineup_invalid', 'Lineups are final once submitted', undefined, { reason: 'final' });
     const squad = team.squad.map((m) => ({ id: m.playerId, playsIn: m.playsIn, eligible: m.inviteStatus === 'confirmed', isVeteran: m.isVeteran ?? false, tier: m.tier ?? null }));
-    const [problem] = validateLineup(input.picks, squad, league.tieMatches, { onePlayerOneMatch: league.onePlayerOneMatch ?? false });
+    const [problem] = validateLineup(input.picks, squad, tieMatchesOf(league, tie.stage), { onePlayerOneMatch: league.onePlayerOneMatch ?? false });
     if (problem) fail('lineup_invalid', 'This lineup cannot be submitted', problem.matchId, { reason: problem.code, ...(problem.playerId ? { playerId: problem.playerId } : {}) });
     const trumpMatchId = input.trumpMatchId ?? null;
     if (trumpMatchId !== null) {
@@ -499,6 +496,7 @@ export const teams: Handlers<'teams'> = {
       pointsPerWin: tournament.format.pointsPerWin,
       tieBreakOrder: league.tieBreaks === 'matches_points' ? MATCHES_POINTS_ORDER : TIE_BREAK_ORDER,
       rows: withTeams(leagueTable(ctx.db, tournament)),
+      ...(league.playoffPlan === 'second_groups' ? { secondGroups: secondGroupTables(ctx.db, tournament).map((g) => ({ cup: g.cup, group: g.group, rows: withTeams(g.rows) })) } : {}),
       groups: perGroup ? leagueGroupTables(ctx.db, tournament).map((g) => ({ group: g.group, rows: withTeams(g.rows) })) : [],
       zones: league.playoffPlan ? playoffZones(league.playoffPlan, league.playoffTeamCount) : league.playoffTeamCount >= 2 ? [{ cup: 'main' as const, from: 1, to: league.playoffTeamCount }] : [],
       ...(points

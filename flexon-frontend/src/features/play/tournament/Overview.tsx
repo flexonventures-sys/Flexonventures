@@ -2,12 +2,14 @@ import { useRouter } from 'expo-router';
 import { Pressable, View } from 'react-native';
 
 import { useApiQuery } from '@/api/hooks';
+import { categoryCopy, eligibilityLine, prizeText, sessionLine } from '@/copy/category';
 import { formatCopy } from '@/copy/formats';
 import { play } from '@/copy/play';
 import { formatDateRange } from '@/lib/format';
 import { Avatar, KV, SectionHead, Text, TextLink, cx } from '@/ui';
 
 import { fee, matchHref, playerHref } from '../shared/format';
+import { Gallery, PhoneMedia } from './Gallery';
 import type { TournamentView } from '../shared/types';
 
 /** The tournament's format, or its categories' own formats from the Format Library. */
@@ -60,9 +62,24 @@ function Categories({ t }: { t: TournamentView }) {
                   {formatCopy[c.formatId].name}
                 </Text>
               ) : null}
-              {c.ratingCeiling || c.ageGroup ? (
+              {eligibilityLine(c) ? (
                 <Text variant="meta" tone="muted" testID={`category-${c.id}-eligible`}>
-                  {play.tournament.eligible(c.ratingCeiling ?? null, c.ageGroup?.minAge ?? null, c.ageGroup?.maxAge ?? null)}
+                  {eligibilityLine(c)}
+                </Text>
+              ) : null}
+              {sessionLine(c) ? (
+                <Text variant="meta" tone="muted" testID={`category-${c.id}-session`}>
+                  {`${categoryCopy.session} ${sessionLine(c)}`}
+                </Text>
+              ) : null}
+              {c.minEntries && open && c.places.taken < c.minEntries ? (
+                <Text variant="meta" tone="muted" testID={`category-${c.id}-min`}>
+                  {categoryCopy.needs(c.minEntries, c.feeUnit === 'player' ? 'players' : c.feeUnit === 'team' ? 'teams' : 'pairs')}
+                </Text>
+              ) : null}
+              {c.earlyFee && (c.feeNowPaise ?? c.feePaise) < c.feePaise ? (
+                <Text variant="meta" tone="ok" testID={`category-${c.id}-early`}>
+                  {categoryCopy.early(c.earlyFee.until, c.feePaise)}
                 </Text>
               ) : null}
               {open ? (
@@ -72,10 +89,42 @@ function Categories({ t }: { t: TournamentView }) {
               ) : null}
             </View>
             <Text variant="body-sm" tone="muted">
-              {fee(c.feePaise, c.feeUnit)}
+              {fee(c.feeNowPaise ?? c.feePaise, c.feeUnit)}
             </Text>
           </View>
         ))}
+    </View>
+  );
+}
+
+/** Production: the prize table of every category that has one. */
+function Prizes({ t }: { t: TournamentView }) {
+  const withPrizes = t.categories.filter((c) => (c.isOffered || t.type === 'league') && (c.prizes ?? []).length > 0);
+  if (withPrizes.length === 0) return null;
+  return (
+    <View testID="overview-prizes" className="mb-8">
+      <SectionHead title={categoryCopy.prizes} />
+      <View className="lg:-mx-3 lg:flex-row lg:flex-wrap">
+        {withPrizes.map((c) => (
+          <View key={c.id} testID={`prizes-${c.id}`} className="mb-5 lg:w-1/2 lg:px-3">
+            {withPrizes.length > 1 || t.type !== 'league' ? (
+              <Text variant="overline" tone="muted" className="mb-1">
+                {c.name}
+              </Text>
+            ) : null}
+            {(c.prizes ?? []).map((p, i) => (
+              <View key={i} className="min-h-[44px] flex-row items-center justify-between gap-3 border-b border-line-soft py-2">
+                <Text variant="body-strong" className="min-w-0 flex-1">
+                  {p.place}
+                </Text>
+                <Text variant="body" numeric className="min-w-0 max-w-[60%] text-right">
+                  {prizeText(p)}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -180,10 +229,13 @@ function PartnersWanted({ t }: { t: TournamentView }) {
 export function Overview({ t }: { t: TournamentView }) {
   return (
     <View testID="tab-overview">
+      <PhoneMedia t={t} />
       {t.status === 'completed' ? <Results t={t} /> : null}
       <Facts t={t} />
       <PartnersWanted t={t} />
       <Categories t={t} />
+      <Prizes t={t} />
+      <Gallery t={t} />
     </View>
   );
 }

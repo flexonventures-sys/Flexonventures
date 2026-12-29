@@ -348,6 +348,6 @@ export const WalkoverInputSchema = z.object({
 /** Audit question 5: edit the game scores with a reason; the match stays completed. */
 export const CorrectResultInputSchema = z.object({
   matchId: MatchIdSchema,
-  games: z.array(PairSchema).min(1).max(5),
+  games: z.array(PairSchema).min(1).max(9),
   reason: z.string().min(3).max(200),
 });

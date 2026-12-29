@@ -9,7 +9,7 @@ export const feeText = (paise: number, unit: 'player' | 'pair' | 'team') =>
   `${rupees(paise)} per ${unit}`;
 
 export function stageText(
-  format: Pick<Format, 'stage' | 'groupCount' | 'qualifiersPerGroup'>,
+  format: Pick<Format, 'stage' | 'groupCount' | 'qualifiersPerGroup' | 'wildcards'>,
   type: TournamentType,
 ): string {
   const name = oc.format.stages[format.stage];
@@ -18,6 +18,7 @@ export function stageText(
     format.groupCount,
     format.qualifiersPerGroup,
     format.stage === 'groups' && type !== 'league',
+    format.wildcards ?? 0,
   );
 }
 

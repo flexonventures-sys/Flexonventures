@@ -11,7 +11,8 @@ import { askIvAi, type GuideInput } from "@/lib/ivai";
 import { COOKIE_OPTIONS, allows, keyFor, realmOf } from "@/lib/fx/realm";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+// IV-AI may take a minute or two to read a long handbook; every other call answers in well under a second.
+export const maxDuration = 120;
 
 const METHOD = /^[a-z]+\.[a-zA-Z]+$/;
 
@@ -55,7 +56,7 @@ export async function POST(req: Request) {
     // IV-AI: the engine checked the organiser and the input and made the offline reply; the model's reply replaces it.
     if (method === "guide.ask" && outcome.result.ok) {
       const reply = await askIvAi(input as GuideInput);
-      if (reply) outcome.result = { ok: true, data: { ...(outcome.result.data as object), text: reply, source: "ai" } };
+      if (reply) outcome.result = { ok: true, data: { ...(outcome.result.data as { sport?: string | null }), text: reply.text, plan: reply.plan, ...(reply.sport ? { sport: reply.sport } : {}), source: "ai" } };
     }
     // A team owner with an email gets the invite by email (WhatsApp waits for Meta verification).
     if ((method === "teams.assignOwner" || method === "teams.create") && outcome.result.ok) {

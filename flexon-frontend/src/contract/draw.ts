@@ -16,6 +16,8 @@ export const DrawSchema = z.object({
   categoryId: CategoryIdSchema,
   groupCount: GroupCountSchema,
   qualifiersPerGroup: QualifiersSchema,
+  /** Production: how many of the best next-placed entries across the groups also go through. Absent: none. */
+  wildcards: z.number().int().min(0).max(32).optional(),
   groups: z.array(z.array(EntryIdSchema)),
   /** The organiser's order for entries that nothing else separates (audit question 7). */
   manualOrder: z.array(EntryIdSchema),
@@ -44,7 +46,7 @@ export const NextRoundSchema = z.object({
 });
 export type NextRound = z.infer<typeof NextRoundSchema>;
 
-export const GenerateDrawInputSchema = DrawSchema.pick({ categoryId: true, groupCount: true, qualifiersPerGroup: true, thirdPlace: true });
+export const GenerateDrawInputSchema = DrawSchema.pick({ categoryId: true, groupCount: true, qualifiersPerGroup: true, wildcards: true, thirdPlace: true });
 /** Seed 1 first. Entries left out are drawn at random. */
 export const SetSeedsInputSchema = z.object({ categoryId: CategoryIdSchema, entryIds: z.array(EntryIdSchema) });
 const CellSchema = z.object({ group: z.number().int().min(0), index: z.number().int().min(0) });

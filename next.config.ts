@@ -42,6 +42,8 @@ const config: NextConfig = {
       ...fx.routes.map((r) => ({ source: r.source, headers: [{ key: "Content-Security-Policy", value: fx.csp }, ...noStore] })),
       { source: "/_expo/static/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       { source: "/assets/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      // The PDF and picture readers for IV-AI: large, and fetched only when a handbook is read.
+      { source: "/vendor/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=604800" }] },
       { source: "/sw.js", headers: noStore },
       { source: "/media/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       { source: "/organiser/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }] },

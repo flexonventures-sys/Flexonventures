@@ -5,6 +5,7 @@
  */
 import { Pressable, ScrollView, View } from 'react-native';
 
+import { bestPlacedLabel } from '@/copy/league';
 import { run } from '@/copy/organiser-run';
 import { Text, cx } from '@/ui';
 
@@ -20,6 +21,8 @@ export function sourceText(card: BracketCard, side: 0 | 1, all: readonly Bracket
   switch (s.type) {
     case 'group':
       return s.position === 1 ? run.draw.winner(groupName(s.group)) : s.position === 2 ? run.draw.runnerUp(groupName(s.group)) : run.draw.position(groupName(s.group), s.position);
+    case 'best':
+      return bestPlacedLabel(s.position, s.rank);
     case 'seed':
       return run.draw.seedSlot(s.seed);
     case 'winner':

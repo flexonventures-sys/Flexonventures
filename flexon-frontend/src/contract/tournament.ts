@@ -24,6 +24,7 @@ import {
   PlacesSchema,
   PlayoffPlanSchema,
   ScoringRulesSchema,
+  StageRulesSchema,
   ThirdPlaceSchema,
   TIER_IDS,
   TieMatchSpecSchema,
@@ -65,8 +66,23 @@ export const IneligibleReasonSchema = z.enum([
   'age_below_minimum',
   'age_above_maximum',
   'date_of_birth_missing',
+  'rating_below_floor',
+  'pair_age_split',
 ]);
 export type IneligibleReason = z.infer<typeof IneligibleReasonSchema>;
+
+/** Production: a line of a category's prize table: "1st · ₹10,000", "Semi-final win · ₹2,000", "Player of the event · a paddle". */
+export const PrizeSchema = z.object({
+  place: z.string().trim().min(1).max(60),
+  /** Null: no cash (a medal, a voucher: say it in `note`). */
+  amountPaise: PaiseSchema.nullable(),
+  note: z.string().trim().max(160).optional(),
+});
+export type Prize = z.infer<typeof PrizeSchema>;
+
+/** The builder's group stage: any number of groups, any number going through from each. */
+export const GroupCountSchema = z.number().int().min(1).max(32);
+export const QualifiersSchema = z.number().int().min(1).max(16);
 
 /** C-17: every category carries its own scoring rules. Counts are never stored here (C-13). */
 export const CategorySchema = z.object({
@@ -89,6 +105,31 @@ export const CategorySchema = z.object({
   formatId: FormatIdSchema.nullable().optional(),
   /** A round-by-round format's number of rounds. Absent or null: the format's own. */
   formatRounds: z.number().int().min(1).max(30).nullable().optional(),
+  // ---- Production: what a handbook sets for one category (all optional; absent keeps the tournament's) ----
+  /** Its own groups, how many go through from each, the best next-placed that also go through, and third place. */
+  groupCount: GroupCountSchema.nullable().optional(),
+  qualifiersPerGroup: QualifiersSchema.nullable().optional(),
+  wildcards: z.number().int().min(0).max(32).nullable().optional(),
+  thirdPlace: ThirdPlaceSchema.nullable().optional(),
+  /** Scoring of its rounds that differs from `rules` ("final to 15"). A league's sits on its team category. */
+  stageRules: StageRulesSchema.nullable().optional(),
+  /** The lowest rating an entry's lower-rated player may have. */
+  ratingFloor: z.number().min(1).max(8).nullable().optional(),
+  /** Whose rating the ceiling and floor are. `dupr`: FLEXON holds no DUPR ratings, so the organiser checks it (the form asks for the DUPR ID). Absent: Flexon. */
+  ratingSource: z.enum(['flexon', 'dupr']).nullable().optional(),
+  /** Ages are full years on this day. Absent: 1 January of the year the tournament starts. */
+  ageOn: LocalDateSchema.nullable().optional(),
+  /** Split-age pairs ("+/- 35"): one partner this age or over, the other under it. */
+  pairAge: z.number().int().min(10).max(99).nullable().optional(),
+  /** The fewest entries it needs to be played; shown to players and to the organiser before the draw. */
+  minEntries: z.number().int().min(2).max(512).nullable().optional(),
+  prizes: z.array(PrizeSchema).max(30).optional(),
+  /** Its own session: the day it is played, from and until when. Absent: any day of the tournament. */
+  playsOn: LocalDateSchema.nullable().optional(),
+  startsAt: LocalTimeSchema.nullable().optional(),
+  endsAt: LocalTimeSchema.nullable().optional(),
+  /** A lower fee for entries made up to and including this day (venue time). */
+  earlyFee: z.object({ feePaise: PaiseSchema, until: LocalDateSchema }).nullable().optional(),
 });
 export type Category = z.infer<typeof CategorySchema>;
 
@@ -103,6 +144,8 @@ export const CategoryViewSchema = CategorySchema.extend({
   offer: EntryOfferSchema,
   /** Standings and bracket exist: a confirmed draw, or for a league its ties. */
   hasDraw: z.boolean(),
+  /** Production: what an entry made now costs: the early fee while it lasts, else `feePaise`. */
+  feeNowPaise: PaiseSchema.optional(),
   /**
    * Why the logged-in player may not enter this category (gender, rating ceiling, age group), for the greyed
    * row and its reason; null when they may, and for anyone who is not a logged-in player.
@@ -116,23 +159,23 @@ export const CategoryViewSchema = CategorySchema.extend({
 });
 export type CategoryView = z.infer<typeof CategoryViewSchema>;
 
-/** The wizard's choices: 1, 2 or 4 groups; the top 1, 2 or (a league's playoffs) 4 go through. */
-export const GroupCountSchema = z.union([z.literal(1), z.literal(2), z.literal(4)]);
-export const QualifiersSchema = z.union([z.literal(1), z.literal(2), z.literal(4)]);
-
 export const FormatSchema = z.object({
   stage: StageSchema,
   /** Defaults for a new draw; each category's draw keeps its own numbers. */
   groupCount: GroupCountSchema,
   qualifiersPerGroup: QualifiersSchema,
   matchMinutes: z.number().int().min(10).max(120),
-  pointsPerWin: z.number().int().min(1).max(3),
+  pointsPerWin: z.number().int().min(1).max(20),
   firstMatchTime: LocalTimeSchema,
   walkoverAfterMinutes: z.number().int().min(0).max(60),
   /** G-16: what follows the knockout; the default for a new draw (`draw.generate` takes it when it is not given). Absent: none. */
   thirdPlace: ThirdPlaceSchema.optional(),
   /** G-14, 21.G: the least rest between a side's matches, 0 to 60 minutes; `schedule.build` takes it when it is not given. Absent: 10. */
   minRestMinutes: z.number().int().min(0).max(60).optional(),
+  /** Production: how many of the best next-placed entries across the groups also go through. Absent: none. */
+  wildcards: z.number().int().min(0).max(32).optional(),
+  /** Production: when a day's play ends (the last match is over by then). Absent: 9 PM, 10 PM in a league. */
+  dayEndsAt: LocalTimeSchema.optional(),
 });
 export type Format = z.infer<typeof FormatSchema>;
 
@@ -143,21 +186,31 @@ export type LeagueTieMatch = z.infer<typeof LeagueTieMatchSchema>;
 const tierNeed = z.number().int().min(0).max(30);
 const tierName = z.string().trim().max(24);
 
+/** Production: the matches a tie of this stage is played with (a tag match may be in the second group stage only). */
+export function tieMatchesOf<T extends { stages?: readonly ('round_robin' | 'second_group' | 'playoffs')[] | undefined }>(league: { tieMatches: readonly T[] }, stage: string): T[] {
+  const at = stage === 'round_robin' || stage === 'second_group' ? stage : 'playoffs';
+  return league.tieMatches.filter((m) => !m.stages || m.stages.includes(at));
+}
+
 /** C-20: the squad limits are the rule; "Teams of 6 to 10 players" is derived copy. */
 export const LeagueSettingsSchema = z.object({
-  teamCount: z.number().int().min(2).max(32),
+  teamCount: z.number().int().min(2).max(64),
   squadMin: z.number().int().min(1).max(30),
   squadMax: z.number().int().min(1).max(30),
-  tieMatches: z.array(LeagueTieMatchSchema).min(1).max(7),
+  tieMatches: z.array(LeagueTieMatchSchema).min(1).max(15),
   lineupWindowMinutes: z.number().int().min(5).max(240),
-  playoffTeamCount: z.number().int().min(0).max(16),
+  playoffTeamCount: z.number().int().min(0).max(32),
   // ---- Production: complex team formats (all optional; absent keeps the plain league above) ----
   /** Groups the teams are drawn into; each group plays a round robin. Absent: 1 (everyone plays everyone). */
-  groupCount: z.number().int().min(1).max(8).optional(),
+  groupCount: z.number().int().min(1).max(16).optional(),
   /** `per_group`: a table for each group, qualifiers from each. `combined`: one table of every team across the groups. Absent: per group. */
   tableMode: z.enum(['per_group', 'combined']).optional(),
   /** How the playoffs are made (see `PlayoffPlanSchema`). Absent: `seeded` with `playoffTeamCount` teams. */
   playoffPlan: PlayoffPlanSchema.optional(),
+  /** The second group stage of the `second_groups` plan: who goes from each group, the new groups of each cup. */
+  secondStage: z
+    .object({ qualifiersPerGroup: z.number().int().min(1).max(8), groupsPerCup: z.number().int().min(1).max(16), hasSilver: z.boolean() })
+    .optional(),
   /** Table points. Absent: `format.pointsPerWin` a tie won. */
   points: LeaguePointsSchema.optional(),
   /** Tie-breaks after table points. Absent: official (D-21). */

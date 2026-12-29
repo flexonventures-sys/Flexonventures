@@ -57,6 +57,8 @@ export const sportBuilder = {
   goldenAt: (sport: SportKey) => (sport === 'badminton' ? 'Last point at (each)' : sport === 'tennis' || sport === 'padel' ? 'Tie-break at (games each)' : 'Golden point at (each)'),
   deciding: 'Deciding set',
   decidingFull: 'A full set',
+  goldenAtHint: (n: number) => `Empty: ${n}–${n}.`,
+  decidingHint: 'Points in a match tie-break; 0 plays a full set.',
   decidingTo: (n: number) => `Match tie-break to ${n}`,
   decidingNote: 'The referee scores the match tie-break in points, win by 2.',
   deuce: 'At deuce (40–40)',

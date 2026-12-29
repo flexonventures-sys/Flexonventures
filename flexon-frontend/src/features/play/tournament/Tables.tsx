@@ -3,7 +3,7 @@ import { useCallback } from 'react';
 import { View } from 'react-native';
 
 import { useApiQuery } from '@/api/hooks';
-import { cupName, groupName, playoffTitle, pointsLine, sourceLabel as leagueSource, zoneLegend } from '@/copy/league';
+import { bestPlacedLabel, cupName, groupName, playoffTitle, pointsLine, sourceLabel as leagueSource, zoneLegend } from '@/copy/league';
 import { play } from '@/copy/play';
 import { formatWhen, groupLabel, roundTitle } from '@/lib/format';
 import { Bracket, SectionHead, StandingsTable, TextLink, type BracketEntry, type BracketRound } from '@/ui';
@@ -51,6 +51,19 @@ function LeagueTable({ t }: { t: TournamentView }) {
         <StandingsTable title={play.tournament.leagueTable} rows={toRows(q.data.rows)} />
       )}
       <Note testID="league-note">{note}</Note>
+      {(q.data.secondGroups ?? []).length > 0 ? (
+        <View testID="league-second-groups" className="mt-8 lg:flex-row lg:flex-wrap lg:gap-x-8">
+          {(q.data.secondGroups ?? []).map((g) => {
+            const title = play.tournament.secondGroup(g.cup === 'main' ? '' : cupName[g.cup], groupName(g.group));
+            return (
+              <View key={`${g.cup}-${g.group}`} className="mb-6 lg:w-[47%]">
+                <SectionHead title={title} level={3} />
+                <StandingsTable title={title} rows={toRows(g.rows)} />
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -130,6 +143,8 @@ function sourceLabel(source: BracketMatchView['slots'][number]['source'], total:
       return play.tournament.loserOf(shortRound(source.matchId, total));
     case 'group':
       return play.tournament.groupPlace(groupLabel(source.group), source.position);
+    case 'best':
+      return bestPlacedLabel(source.position, source.rank);
     case 'seed':
       return play.tournament.seed(source.seed);
   }
@@ -203,7 +218,8 @@ export function BracketTab({ t, category, onCategory }: { t: TournamentView; cat
   }, [refetch, refetchLive, refetchTies, isLeague]);
   const now = middayOf(venueToday(t) ?? t.startsOn);
 
-  const planTies = (ties.data?.items ?? []).filter((x) => x.sources);
+  // The second group stage is shown as tables (Standings); the bracket is its knockout.
+  const planTies = (ties.data?.items ?? []).filter((x) => x.sources && x.stage !== 'second_group');
   const firstMatchOf = new Map(planTies.map((x) => [x.id as string, x.matchIds[0] ?? null]));
 
   let body;
@@ -253,16 +269,31 @@ export function BracketTab({ t, category, onCategory }: { t: TournamentView; cat
       }),
     }));
     // A tie opens its first match; the match view lists the rest of the tie.
-    const matchIdOf = new Map(q.data.rounds.flat().map((m) => [m.id, m.matchId ?? (m.tieId ? (tieById.get(m.tieId)?.matchIds[0] ?? null) : null)]));
+    // The third-place match sits beside the final; a consolation bracket below, with its own rounds.
+    const single = (m: BracketMatchView) => ({
+      id: m.id,
+      a: side(m, 0, total, m.matchId ? liveById.get(m.matchId) : undefined),
+      b: side(m, 1, total, m.matchId ? liveById.get(m.matchId) : undefined),
+      live: m.status === 'live',
+      when: m.status === 'scheduled' && m.scheduledAt ? formatWhen(m.scheduledAt, now, m.court ? { court: m.court } : {}) : undefined,
+    });
+    if (q.data.thirdPlace && !isLeague) rounds.push({ name: play.tournament.thirdPlaceRound, matches: [single(q.data.thirdPlace)] });
+    const consolation: BracketRound[] = q.data.consolation.map((round, r, every) => ({ name: play.tournament.consolationRound(r + 1, r === every.length - 1), matches: round.filter((m) => !m.slots.some((s) => s.bye)).map(single) })).filter((r) => r.matches.length > 0);
+    const matchIdOf = new Map([...q.data.rounds.flat(), ...(q.data.thirdPlace ? [q.data.thirdPlace] : []), ...q.data.consolation.flat()].map((m) => [m.id, m.matchId ?? (m.tieId ? (tieById.get(m.tieId)?.matchIds[0] ?? null) : null)]));
+    const open = (id: string) => {
+      const matchId = matchIdOf.get(id);
+      if (matchId) router.push(matchHref(matchId));
+    };
     body = (
-      <Bracket
-        testID="bracket"
-        rounds={rounds}
-        onPressMatch={(id) => {
-          const matchId = matchIdOf.get(id);
-          if (matchId) router.push(matchHref(matchId));
-        }}
-      />
+      <View>
+        <Bracket testID="bracket" rounds={rounds} onPressMatch={open} />
+        {consolation.length > 0 ? (
+          <View className="mt-8" testID="bracket-consolation">
+            <SectionHead title={play.tournament.consolationTitle} level={3} />
+            <Bracket testID="bracket-consolation-rounds" rounds={consolation} onPressMatch={open} />
+          </View>
+        ) : null}
+      </View>
     );
   }
 
