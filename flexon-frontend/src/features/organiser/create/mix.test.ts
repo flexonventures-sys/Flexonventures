@@ -1,7 +1,7 @@
 /** Production: one tournament holds any mix of singles, doubles and mixed events, in every sport that has them. */
 import { TournamentDraftSchema } from '@/contract';
 import { analyzeFormat } from '@/lib/guide/analyze';
-import { dropFalseGaps, repairPlan } from '@/lib/guide/plan';
+import { dropFalseGaps, repairPlan, repairRupees } from '@/lib/guide/plan';
 import { SPORT_KEYS, sportOf } from '@/lib/sports';
 
 import { createTestMock, must } from '../../../api/mock/__tests__/harness';
@@ -66,4 +66,13 @@ it('takes the format’s own trump and sweep points and its group knockout', () 
 it('never lists a setting as a gap', () => {
   const text = "### What the builder can't do\n- Trump match bonus (+2 / −2): adjust by hand.\n- Auction wallet: outside FLEXON.\n\n### Before you publish\n- Trump match: which one?";
   expect(dropFalseGaps(text)).toBe("### What the builder can't do\n- Auction wallet: outside FLEXON.\n\n### Before you publish\n- Trump match: which one?");
+});
+
+it('puts right a rupee sign read as a number, and leaves real amounts alone', () => {
+  const read = repairRupees({ categories: [{ name: 'Beginner', fee: 32000, secondChance: { fee: 32000 }, prizes: [{ place: '1st', amount: 6000 }, { place: '2nd', amount: 4000 }] }, { name: 'Open', fee: 33000, prizes: [{ place: '1st', amount: 39000 }, { place: '2nd', amount: 36000 }] }] }, 'Fee: ₹32,000. Open ₹33,000.');
+  expect(read.plan.categories?.map((c) => [c.fee, ...(c.prizes ?? []).map((p) => p.amount)])).toEqual([[2000, 6000, 4000], [3000, 9000, 6000]]);
+  expect(read.plan.categories?.[0]?.secondChance?.fee).toBe(2000);
+  expect(read.text).toBe('Fee: ₹2,000. Open ₹3,000.');
+  const fine = { categories: [{ name: 'Open', fee: 3000, prizes: [{ place: '1st', amount: 25000 }, { place: '2nd', amount: 15000 }] }] };
+  expect(repairRupees(fine, 'x').plan.categories?.[0]?.prizes?.map((p) => p.amount)).toEqual([25000, 15000]);
 });

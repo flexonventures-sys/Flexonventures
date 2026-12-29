@@ -76,6 +76,36 @@ export function repairPlan(plan: BuilderPlan, given: string, reading: Plan): Bui
   };
 }
 
+/**
+ * A rupee sign read off a picture as the digit 2, 3 or 7 makes ₹2,000 into 32,000. An entry fee of five digits does not
+ * exist, so the first digit goes; prizes of the same handbook follow it, and a runner-up is never paid more than the
+ * winner. The words say the same as the plan, and the organiser is told what was changed.
+ */
+export function repairRupees(plan: BuilderPlan, text: string): { plan: BuilderPlan; text: string; changed: string[] } {
+  const swaps = new Map<number, number>();
+  const cut = (n: number) => {
+    const s = String(n);
+    if (!/^[237]\d{4}$/.test(s) || s[1] === '0') return n;
+    swaps.set(n, Number(s.slice(1)));
+    return Number(s.slice(1));
+  };
+  const fee = <N extends number | null | undefined>(n: N) => (typeof n === 'number' ? cut(n) : n);
+  const categories = plan.categories?.map((c) => ({ ...c, fee: fee(c.fee), earlyFee: fee(c.earlyFee), secondChance: c.secondChance ? { ...c.secondChance, fee: fee(c.secondChance.fee) } : c.secondChance }));
+  const league = plan.league ? { ...plan.league, playerFee: fee(plan.league.playerFee) } : plan.league;
+  const misread = swaps.size > 0;
+  const prizesOf = <P extends { amount?: number | null | undefined }>(prizes: P[] | null | undefined) =>
+    prizes?.map((p, i) => {
+      const before = prizes[i - 1]?.amount;
+      const over = typeof p.amount === 'number' && typeof before === 'number' && p.amount > before;
+      return typeof p.amount === 'number' && (misread || over) ? { ...p, amount: cut(p.amount) } : p;
+    });
+  const inr = (n: number) => n.toLocaleString('en-IN');
+  const fixed: BuilderPlan = { ...plan, categories: categories?.map((c) => ({ ...c, prizes: prizesOf(c.prizes) })), league: league ? { ...league, prizes: prizesOf(league.prizes) } : league };
+  let words = text;
+  for (const [was, now] of swaps) words = words.replace(new RegExp(`₹\\s?(?:${inr(was)}|${was})(?![\\d,])`, 'g'), `₹${inr(now)}`);
+  return { plan: fixed, text: words, changed: [...swaps].map(([was, now]) => `${inr(was)} → ₹${inr(now)}`) };
+}
+
 /** Settings a model may still list as gaps, by the words its line opens with. */
 const IS_SETTING = /\btrump\b|\bclose[\s-]loss|\bsweep\b|\bmixed (?:doubles |pair )?(?:advantage|head start)|\bscoring by round|\bdifferent scoring|\bwild\s?cards?\b|\bbest (?:third|next)|\bthird[\s-]place|\bsplit[\s-]age|\bearly[\s-](?:bird|fee)|\bsuper (?:8|12)\b|\bsecond group stage|\bre-?entry|\bsecond[\s-]chance|\bbount(?:y|ies)|\binvit|\bappearance (?:fee|money)|\bpurse|\bwinner[\s-]takes?[\s-]all|\bexhibition|\bsingle match|\bprize line/i;
 

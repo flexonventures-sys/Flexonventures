@@ -11,9 +11,11 @@ export type EventFacts = { title: string; text: string };
 /** The message points at an event: a cup, a league, a slam, or "like ...". Anything else is not searched. */
 const NAMES_ONE = /\b(cup|slam|league|tour|open|championships?|trophy|masters|kings|games|series|classic|shield|invitational|premier|olympics?|grand|super|challenge|finals?|like|style|similar|based on|same as)\b/i;
 
+const EVENT_NOUN = /\b(cup|slam|league|tour|open|championships?|trophy|masters|kings|games|series|classic|shield|premier|olympics?|finals)\b/;
+
 /** Words that say nothing about which event it is. */
 const PLAIN = new Set(
-  "a add after an and are as at be before build builder but by can category categories create do doubles draw entries event events exactly fee fees final finals for format formats from game games give group groups guide have help host how i in into is it its kind knockout level levels like make me men mens mixed my need of on or organise organize our players please plan points rules run same scoring semi set setup similar singles some something style suggest team teams than that the then there this to tournament tournaments type up us use want we what when which will win with women womens would you your pickleball padel badminton tennis table squash sport sports racquet round robin single double elimination open league american americano mexicano swiss ladder box court courts referee".split(" "),
+  "one last next this week weekend month year day night club city version called named based create creating held played play a add after an and are as at be before build builder but by can category categories create do doubles draw entries event events exactly fee fees final finals for format formats from game games give group groups guide have help host how i in into is it its kind knockout level levels like make me men mens mixed my need of on or organise organize our players please plan points rules run same scoring semi set setup similar singles some something style suggest team teams than that the then there this to tournament tournaments type up us use want we what when which will win with women womens would you your pickleball padel badminton tennis table squash sport sports racquet round robin single double elimination open league american americano mexicano swiss ladder box court courts referee".split(" "),
 );
 const KEEP = /^(open|league|tennis|padel|pickleball|badminton|squash|table|team|doubles|singles|mixed|games|finals)$/;
 const wordsOf = (text: string) => text.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[’']s?\b/g, "").match(/[a-z0-9]+/g) ?? [];
@@ -24,14 +26,23 @@ export function eventQuery(message: string): string | null {
   if (message.length > 400 || !NAMES_ONE.test(message)) return null;
   const words = wordsOf(message.replace(/\S+@\S+|\+?\d[\d\s-]{7,}/g, " ")).filter((w) => !/^\d+$/.test(w));
   if (!words.some((w) => !PLAIN.has(w) && w.length > 1)) return null;
-  return [...new Set(words.filter((w) => !PLAIN.has(w) || KEEP.test(w)))].slice(0, 9).join(" ");
+  // The event is a run of words side by side ("Hopman Cup" in "a Hopman Cup style weekend for our club"): the search
+  // wants every word it is given, so the rest of the sentence would hide the page.
+  const runs: string[][] = [[]];
+  for (const w of words) {
+    if (!PLAIN.has(w) || KEEP.test(w)) runs[runs.length - 1]?.push(w);
+    else if (runs[runs.length - 1]?.length) runs.push([]);
+  }
+  const telling = (run: string[]) => run.some((w) => !PLAIN.has(w) && w.length > 1);
+  const best = runs.filter((run) => run.length >= 2 && telling(run)).sort((a, b) => Number(EVENT_NOUN.test(b.join(" "))) - Number(EVENT_NOUN.test(a.join(" "))))[0] ?? runs.find(telling);
+  return best ? best.slice(0, 7).join(" ") : null;
 }
 
 /** A page is about the event when the message says every word of its title, and one of them is telling. */
 export function namesEvent(title: string, message: string): boolean {
   const said = new Set(wordsOf(message));
   const parts = wordsOf(title.replace(/\([^)]*\)/g, " ")).filter((w) => !/^(19|20)\d\d$/.test(w) && !["of", "the", "and", "in", "at", "s"].includes(w));
-  return parts.length >= 2 && parts.every((w) => said.has(w)) && parts.some((w) => !PLAIN.has(w));
+  return new Set(parts).size >= 2 && parts.every((w) => said.has(w)) && parts.some((w) => !PLAIN.has(w));
 }
 
 const plainText = (wikitext: string) =>

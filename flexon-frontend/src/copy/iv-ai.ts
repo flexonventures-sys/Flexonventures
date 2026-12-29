@@ -86,6 +86,7 @@ export const ivAi = {
     locked: 'That PDF is locked with a password. Upload one without it, or paste the text.',
     empty: 'Type a question or add a file first.',
   },
+  rupeesFixed: (list: string) => `The rupee sign was read as a number in this handbook, so these amounts were put right: ${list}.`,
   checkAmounts: 'This handbook was read off pictures, so a figure can be misread. Check every fee, prize, date and score against it before you publish.',
   pdfOffline: 'IV-AI is not connected right now and this file holds pictures of pages, not text. Paste the main rules into the message, or try again in a minute.',
   railLabel: 'IV-AI',
