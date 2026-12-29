@@ -4,7 +4,7 @@
 import { db } from "@/lib/supabase";
 
 const SITE = "https://www.flexonventures.in";
-const LOGO = `${SITE}/brand/flexon-logo.jpg`;
+const LOGO = `${SITE}/brand/flexon-email-logo.png`;
 
 type ResendConfig = { apiKey: string; from: string };
 let cached: { at: number; value: ResendConfig | null } | null = null;
@@ -24,14 +24,14 @@ export async function resendConfig(): Promise<ResendConfig | null> {
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
-/** The FLEXON email frame: the logo on navy, the ball-yellow edge, the body, and the footer with the site. */
+/** The FLEXON email frame: the logo on green, the lime edge, the body, and the footer with the site. */
 function frame(subject: string, body: string) {
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(subject)}</title></head>
 <body style="margin:0;padding:0;background:#F3F4F0;font-family:'Instrument Sans',Arial,Helvetica,sans-serif;color:#111111">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F3F4F0;padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#FFFFFF">
-<tr><td align="center" style="background:#0B1020;padding:20px"><img src="${LOGO}" width="132" height="132" alt="FLEXON Ventures" style="display:block;border:0;width:132px;height:132px"></td></tr>
-<tr><td style="height:4px;background:#DDF33B;font-size:0;line-height:0">&nbsp;</td></tr>
+<tr><td align="center" style="background:#145A3A;padding:16px"><img src="${LOGO}" width="260" height="78" alt="FLEXON Ventures" style="display:block;border:0;width:260px;height:78px"></td></tr>
+<tr><td style="height:4px;background:#9EDF1B;font-size:0;line-height:0">&nbsp;</td></tr>
 <tr><td style="padding:28px 28px 8px">
 ${body}
 </td></tr>

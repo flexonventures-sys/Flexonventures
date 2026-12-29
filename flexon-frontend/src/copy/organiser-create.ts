@@ -235,7 +235,7 @@ export const oc = {
       rr_playoffs: 'Round robin, then playoffs',
     } satisfies Record<StageKey, string>,
     groups: 'Groups',
-    qualifiers: 'Top N go through',
+    qualifiers: 'Go through from each group',
     scoring: 'Scoring',
     scoringNames: { sideout: 'Side-out', rally: 'Rally' },
     target: 'Games to',

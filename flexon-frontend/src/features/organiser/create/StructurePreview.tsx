@@ -6,11 +6,12 @@
 import { useMemo } from 'react';
 import { View } from 'react-native';
 
+import { easy } from '@/copy/builder-easy';
 import { builderPreview as bp } from '@/copy/league';
 import { Bracket, SectionHead, StatTile, Text } from '@/ui';
 
 import type { WizardDraft } from './draft';
-import { Heading, Note } from './parts';
+import { Fold, Note } from './parts';
 import { previewOf, type PreviewPart } from './preview';
 
 function Part({ part }: { part: PreviewPart }) {
@@ -56,8 +57,7 @@ export function StructurePreview({ draft }: { draft: WizardDraft }) {
   const hours = p.minutesPerCourt / 60;
   const perDay = hours / p.days;
   return (
-    <View testID="structure-preview">
-      <Heading title={bp.title} />
+    <Fold testID="structure-preview" title={easy.format.preview} summary={p.matches > 0 ? easy.format.previewLine(p.matches, bp.hours(hours)) : easy.format.previewNone} hasError={perDay > 10}>
       <Text variant="body-sm" tone="muted" className="mb-3">
         {bp.intro}
       </Text>
@@ -71,6 +71,6 @@ export function StructurePreview({ draft }: { draft: WizardDraft }) {
       {p.parts.map((part) => (
         <Part key={part.key} part={part} />
       ))}
-    </View>
+    </Fold>
   );
 }

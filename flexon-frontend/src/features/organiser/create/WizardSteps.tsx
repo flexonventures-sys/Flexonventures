@@ -14,7 +14,8 @@ import {
   type TournamentType,
 } from '@/contract';
 import { builder as b } from '@/copy/builder';
-import { groupsLine } from '@/copy/category';
+import { easy } from '@/copy/builder-easy';
+import { clock, groupsLine, roundLines, scoringText } from '@/copy/category';
 import { familyCopy, formatCopy, formatsUi } from '@/copy/formats';
 import { leagueRules, leagueWizard as lw, planName, tableModeName, tierPlace } from '@/copy/league';
 import { oc } from '@/copy/organiser-create';
@@ -43,9 +44,9 @@ import {
 import { useFormErrors } from '../errors';
 
 import { CategoryHandbook, PrizeEditor, handbookSummary } from './CategoryHandbook';
-import { newCategoryItem } from './combine';
+import { combineCategories, newCategoryItem } from './combine';
 import { ChangeAllSheet, FormatGallery, ManyCategoriesSheet } from './ManyCategories';
-import { Heading, Note, Panel } from './parts';
+import { Fold, Heading, MoreOptions, Note, Panel } from './parts';
 import { RoundScoring, roundKeysFor } from './RoundScoring';
 import { TypedNumber } from './TypedNumber';
 import { PhotosEditor, PromoVideoEditor } from './PhotosEditor';
@@ -256,7 +257,40 @@ export function StepDetails({
           onChange={(courtCount) => update((x) => ({ ...x, courtCount }))}
         />
       </View>
-      <Heading title={oc.ownRules.title} />
+      <MoreOptions testID="details-more">
+        <Fold
+          testID="details-media-fold"
+          title={easy.details.media}
+          summary={easy.details.mediaSet(!!draft.coverPhotoId, draft.galleryIds.length, !!draft.promoVideo, draft.isFeatured) || easy.details.mediaNone}
+          hasError={!!errors.isFeatured}
+        >
+      <PhotosEditor
+        ownerId={draft.clientId}
+        value={{ coverPhotoId: draft.coverPhotoId, galleryIds: draft.galleryIds }}
+        known={photos}
+        onChange={(next) => {
+          update((x) => ({ ...x, ...next }));
+          return true;
+        }}
+      />
+      <PromoVideoEditor
+        value={draft.promoVideo}
+        poster={photos.find((p) => p.id === draft.coverPhotoId)?.url}
+        onChange={(promoVideo) => {
+          update((x) => ({ ...x, promoVideo }));
+          return true;
+        }}
+      />
+      <Checkbox
+        testID="wizard-featured"
+        label={oc.featured.label}
+        detail={draft.coverPhotoId || draft.promoVideo ? oc.featured.ready : oc.featured.needsCreative}
+        checked={draft.isFeatured}
+        error={errors.isFeatured}
+        onChange={(isFeatured) => update((x) => ({ ...x, isFeatured }))}
+      />
+        </Fold>
+        <Fold testID="details-rules-fold" title={easy.details.rules} summary={draft.ownRules.length > 0 ? easy.details.rulesSet(draft.ownRules.length) : easy.details.rulesNone}>
       <Text variant="body-sm" tone="muted">
         {oc.ownRules.intro}
       </Text>
@@ -323,33 +357,8 @@ export function StepDetails({
           />
         </View>
       </View>
-      <Heading title={oc.photos.title} />
-      <PhotosEditor
-        ownerId={draft.clientId}
-        value={{ coverPhotoId: draft.coverPhotoId, galleryIds: draft.galleryIds }}
-        known={photos}
-        onChange={(next) => {
-          update((x) => ({ ...x, ...next }));
-          return true;
-        }}
-      />
-      <PromoVideoEditor
-        value={draft.promoVideo}
-        poster={photos.find((p) => p.id === draft.coverPhotoId)?.url}
-        onChange={(promoVideo) => {
-          update((x) => ({ ...x, promoVideo }));
-          return true;
-        }}
-      />
-      <Heading title={oc.featured.title} />
-      <Checkbox
-        testID="wizard-featured"
-        label={oc.featured.label}
-        detail={draft.coverPhotoId || draft.promoVideo ? oc.featured.ready : oc.featured.needsCreative}
-        checked={draft.isFeatured}
-        error={errors.isFeatured}
-        onChange={(isFeatured) => update((x) => ({ ...x, isFeatured }))}
-      />
+        </Fold>
+      </MoreOptions>
     </View>
   );
 }
@@ -603,7 +612,10 @@ function CategoryPanel({
   open,
   onToggle,
   draft,
+  compact,
 }: {
+  /** A long list: the card is one line until it is opened. */
+  compact: boolean;
   draft: WizardDraft;
   open: boolean;
   onToggle: () => void;
@@ -617,14 +629,16 @@ function CategoryPanel({
   const k = `cat.${c.key}`;
   const sport = draft.sport;
   const base = finalRules(draft, c.override);
-  const failing = Object.keys(errors).some((key) => key.startsWith(`${k}.`));
+  // Places, fee and name show their problems on the card itself; anything else opens it.
+  const failing = Object.keys(errors).some((key) => key.startsWith(`${k}.`) && (compact || ![`${k}.limit`, `${k}.fee`, `${k}.name`].includes(key)));
   const shown = c.isOffered && (open || failing);
   const line = handbookSummary(c, draft, base);
   const unit = c.feeUnit === 'player' ? 'players' : 'pairs';
   // Closed, a card says what it holds: places, fee and whatever differs from the tournament.
+  const inline = c.isOffered && (shown || !compact);
   const facts = [
-    c.limit.trim() ? `${c.limit} ${unit}` : b.category.unlimited,
-    c.fee.trim() ? `₹${(Number(c.fee) || 0).toLocaleString('en-IN')}` : b.category.free,
+    easy.categories.entry(oc.categories.eligibility[c.eligibility], c.discipline === 'singles' ? formatsUi.singles : formatsUi.doubles),
+    ...(inline ? [] : [c.limit.trim() ? `${c.limit} ${unit}` : b.category.unlimited, c.fee.trim() ? `₹${(Number(c.fee) || 0).toLocaleString('en-IN')}` : b.category.free]),
     c.formatId ? formatCopy[c.formatId].name : null,
     ...(['who', 'draw', 'session', 'rounds'] as const).map((f) => (line[f] === b.category.none[f] ? null : line[f])),
   ].filter(Boolean);
@@ -642,22 +656,17 @@ function CategoryPanel({
         </View>
         {c.isOffered ? (
           <Button
-            label={shown ? b.category.close : b.category.open}
+            label={shown ? b.category.close : easy.categories.settings}
             accessibilityLabel={shown ? b.category.closeOf(c.name) : b.category.openOf(c.name)}
-            variant={shown ? 'ghost' : 'outline'}
+            variant="ghost"
             size="sm"
             onPress={onToggle}
             testID={`cat-${c.key}-open`}
           />
         ) : null}
       </View>
-      {c.isOffered && !shown ? (
-        <Text variant="body-sm" tone="muted" className="mt-1" testID={`cat-${c.key}-facts`}>
-          {facts.join(' · ')}
-        </Text>
-      ) : null}
-      {shown ? (
-        <View className="mt-3 gap-3">
+      {inline ? (
+        <View className="mt-2.5">
           <View className="flex-row gap-2.5">
             <View className="flex-1">
               <Field
@@ -676,6 +685,7 @@ function CategoryPanel({
               <Field
                 testID={`cat-${c.key}-fee`}
                 label={oc.categories.fee}
+                placeholder={easy.categories.free}
                 value={c.fee}
                 onChangeText={(fee) => onChange({ ...c, fee })}
                 error={errors[`${k}.fee`]}
@@ -684,6 +694,15 @@ function CategoryPanel({
               />
             </View>
           </View>
+        </View>
+      ) : null}
+      {c.isOffered && !shown ? (
+        <Text variant="body-sm" tone="muted" className="mt-1.5" testID={`cat-${c.key}-facts`}>
+          {facts.join(' · ')}
+        </Text>
+      ) : null}
+      {shown ? (
+        <View className="mt-3 gap-3">
           <View className="gap-1.5">
             <Label text={oc.categories.who} />
             <Seg
@@ -879,9 +898,6 @@ function LeagueSettings({ draft, update, errors }: StepProps) {
             keyboardType="number-pad"
           />
         </View>
-        <View className="md:flex-1">
-          <Field testID="league-player-fee" label={lw.playerFee} hint={lw.playerFeeHint} value={league.playerFee} onChangeText={(playerFee) => set({ playerFee })} error={errors['league.playerFee']} inputMode="numeric" keyboardType="number-pad" />
-        </View>
       </View>
       <View className="flex-row gap-2.5">
         <View className="flex-1">
@@ -906,22 +922,6 @@ function LeagueSettings({ draft, update, errors }: StepProps) {
             keyboardType="number-pad"
           />
         </View>
-      </View>
-      <View className="gap-2" testID="league-squad-rules">
-        <Label text={lw.squadRules} />
-        <Text variant="meta" tone="muted">
-          {lw.squadRulesHint}
-        </Text>
-        <View className="flex-row flex-wrap gap-2.5">
-          <SmallNumber testID="league-min-men" label={lw.minMen} value={league.minMen} onChange={(minMen) => set({ minMen })} error={errors['league.minMen']} />
-          <SmallNumber testID="league-min-women" label={lw.minWomen} value={league.minWomen} onChange={(minWomen) => set({ minWomen })} error={errors['league.minWomen']} />
-          <SmallNumber testID="league-min-vets" label={lw.minVeterans} value={league.minVeterans} onChange={(minVeterans) => set({ minVeterans })} error={errors['league.minVeterans']} />
-          <SmallNumber testID="league-vet-age" label={lw.veteranAge} value={league.veteranAge} onChange={(veteranAge) => set({ veteranAge })} />
-        </View>
-        <Checkbox testID="league-tiered" label={lw.tiered} checked={league.tiered} onChange={(tiered) => set({ tiered })} />
-        {league.tiered ? (
-          <TierEditor rows={league.tierRows} onChange={(tierRows) => set({ tierRows })} errors={errors} />
-        ) : null}
       </View>
       <View className="gap-1.5">
         <View className="flex-row flex-wrap items-center justify-between gap-2">
@@ -966,18 +966,45 @@ function LeagueSettings({ draft, update, errors }: StepProps) {
         )}
         <Note testID="league-tie-error" text={errors.tieMatches ?? null} tone="live" />
       </View>
+      <MoreOptions testID="league-more">
+        <Fold testID="league-player-fee-fold" title={easy.league.playerFee} summary={Number(league.playerFee) > 0 ? easy.league.playerFeeSet(Number(league.playerFee).toLocaleString('en-IN')) : easy.league.playerFeeNone} hasError={!!errors['league.playerFee']}>
+          <Field testID="league-player-fee" label={lw.playerFee} hint={lw.playerFeeHint} value={league.playerFee} onChangeText={(playerFee) => set({ playerFee })} error={errors['league.playerFee']} inputMode="numeric" keyboardType="number-pad" />
+        </Fold>
+        <Fold
+          testID="league-squad-fold"
+          title={easy.league.squad}
+          summary={easy.league.squadSet(league.minMen, league.minWomen, league.minVeterans, league.tiered ? league.tierRows.length : 0) || easy.league.squadNone}
+          hasError={Object.keys(errors).some((key) => /^league\.(min|tier)/.test(key))}
+        >
+      <View className="gap-2" testID="league-squad-rules">
+        <Text variant="meta" tone="muted">
+          {lw.squadRulesHint}
+        </Text>
+        <View className="flex-row flex-wrap gap-2.5">
+          <SmallNumber testID="league-min-men" label={lw.minMen} value={league.minMen} onChange={(minMen) => set({ minMen })} error={errors['league.minMen']} />
+          <SmallNumber testID="league-min-women" label={lw.minWomen} value={league.minWomen} onChange={(minWomen) => set({ minWomen })} error={errors['league.minWomen']} />
+          <SmallNumber testID="league-min-vets" label={lw.minVeterans} value={league.minVeterans} onChange={(minVeterans) => set({ minVeterans })} error={errors['league.minVeterans']} />
+          <SmallNumber testID="league-vet-age" label={lw.veteranAge} value={league.veteranAge} onChange={(veteranAge) => set({ veteranAge })} />
+        </View>
+        <Checkbox testID="league-tiered" label={lw.tiered} checked={league.tiered} onChange={(tiered) => set({ tiered })} />
+        {league.tiered ? (
+          <TierEditor rows={league.tierRows} onChange={(tierRows) => set({ tierRows })} errors={errors} />
+        ) : null}
+      </View>
+        </Fold>
+        <Fold testID="league-lineup-fold" title={easy.league.lineup} summary={easy.league.lineupSet(league.lineupWindow, league.onePlayerOneMatch, league.lineupFinal)} hasError={!!errors['league.lineupWindow']}>
       <View className="gap-1" testID="league-lineup-rules">
-        <Label text={lw.lineup} />
         <Checkbox testID="league-one-match" label={lw.onePlayerOneMatch} checked={league.onePlayerOneMatch} onChange={(onePlayerOneMatch) => set({ onePlayerOneMatch })} />
         <Checkbox testID="league-lineup-final" label={lw.lineupFinal} checked={league.lineupFinal} onChange={(lineupFinal) => set({ lineupFinal })} />
         <View className="max-w-[360px]">
           <Field testID="league-lineup-window" label={lw.lineupWindow} value={league.lineupWindow} onChangeText={(lineupWindow) => set({ lineupWindow })} error={errors['league.lineupWindow']} inputMode="numeric" keyboardType="number-pad" maxLength={3} />
         </View>
       </View>
-      <View className="gap-1.5">
-        <Label text={b.prizes.title} />
-        <PrizeEditor testID="league-prize" value={draft.leaguePrizes} onChange={(leaguePrizes) => update((x) => ({ ...x, leaguePrizes }))} error={errors.leaguePrizes} />
-      </View>
+        </Fold>
+        <Fold testID="league-prizes-fold" title={easy.league.prizes} summary={draft.leaguePrizes.map((p) => p.place).filter(Boolean).join(', ') || easy.league.none} hasError={!!errors.leaguePrizes}>
+          <PrizeEditor testID="league-prize" value={draft.leaguePrizes} onChange={(leaguePrizes) => update((x) => ({ ...x, leaguePrizes }))} error={errors.leaguePrizes} />
+        </Fold>
+      </MoreOptions>
     </View>
   );
 }
@@ -1034,6 +1061,18 @@ function LeagueStructure({ draft, update, errors = {} }: Pick<StepProps, 'draft'
           <Checkbox testID="league-second-silver" label={b.league.secondSilver} checked={league.secondSilver} onChange={(secondSilver) => set({ secondSilver })} />
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/** A league's points: for a tie or a match, bonuses, the trump, head starts, and teams level in the table (step 4, optional). */
+function LeaguePoints({ draft, update }: Pick<StepProps, 'draft' | 'update'>) {
+  const league = draft.league;
+  if (!league) return null;
+  const set = (patch: Partial<typeof league>) => update((x) => (x.league ? { ...x, league: { ...x.league, ...patch } } : x));
+  const plan = league.playoffPlan ?? (draft.format.stage === 'rr_playoffs' ? 'seeded' : 'none');
+  return (
+    <>
       {plan !== 'none' ? (
         <View className="gap-3">
           <Checkbox testID="league-majority" label={lw.stopAtMajority} checked={league.stopAtMajority} onChange={(stopAtMajority) => set({ stopAtMajority })} />
@@ -1068,7 +1107,7 @@ function LeagueStructure({ draft, update, errors = {} }: Pick<StepProps, 'draft'
         <Label text={lw.tieBreaks} />
         <Seg testID="league-tiebreaks" accessibilityLabel={lw.tieBreaks} value={league.tieBreaks} onChange={(tieBreaks) => set({ tieBreaks })} options={(['official', 'matches_points'] as const).map((v) => ({ value: v, label: lw.tieBreakNames[v] }))} />
       </View>
-    </View>
+    </>
   );
 }
 
@@ -1077,10 +1116,14 @@ export function StepCategories(props: StepProps) {
   const [sheet, setSheet] = useState<{ mode: 'add' } | { mode: 'many' } | { mode: 'all' } | { mode: 'rename'; key: string } | null>(
     null,
   );
-  // A few categories show in full; a long list starts closed, and what was just added opens.
-  const [openKeys, setOpenKeys] = useState<readonly string[]>(() => (draft.categories.length <= 3 ? draft.categories.map((c) => c.key) : []));
+  // Cards start closed: places and fee are on each one, everything else is behind its button.
+  const [openKeys, setOpenKeys] = useState<readonly string[]>([]);
   if (draft.type === 'league') return <LeagueSettings {...props} />;
   const first = draft.categories[0];
+  const offered = draft.categories.filter((c) => c.isOffered).length;
+  const names = new Set(draft.categories.map((c) => c.name.trim().toLowerCase()));
+  // Every combination this sport has that is not on the list yet: one tap adds it.
+  const quick = combineCategories(['men', 'women', 'mixed', 'open'], sportOf(draft.sport).hasSingles ? ['doubles', 'singles'] : ['doubles'], '', '').filter((c) => !names.has(c.name.toLowerCase()));
   const setCat = (c: CategoryItem) =>
     update((x) => ({ ...x, categories: x.categories.map((y) => (y.key === c.key ? c : y)) }));
   const renaming =
@@ -1090,16 +1133,33 @@ export function StepCategories(props: StepProps) {
     : { name: '', limit: '' };
   return (
     <View className="gap-3" testID="step-categories">
-      <Text variant="body" tone="muted">
-        {oc.categories.intro}
-      </Text>
-      <View className="flex-row flex-wrap gap-2">
-        <Button testID="category-many" label={b.many.open} icon="grid" size="sm" variant="outline" onPress={() => setSheet({ mode: 'many' })} />
-        {draft.categories.filter((c) => c.isOffered).length > 1 ? <Button testID="category-all" label={b.all.open} size="sm" variant="outline" onPress={() => setSheet({ mode: 'all' })} /> : null}
+      <View className="gap-2" testID="category-quick">
+        <Label text={easy.categories.quick} />
+        <View className="flex-row flex-wrap gap-2">
+          {quick.map((c, i) => (
+            <Chip
+              key={c.name}
+              testID={`quick-${c.eligibility}-${c.discipline === 'singles' ? 'singles' : 'doubles'}`}
+              label={`+ ${c.name}`}
+              onPress={() => update((x) => ({ ...x, categories: [...x.categories, newCategoryItem({ ...c, limit: '', fee: '' }, x.sport, x.categories.length + i)] }))}
+            />
+          ))}
+        </View>
+        <View className="flex-row flex-wrap items-center gap-x-1">
+          <Button testID="category-many" label={easy.categories.many} icon="grid" size="sm" variant="ghost" onPress={() => setSheet({ mode: 'many' })} />
+          <Button testID="category-add" label={easy.categories.add} icon="plus" size="sm" variant="ghost" onPress={() => setSheet({ mode: 'add' })} />
+        </View>
       </View>
+      {draft.categories.length > 0 ? (
+        <View className="mt-2 flex-row flex-wrap items-center justify-between gap-2">
+          <Text variant="label-strong">{easy.categories.yours(offered)}</Text>
+          {offered > 1 ? <Button testID="category-all" label={b.all.open} size="sm" variant="ghost" onPress={() => setSheet({ mode: 'all' })} /> : null}
+        </View>
+      ) : null}
       {draft.categories.map((c) => (
         <CategoryPanel
           draft={draft}
+          compact={draft.categories.length > 6}
           open={openKeys.includes(c.key)}
           onToggle={() => setOpenKeys((keys) => (keys.includes(c.key) ? keys.filter((x) => x !== c.key) : [...keys, c.key]))}
           onCopy={() => {
@@ -1121,14 +1181,6 @@ export function StepCategories(props: StepProps) {
         />
       ))}
       <Note testID="categories-error" text={errors.categories ?? null} tone="live" />
-      <Button
-        testID="category-add"
-        label={oc.categories.add}
-        icon="plus"
-        variant="secondary"
-        fullWidth
-        onPress={() => setSheet({ mode: 'add' })}
-      />
       <Text variant="meta" tone="muted">
         {oc.categories.eligibilityNote}
       </Text>
@@ -1260,7 +1312,6 @@ export function StepFormat({ draft, update, errors }: StepProps) {
   const f = oc.format;
   const { format, rules } = draft;
   const league = draft.type === 'league';
-  const stages = league ? (['rr', 'rr_playoffs'] as const) : (['rr', 'ko', 'groups'] as const);
   const setFormat = (patch: Partial<WizardDraft['format']>) =>
     update((x) => ({ ...x, format: { ...x.format, ...patch } }));
   const setRules = (patch: Partial<WizardDraft['rules']>) =>
@@ -1297,39 +1348,83 @@ export function StepFormat({ draft, update, errors }: StepProps) {
       const { decidingTarget: _old, ...rest } = x.rules;
       return { ...x, rules: value > 0 ? { ...rest, decidingTarget: value } : rest };
     });
+  const e = easy.format;
+  const on = league ? [] : draft.categories.filter((c) => c.isOffered);
+  // One format of the library on every category replaces the stage; categories with formats of their own do not use it.
+  const allOwn = on.length > 0 && on.every((c) => c.formatId);
+  const used = allOwn && on.every((c) => c.formatId === on[0]?.formatId) ? (on[0]?.formatId ?? null) : null;
+  const base = finalRules(draft, null);
+  const others = CATEGORY_FORMATS.filter((x) => !['round_robin', 'single_elim', 'pools_single_elim'].includes(x.id)).length;
+  const setStage = (stage: 'rr' | 'ko' | 'groups') =>
+    update((x) => ({ ...x, format: { ...x.format, stage }, categories: used ? x.categories.map((c) => (c.isOffered ? { ...c, formatId: null, rounds: '' } : c)) : x.categories }));
+  const ownScoring = on.filter((c) => c.override !== null).map((c) => c.name);
+  const extras = [
+    format.stage === 'groups' && format.wildcards ? groupsLine(format.groupCount, format.qualifiersPerGroup, format.wildcards) : null,
+    knockout && !planned ? `${f.thirdPlace}: ${f.thirdPlaceOptions[draft.thirdPlace].toLowerCase()}` : null,
+  ].filter(Boolean);
+  const pointsSummary =
+    league && draft.league
+      ? [perMatch ? easy.league.pointsMatch(draft.league.matchWin) : easy.league.pointsTie(format.pointsPerWin), ...easy.league.extras(draft.league.sweepBonus, draft.league.trump, draft.league.mixedAdvantage)].join(', ')
+      : e.pointsLine(format.pointsPerWin);
   return (
     <View className="gap-4" testID="step-format">
       {league ? (
         <LeagueStructure draft={draft} update={update} errors={errors} />
       ) : (
-        <View className="gap-1.5">
-          <Label text={f.stage} />
-          <Seg
-            testID="format-stage"
-            accessibilityLabel={f.stage}
-            value={format.stage}
-            onChange={(stage) => setFormat({ stage })}
-            options={stages.map((s) => ({ value: s, label: f.stages[s] }))}
-          />
+        <View className="gap-2">
+          <LabelWithInfo id="format-stage" label={e.how}>
+            <Label text={e.how} />
+          </LabelWithInfo>
+          <View role="radiogroup" accessibilityLabel={e.how} testID="format-stage" className="gap-2 md:flex-row">
+            {(['groups', 'ko', 'rr'] as const).map((s) => {
+              const selected = !allOwn && format.stage === s;
+              return (
+                <Pressable
+                  key={s}
+                  testID={`format-stage-${s}`}
+                  role="radio"
+                  aria-checked={selected}
+                  accessibilityLabel={`${f.stages[s]}. ${e.stages[s]}`}
+                  onPress={() => setStage(s)}
+                  className={cx('min-h-touch rounded-tile border-control p-3.5 md:flex-1', selected ? 'border-text bg-surface' : 'border-line bg-bg')}
+                >
+                  <View className="flex-row items-center justify-between gap-2">
+                    <Text variant="body-strong" className="min-w-0 flex-1">
+                      {f.stages[s]}
+                    </Text>
+                    {selected ? <Icon name="tick" size={18} tone="ok" /> : null}
+                  </View>
+                  <Text variant="body-sm" tone="muted">
+                    {e.stages[s]}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
       )}
-      {format.stage === 'groups' && !league ? (
+      {format.stage === 'groups' && !league && !allOwn ? (
         <View className="flex-row flex-wrap gap-3" testID="format-groups-row">
           <TypedNumber testID="format-groups" label={f.groups} value={format.groupCount} picks={[1, 2, 3, 4, 8]} min={1} max={32} onChange={(groupCount) => setFormat({ groupCount })} />
           <TypedNumber testID="format-top" label={f.qualifiers} value={format.qualifiersPerGroup} picks={[1, 2, 4]} min={1} max={16} onChange={(qualifiersPerGroup) => setFormat({ qualifiersPerGroup })} />
-          <TypedNumber testID="format-wildcards" label={b.draw.wildcards} value={format.wildcards ?? 0} picks={[0, 2]} min={0} max={32} onChange={(wildcards) => setFormat({ wildcards })} />
         </View>
       ) : null}
-      {format.stage === 'groups' && !league ? (
+      {format.stage === 'groups' && !league && !allOwn ? (
         <Text variant="meta" tone="muted" testID="format-groups-line">
-          {`${groupsLine(format.groupCount, format.qualifiersPerGroup, format.wildcards ?? 0)}. ${b.draw.wildcardsHint}`}
+          {`${groupsLine(format.groupCount, format.qualifiersPerGroup, format.wildcards ?? 0)}.`}
         </Text>
       ) : null}
       <Note testID="format-groups-error" text={errors.groups ?? null} tone="live" />
-      {league ? null : <FormatGallery draft={draft} update={update} />}
+      {on.length > 0 ? (
+        <View className="border-b border-line-soft">
+          <Fold testID="format-other-fold" title={e.other} summary={used ? e.otherOn(formatCopy[used].name) : e.otherNone(others)}>
+            <FormatGallery draft={draft} update={update} />
+          </Fold>
+        </View>
+      ) : null}
+      <Heading title={e.scoring} />
       {prof.hasSideout ? (
         <View className="gap-1.5">
-          <Label text={f.scoring} />
           <Seg
             testID="format-scoring"
             accessibilityLabel={f.scoring}
@@ -1340,6 +1435,9 @@ export function StepFormat({ draft, update, errors }: StepProps) {
               label: f.scoringNames[v],
             }))}
           />
+          <Text variant="body-sm" tone="muted">
+            {e.scoringHelp[rules.scoring]}
+          </Text>
         </View>
       ) : null}
       {sb.scoreUnitNote(sport) ? (
@@ -1369,6 +1467,33 @@ export function StepFormat({ draft, update, errors }: StepProps) {
           format={(n) => sb.bestOfOption(sport, n)}
           onChange={(bestOf) => setRules({ bestOf })}
         />
+      </View>
+      <Text variant="body-sm" testID="format-reads">
+        {e.reads(scoringText(base, sport))}
+      </Text>
+      <Heading title={e.time} />
+      <View className="flex-row flex-wrap gap-3">
+        <TypedNumber
+          testID="format-length"
+          label={f.matchLength}
+          value={format.matchMinutes}
+          picks={pickleball ? [15, 20, 30, 40] : prof.unit === 'games' ? [45, 60, 90, 120] : [20, 30, 40, 60]}
+          min={10}
+          max={120}
+          onChange={(matchMinutes) => setFormat({ matchMinutes })}
+        />
+        <TypedClock
+          testID="format-first-match"
+          label={f.firstMatch}
+          hint={f.firstMatchHint}
+          value={format.firstMatchTime}
+          picks={['07:00', '09:00', '17:00', '19:00']}
+          onChange={(firstMatchTime) => setFormat({ firstMatchTime })}
+        />
+      </View>
+      <MoreOptions testID="format-more">
+        <Fold testID="format-ends-fold" title={e.ends} summary={[draft.golden && prof.golden !== 'none' ? sb.golden(sport) : e.winBy(rules.winBy), e.timeouts(rules.timeoutsPerGame)].join(', ')}>
+          <View className="flex-row">
         {prof.unit === 'points' && !draft.golden ? (
           <TypedNumber
             testID="format-winby-n"
@@ -1381,7 +1506,7 @@ export function StepFormat({ draft, update, errors }: StepProps) {
             onChange={(winBy) => setRules({ winBy })}
           />
         ) : null}
-      </View>
+          </View>
       {prof.decidingTargets.length > 0 && rules.bestOf > 1 ? (
         <View className="gap-1.5">
           <View className="flex-row">
@@ -1453,6 +1578,44 @@ export function StepFormat({ draft, update, errors }: StepProps) {
           {sb.timeoutsNote(sport)}
         </Text>
       </View>
+        </Fold>
+        {rounds.length > 0 ? (
+          <Fold testID="format-rounds" title={e.rounds} summary={roundLines(base, leagueRounds, sport).map((l) => `${l.label}: ${l.text}`).join('. ') || e.roundsNone}>
+            <RoundScoring testID="format-round" rounds={rounds} base={finalRules(draft, null)} value={leagueRounds} sport={sport} onChange={setRounds} />
+          </Fold>
+        ) : null}
+        {on.length > 1 ? (
+          <Fold testID="format-overrides" title={e.own} summary={ownScoring.join(', ') || e.ownNone}>
+          {draft.categories
+            .filter((c) => c.isOffered)
+            .map((c) => (
+              <OverrideRow
+                key={c.key}
+                c={c}
+                sport={sport}
+                base={{ scoring: rules.scoring, target: rules.target, bestOf: rules.bestOf }}
+                onChange={(override) =>
+                  update((x) => ({
+                    ...x,
+                    categories: x.categories.map((y) => (y.key === c.key ? { ...y, override } : y)),
+                  }))
+                }
+              />
+            ))}
+          </Fold>
+        ) : null}
+        {!league && !allOwn && knockout ? (
+          <Fold testID="format-extra-fold" title={e.extra} summary={extras.join('. ')} hasError={(format.wildcards ?? 0) > format.groupCount && !!errors.groups}>
+            {format.stage === 'groups' ? (
+              <View className="gap-1.5">
+                <View className="flex-row">
+                  <TypedNumber testID="format-wildcards" label={b.draw.wildcards} value={format.wildcards ?? 0} picks={[0, 2]} min={0} max={32} onChange={(wildcards) => setFormat({ wildcards })} />
+                </View>
+                <Text variant="meta" tone="muted">
+                  {b.draw.wildcardsHint}
+                </Text>
+              </View>
+            ) : null}
       {knockout && !planned ? (
         <View className="gap-1.5">
           <Label text={f.thirdPlace} />
@@ -1468,16 +1631,29 @@ export function StepFormat({ draft, update, errors }: StepProps) {
           />
         </View>
       ) : null}
-      <View className="flex-row flex-wrap gap-3">
-        <TypedNumber
-          testID="format-length"
-          label={f.matchLength}
-          value={format.matchMinutes}
-          picks={pickleball ? [15, 20, 30, 40] : prof.unit === 'games' ? [45, 60, 90, 120] : [20, 30, 40, 60]}
-          min={10}
-          max={120}
-          onChange={(matchMinutes) => setFormat({ matchMinutes })}
-        />
+          </Fold>
+        ) : null}
+        {league && knockout && !planned ? (
+          <Fold testID="format-extra-fold" title={f.thirdPlace} summary={f.thirdPlaceOptions[draft.thirdPlace]}>
+      {knockout && !planned ? (
+        <View className="gap-1.5">
+          <Label text={f.thirdPlace} />
+          <Seg
+            testID="format-third"
+            accessibilityLabel={f.thirdPlace}
+            value={draft.thirdPlace}
+            onChange={(thirdPlace) => update((x) => ({ ...x, thirdPlace }))}
+            options={(['none', 'match', 'consolation'] as const).map((v) => ({
+              value: v,
+              label: f.thirdPlaceOptions[v],
+            }))}
+          />
+        </View>
+      ) : null}
+          </Fold>
+        ) : null}
+        <Fold testID="format-points-fold" title={league ? easy.league.points : e.points} summary={pointsSummary}>
+          <View className="flex-row">
         {perMatch ? null : (
           <TypedNumber
             testID="format-points"
@@ -1489,16 +1665,20 @@ export function StepFormat({ draft, update, errors }: StepProps) {
             onChange={(pointsPerWin) => setFormat({ pointsPerWin })}
           />
         )}
+          </View>
+          {league ? <LeaguePoints draft={draft} update={update} /> : null}
+      <View testID="format-tiebreak" className="flex-row gap-2.5 bg-sunken p-3.5">
+        <Icon name="info" size={18} tone="muted" />
+        <View className="min-w-0 flex-1">
+          <Text variant="label-strong">{f.tieBreakTitle}</Text>
+          <Text variant="body-sm" className="mt-1 leading-[20px]">
+            {league && draft.league ? leagueRules.levelLine[draft.league.tieBreaks] : f.tieBreak}
+          </Text>
+        </View>
       </View>
-      <View className="flex-row flex-wrap gap-3">
-        <TypedClock
-          testID="format-first-match"
-          label={f.firstMatch}
-          hint={f.firstMatchHint}
-          value={format.firstMatchTime}
-          picks={['07:00', '09:00', '17:00', '19:00']}
-          onChange={(firstMatchTime) => setFormat({ firstMatchTime })}
-        />
+        </Fold>
+        <Fold testID="format-day-fold" title={e.day} summary={e.dayLine(clock(format.dayEndsAt ?? (league ? '22:00' : '21:00')), format.walkoverAfterMinutes, draft.restMinutes)} hasError={!!errors.restMinutes}>
+          <View className="flex-row flex-wrap gap-3">
         <TypedNumber
           testID="format-walkover"
           label={f.walkover}
@@ -1517,7 +1697,7 @@ export function StepFormat({ draft, update, errors }: StepProps) {
           picks={['18:00', '21:00', '22:00', '23:30']}
           onChange={(dayEndsAt) => setFormat({ dayEndsAt })}
         />
-      </View>
+          </View>
       <Field
         testID="format-rest"
         label={f.rest}
@@ -1529,49 +1709,9 @@ export function StepFormat({ draft, update, errors }: StepProps) {
         keyboardType="number-pad"
         maxLength={4}
       />
-      {rounds.length > 0 ? (
-        <View testID="format-rounds">
-          <Heading title={b.rounds.title} />
-          <Text variant="body-sm" tone="muted" className="mb-2">
-            {b.rounds.intro}
-          </Text>
-          <RoundScoring testID="format-round" rounds={rounds} base={finalRules(draft, null)} value={leagueRounds} sport={sport} onChange={setRounds} />
-        </View>
-      ) : null}
-      {!league && draft.categories.some((c) => c.isOffered) ? (
-        <View testID="format-overrides">
-          <Heading title={f.overrides} />
-          <Text variant="body-sm" tone="muted" className="mb-1">
-            {f.overridesIntro}
-          </Text>
-          {draft.categories
-            .filter((c) => c.isOffered)
-            .map((c) => (
-              <OverrideRow
-                key={c.key}
-                c={c}
-                sport={sport}
-                base={{ scoring: rules.scoring, target: rules.target, bestOf: rules.bestOf }}
-                onChange={(override) =>
-                  update((x) => ({
-                    ...x,
-                    categories: x.categories.map((y) => (y.key === c.key ? { ...y, override } : y)),
-                  }))
-                }
-              />
-            ))}
-        </View>
-      ) : null}
-      <View testID="format-tiebreak" className="flex-row gap-2.5 bg-sunken p-3.5">
-        <Icon name="info" size={18} tone="muted" />
-        <View className="min-w-0 flex-1">
-          <Text variant="label-strong">{f.tieBreakTitle}</Text>
-          <Text variant="body-sm" className="mt-1 leading-[20px]">
-            {league && draft.league ? leagueRules.levelLine[draft.league.tieBreaks] : f.tieBreak}
-          </Text>
-        </View>
-      </View>
-      <StructurePreview draft={draft} />
+        </Fold>
+        <StructurePreview draft={draft} />
+      </MoreOptions>
     </View>
   );
 }

@@ -358,8 +358,28 @@ describe('the mock adapter: every response', () => {
     expect((await must(api.players.confirmMobileChange({ requestId: change.id, code: changeCode }))).contact.mobile).toBe('+919876543219');
     await controls.clock.advance(MINUTE);
 
+    // Production: a second chance, once the groups are over (after everything else: it moves the clock).
+    await mock.organiser();
+    const bash = draft({ clientId: 'wizard-second-1', name: 'Bounty Night' });
+    const night = await must(api.tournaments.create({ ...bash, format: { ...bash.format, stage: 'groups' }, categories: bash.categories.map((c) => ({ ...c, bounties: { group: 25_000 }, reEntry: { places: 2, feePaise: 0, groupCount: 0 } })) }));
+    const nightCategory = night.categories[0]?.id ?? '';
+    const people = Array.from({ length: 8 }, (_, i) => [`Bounty ${'ABCDEFGH'[i]}`, `+91987650077${i}`] as [string, string]);
+    await accounts(api, people);
+    for (let i = 0; i < 8; i += 2) await must(api.entries.addAtDesk({ tournamentId: night.id, categoryId: nightCategory, players: people.slice(i, i + 2).map(([name, mobile]) => ({ name, mobile })), teamName: null, isPaidAtDesk: true }));
+    await must(api.tournaments.setEntriesClosed({ tournamentId: night.id, isClosed: true }));
+    await must(api.draw.generate({ categoryId: nightCategory, groupCount: 1, qualifiersPerGroup: 2 }));
+    await must(api.draw.confirm({ categoryId: nightCategory }));
+    await must(api.schedule.build({ tournamentId: night.id, firstMatchTime: '09:00', matchMinutes: 30 }));
+    await must(api.schedule.publish({ tournamentId: night.id }));
+    await controls.clock.set('2026-10-12T16:00:00.000Z');
+    await mock.organiser();
+    for (const m of (await must(api.matches.list({ tournamentId: night.id, limit: 100 }))).items.filter((x) => x.round.kind === 'group')) await must(api.matches.awardWalkover({ matchId: m.id, winner: 0, reason: 'Test result' }));
+    const back = await must(api.draw.getSecondChance({ categoryId: nightCategory }));
+    expect(back).toMatchObject({ isReady: true, madeCategoryId: null });
+    expect((await must(api.draw.makeSecondChance({ categoryId: nightCategory, entryIds: back.candidates.map((c) => c.entryId) }))).matchCount).toBe(1);
+
     expect(misfits).toEqual([]);
     expect([...specs.keys()].filter((id) => !succeeded.has(id))).toEqual([]);
-    expect(specs.size).toBe(169);
+    expect(specs.size).toBe(171);
   });
 });

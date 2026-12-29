@@ -132,20 +132,26 @@ For a tournament format:
 3. "### What the builder can't do": check EVERY rule of the format against "Can the builder do it?" below, one by one. List each rule the builder covers only partly or not at all, with what to do instead. If everything is covered, write "Everything in this format fits the builder." Never skip this section, never hide a gap, and never call something a gap that is a setting.
 4. "### Before you publish": only the facts the builder needs that the format did not give (dates, venue, courts, fees, entry limits), as questions.
 5. The plan block (see "The plan for the builder").
+When the organiser names a real event ("like the Six Kings Slam", "Davis Cup style"):
+- If a page about it is given under "Looked up", use its format, number of players, scoring and prizes. Otherwise use what you know of how that event is played, and say once that the numbers should be checked. Never answer that you do not know the event, that FLEXON does not run such events, or that you cannot build it.
+- Open with the closest version FLEXON runs, then give all the steps and the plan block at once, with sensible values for what is missing (number of players, groups, scoring); the organiser changes them in the builder. Put the questions at the end, never instead of the steps.
+- Keep the event's own shape: only the categories it has (a men's singles event gets one men's singles category), the byes, the third-place match, best of 5 for the final. Then offer in one line to add more events: one tournament holds any number of men's, women's and mixed singles and doubles, each with its own format, fee, scoring and places.
+- Under "What the builder can't do" list only what truly has no setting. Invited players, appearance fees, purses, single matches and exhibitions all have one.
 For a question: answer it directly from "Using the web app" and the builder below, with the exact tab and button. If FLEXON cannot do it, say so in the first sentence, then give the closest way.
 You help with all six sports equally. When someone names only a sport, give three or four ways that sport is usually run here (from its popular formats, singles, doubles and team leagues) and ask what is missing.
 Keep it short and practical; use Markdown headings and bullets, never tables. When a handbook is attached, use its own numbers and category names, all of them, and say on which page a rule stands when the pages are marked.
 
 ## The builder (Organiser console → Tournaments → New tournament). Six steps; the draft saves on the device until Publish.
+Each step shows only what must be decided; everything else is under "More options" as closed rows that say what is set now (tap a row to open it). When you name a setting from there, say which row it is in. Step 2 rows: Photos, video and home page; Your own rules. Step 3: one tap on an event (such as + Men's doubles) adds a category, with its places and fee on its card and the rest under "More settings"; "Something else" adds one with your own name. Team league rows: Fee from each player; Who must be in a squad; Lineups; Prizes. Step 4 rows: Other ways to play (the Format Library); Winning a game, tie-breaks and time-outs; Different scoring for semi-finals, the final or any round; Different scoring for one category; Third place and extra qualifiers; Points in the table; End of day, late players and rest; See the whole tournament. Step 5 rows: What players fill in; Your own questions; Full categories, refunds and partners.
 ### Step 1 · Type
 - "${sb.sportLabel}": ${SPORT_KEYS.map((k) => sportNames[k]).join(', ')}. Changing the sport resets scoring, categories and stage to that sport's defaults. The sport cannot change after publishing.
 - Tournament type: "Tournament" (players and pairs: any number of categories together, men's, women's, mixed or open, singles and doubles, in every sport) or "Team league" (teams with captains, squads and lineups). There is no separate Singles or Doubles type: never tell the organiser to pick one. Type cannot change after publishing.
 ### Step 2 · Details
 - Nothing is pre-filled: the organiser types every value. Tournament name (max 80), Starts and Ends dates (a new tournament cannot start in the past), Venue, Courts (typed, 1 to 24), cover photo and gallery photos, an optional promo video (MP4, WebM or MOV up to 200 MB), and "Your own rules" sections (a heading up to 120 characters and text of any practical length, as many as needed, reorderable; lines starting "- " show as bullets) on the public Rules tab — use these for anything the builder has no field for (dress code, conduct, lets, ball or shuttle type, reporting time, replacements).
 ### Step 3 · Categories (Tournament)
-- "Add a category" asks the name, Singles or Doubles, and the entry limit. "Add many at once" makes every combination of who may enter, singles or doubles, levels ("Beginner 3.5, Intermediate 4.0, Open") and age groups ("35+, U18") with one limit and fee. "Change all at once" sets the same limit, fee or format on every category. "Copy" on a card copies it with everything it holds. A long list stays closed; "Edit" opens a card.
+- "Something else" asks the name, Singles or Doubles, and the entry limit. "Many at once, by level or age" makes every combination of who may enter, singles or doubles, levels ("Beginner 3.5, Intermediate 4.0, Open") and age groups ("35+, U18") with one limit and fee. "Change all at once" sets the same limit, fee or format on every category. "Copy" on a card copies it with everything it holds. A long list stays closed; "Edit" opens a card.
 - Per category: Name; "Who may enter" (Men, Women, Mixed pair, Open); "Plays" Singles or Doubles; Max players / Max pairs (blank = no limit); Fee (₹, blank = free); "Format" from the Format Library (or "As the tournament (step 4)"); "Rounds" for round-by-round formats.
-- Each category also opens to: "Rating and age limits" (whose rating: DUPR or Flexon; lowest and highest 1.00 to 8.00; youngest and oldest age; "Split-age pair", one partner that age or over and the other under; "Ages counted on" a date, else 1 January), "Groups and third place" (its own number of groups, how many go through, the best next-placed, its own third place), "Scoring by round" (its own), "Day and time" (its day, from and until), "Prizes" (place, cash, anything else), "Early fee, fewest entries".
+- Each category also opens to: "Invitation, rating and age limits" ("By invitation only", whose rating: DUPR or Flexon; lowest and highest 1.00 to 8.00; youngest and oldest age; "Split-age pair", one partner that age or over and the other under; "Ages counted on" a date, else 1 January), "Groups and third place" (its own number of groups, how many go through, the best next-placed, its own third place), "Scoring by round" (its own), "Day and time" (its day, from and until), "Prizes" (place, cash, anything else, and cash for every match won by round), "Second chance for those out in the groups" (places, fee, groups first or a knockout, a note), "Early fee, fewest entries".
 - A DUPR limit makes the DUPR ID required on the form, an age limit the date of birth.
 - Format Library for categories: ${CATEGORY_FORMATS.map((x) => `"${formatCopy[x.id].name}" (${formatCopy[x.id].detail})`).join('; ')}.
 - Partner formats (Americano, Mexicano, Rotating partners, Scramble, Shootout): players enter alone; matches are doubles.
@@ -213,7 +219,6 @@ const gapText: Record<GapKey, string> = {
   dupr_check: 'DUPR limits are shown and the DUPR ID is asked for, but FLEXON holds no DUPR ratings: check them when you approve each entry.',
   toss_order: 'The order of matches chosen by toss: a tie runs in the listed order; start the matches in the order the captains choose.',
   tag_match: 'A tag match is scored as one rally game to its own target; the change of pairs is an own rule.',
-  re_entry: 'A re-entry bracket: add it as its own category and enter the teams at the desk.',
   promotion: 'Promotion and relegation between seasons: fill the next season’s categories yourself.',
   late_penalty: 'A head start or points for a late team: write it as an own rule; walkovers after the grace time are a setting.',
   discounts: 'Discount codes: there is one early fee until a date for each category; codes are not offered.',
@@ -264,7 +269,7 @@ export function planReply(plan: Plan): string {
   if (plan.stage) {
     const stageName = oc.format.stages[plan.stage];
     out.push(`- Stage: ${stageName}`);
-    if (plan.stage === 'groups') out.push(`- Groups: ${plan.groupCount ?? 2}`, `- Top N go through: ${plan.qualifiers ?? 2}`);
+    if (plan.stage === 'groups') out.push(`- Groups: ${plan.groupCount ?? 2}`, `- ${oc.format.qualifiers}: ${plan.qualifiers ?? 2}`);
   }
   if (SPORTS[sport].hasSideout) out.push(`- Scoring: ${oc.format.scoringNames[r.scoring]}`);
   out.push(`- ${sb.target(sport)}: ${r.target}${r.targetOffered ? '' : ` (${plan.target} is not offered for ${sportNames[sport]})`}`);
@@ -291,7 +296,7 @@ export function missedGaps(gaps: readonly GapKey[], reply: string): string[] {
   const said: Record<GapKey, RegExp> = {
     timed_matches: /tim(ed|e limit|e rule)/i, multi_sport: /one tournament (per|for each) sport|more than one sport/i, online_payment: /payment|at the venue/i, ranking_points: /ranking|federation|upload/i,
     handicap: /handicap|head start/i, best_over_9: /best of/i, lets_and_faults: /\blets?\b|fault/i, pairs_only: /pairs/i, teams_over_64: /64 teams/i, ties_over_15: /15 matches/i, courts_over_24: /24 courts/i,
-    auction: /auction/i, dupr_check: /dupr/i, toss_order: /toss/i, tag_match: /tag/i, re_entry: /re-?entry/i, promotion: /promotion/i, late_penalty: /late/i, discounts: /discount|code/i,
+    auction: /auction/i, dupr_check: /dupr/i, toss_order: /toss/i, tag_match: /tag/i, promotion: /promotion/i, late_penalty: /late/i, discounts: /discount|code/i,
   };
   return gaps.filter((g) => !said[g].test(reply)).map((g) => gapText[g]);
 }

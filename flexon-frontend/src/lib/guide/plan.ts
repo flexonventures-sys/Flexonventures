@@ -77,7 +77,7 @@ export function repairPlan(plan: BuilderPlan, given: string, reading: Plan): Bui
 }
 
 /** Settings a model may still list as gaps, by the words its line opens with. */
-const IS_SETTING = /\btrump\b|\bclose[\s-]loss|\bsweep\b|\bmixed (?:doubles |pair )?(?:advantage|head start)|\bscoring by round|\bdifferent scoring|\bwild\s?cards?\b|\bbest (?:third|next)|\bthird[\s-]place|\bsplit[\s-]age|\bearly[\s-](?:bird|fee)|\bsuper (?:8|12)\b|\bsecond group stage/i;
+const IS_SETTING = /\btrump\b|\bclose[\s-]loss|\bsweep\b|\bmixed (?:doubles |pair )?(?:advantage|head start)|\bscoring by round|\bdifferent scoring|\bwild\s?cards?\b|\bbest (?:third|next)|\bthird[\s-]place|\bsplit[\s-]age|\bearly[\s-](?:bird|fee)|\bsuper (?:8|12)\b|\bsecond group stage|\bre-?entry|\bsecond[\s-]chance|\bbount(?:y|ies)|\binvit|\bappearance (?:fee|money)|\bpurse|\bwinner[\s-]takes?[\s-]all|\bexhibition|\bsingle match|\bprize line/i;
 
 /** The reply with the lines under "What the builder can't do" that name a setting it does have taken out. */
 export function dropFalseGaps(text: string): string {

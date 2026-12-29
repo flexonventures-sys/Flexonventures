@@ -706,8 +706,8 @@ const rowOf = (c: TournamentView['categories'][number]): CategoryRow => ({
 
 /** The settings of a category this sheet does not show. */
 function keptFields(c: TournamentView['categories'][number]) {
-  const { groupCount, qualifiersPerGroup, wildcards, thirdPlace, stageRules, ratingFloor, ratingSource, ageOn, pairAge, minEntries, prizes, playsOn, startsAt, endsAt, earlyFee } = c;
-  return { groupCount, qualifiersPerGroup, wildcards, thirdPlace, stageRules, ratingFloor, ratingSource, ageOn, pairAge, minEntries, prizes, playsOn, startsAt, endsAt, earlyFee };
+  const { groupCount, qualifiersPerGroup, wildcards, thirdPlace, stageRules, ratingFloor, ratingSource, ageOn, pairAge, minEntries, prizes, bounties, reEntry, reEntryOf, isInvitational, playsOn, startsAt, endsAt, earlyFee } = c;
+  return { groupCount, qualifiersPerGroup, wildcards, thirdPlace, stageRules, ratingFloor, ratingSource, ageOn, pairAge, minEntries, prizes, bounties, reEntry, reEntryOf, isInvitational, playsOn, startsAt, endsAt, earlyFee };
 }
 
 function rowErrors(rows: readonly CategoryRow[]): Record<string, string> {

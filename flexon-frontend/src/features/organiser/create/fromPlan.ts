@@ -35,7 +35,7 @@ function roundsOf(rounds: BuilderPlan['roundScoring'], sport: SportKey): StageRu
   return Object.keys(out).length > 0 ? out : null;
 }
 
-const prizesOf = (prizes: PlanCategory['prizes']): CategoryItem['prizes'] => (prizes ?? []).map((p) => ({ place: p.place, amount: str(p.amount), note: p.note ?? '' }));
+const prizesOf = (prizes: PlanCategory['prizes']): CategoryItem['prizes'] => (prizes ?? []).map((p) => ({ place: p.place, amount: str(p.amount || null), note: p.note ?? '' }));
 
 function categoryOf(c: PlanCategory, d: WizardDraft, index: number): CategoryItem {
   const pairsOnly = !sportOf(d.sport).hasSingles;
@@ -70,6 +70,9 @@ function categoryOf(c: PlanCategory, d: WizardDraft, index: number): CategoryIte
       earlyFee: has(c.earlyFee) && c.earlyUntil ? String(c.earlyFee) : '',
       earlyUntil: has(c.earlyFee) && c.earlyUntil ? c.earlyUntil : '',
       prizes: prizesOf(c.prizes),
+      invited: c.invited ?? false,
+      bounties: Object.fromEntries(Object.entries(c.winCash ?? {}).flatMap(([k, v]) => (v ? [[k, String(v)]] : []))),
+      reEntry: c.secondChance && (c.secondChance.places || c.secondChance.fee) ? { places: str(c.secondChance.places) || '8', fee: str(has(c.secondChance.fee) ? c.secondChance.fee || null : c.fee), groups: str(c.secondChance.groups) || '0', note: c.secondChance.note ?? '' } : null,
       override: differs ? { scoring: sportOf(d.sport).hasSideout ? (s?.type ?? d.rules.scoring) : d.rules.scoring, target: s?.target ?? d.rules.target, bestOf: s?.bestOf ?? d.rules.bestOf } : null,
       stageRules: roundsOf(c.roundScoring, d.sport),
     },

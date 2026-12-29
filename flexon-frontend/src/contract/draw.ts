@@ -46,6 +46,17 @@ export const NextRoundSchema = z.object({
 });
 export type NextRound = z.infer<typeof NextRoundSchema>;
 
+/** Production: a category's second chance: whether the groups are over, who may come back (best first), and the category made for it. */
+export const SecondChanceSchema = z.object({
+  categoryId: CategoryIdSchema,
+  isReady: z.boolean(),
+  madeCategoryId: CategoryIdSchema.nullable(),
+  candidates: z.array(z.object({ entryId: EntryIdSchema, name: z.string(), group: z.number().int().min(0), rank: z.number().int().min(1) })),
+});
+export type SecondChance = z.infer<typeof SecondChanceSchema>;
+export const MakeSecondChanceInputSchema = z.object({ categoryId: CategoryIdSchema, entryIds: z.array(EntryIdSchema).min(2).max(128) });
+export const SecondChanceMadeSchema = z.object({ categoryId: CategoryIdSchema, matchCount: z.number().int().min(1) });
+
 export const GenerateDrawInputSchema = DrawSchema.pick({ categoryId: true, groupCount: true, qualifiersPerGroup: true, wildcards: true, thirdPlace: true });
 /** Seed 1 first. Entries left out are drawn at random. */
 export const SetSeedsInputSchema = z.object({ categoryId: CategoryIdSchema, entryIds: z.array(EntryIdSchema) });

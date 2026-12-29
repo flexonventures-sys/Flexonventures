@@ -117,7 +117,7 @@ function Flow({ tournament: t, form, only, inviteKey }: { tournament: Tournament
   // entry photo belongs to the logged-in player), just before the entry is made.
   const [photo, setPhoto] = useState<PickedPhoto | null>(null);
 
-  const offered = t.categories.filter((c) => c.isOffered);
+  const offered = t.categories.filter((c) => c.isOffered && !c.isInvitational && !c.reEntryOf);
   const linked = offered.find((c) => c.id === only) ?? null;
   const categories = linked ? [linked] : offered;
   // A league with its own player registration: the captain's team entry does not cover them as a player.

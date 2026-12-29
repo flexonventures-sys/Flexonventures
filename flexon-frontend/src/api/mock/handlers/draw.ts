@@ -6,10 +6,12 @@ import type { BracketMatch } from '../../../contract/rules';
 import { PARTNER_FORMATS, makeGroups, nextRound, swapEntries } from '../../../lib/draw';
 import { type Ctx, audit, categoryOf, emit, entryOf, fail, isOnCourt, isOrganiser, need, nextNumber } from '../ctx';
 import { voidMatch } from '../domain/play';
+import { makeSecondChance, secondChanceOf } from '../domain/second-chance';
 import { venueInstant } from '../time';
 import { EMPTY_BRACKET, bracketOf, downstreamOf, drawOf, groupTables, playedRounds, playoffTies, roundOfSlot, stageOf, syncBracket } from '../domain/tables';
 import { entryNameById, phaseOf } from '../views';
 
+import { placeCategory } from './schedule';
 import type { Handlers } from './types';
 
 /** Others see a draw once it is confirmed; organisers see the draft too. */
@@ -191,6 +193,22 @@ export const draw: Handlers<'draw'> = {
     emit(ctx, channels.tournament(tournament.id), { type: 'schedule', tournamentId: tournament.id });
     emit(ctx, channels.tournament(tournament.id), { type: 'standings', tournamentId: tournament.id, categoryId: category.id });
     return bracketView(ctx, tournament, category);
+  },
+
+  getSecondChance: (input, ctx) => {
+    const { category, made, isReady, out } = secondChanceOf(ctx.db, input.categoryId);
+    return { categoryId: category.id, isReady, madeCategoryId: made?.id ?? null, candidates: out.map(({ entry: _entry, ...c }) => c) };
+  },
+
+  makeSecondChance: (input, ctx) => {
+    const { tournament, category } = makeSecondChance(ctx, input.categoryId, input.entryIds);
+    const matchCount = placeCategory(ctx, tournament, category);
+    tournament.updatedAt = ctx.at;
+    audit(ctx, 'draw_confirm', { tournamentId: tournament.id, after: { category: category.name, matches: matchCount } });
+    for (const type of ['draw', 'standings'] as const) emit(ctx, channels.tournament(tournament.id), { type, tournamentId: tournament.id, categoryId: category.id });
+    emit(ctx, channels.tournament(tournament.id), { type: 'schedule', tournamentId: tournament.id });
+    emit(ctx, channels.tournament(tournament.id), { type: 'updated', tournamentId: tournament.id });
+    return { categoryId: category.id, matchCount };
   },
 
   nextRound: (input, ctx) => {

@@ -228,10 +228,12 @@ export const tournaments: Handlers<'tournaments'> = {
     const tournament = tournamentOf(db, input.tournamentId);
     const kept = new Set(input.categories.flatMap((c) => c.id ?? []));
     for (const category of tournament.categories) {
-      if (!kept.has(category.id) && db.entries.some((e) => e.categoryId === category.id && !isOver(e))) fail('conflict', `${category.name} has entries and cannot be removed`, 'categories');
+      if (!kept.has(category.id) && !category.reEntryOf && db.entries.some((e) => e.categoryId === category.id && !isOver(e))) fail('conflict', `${category.name} has entries and cannot be removed`, 'categories');
     }
     let made = tournament.categories.length;
-    tournament.categories = input.categories.map((draft): Category => {
+    // A second chance is made on the Draw tab, not in the builder: an edit that does not name it leaves it alone.
+    const kept2 = tournament.categories.filter((c) => c.reEntryOf && !kept.has(c.id));
+    tournament.categories = [...input.categories.map((draft): Category => {
       const current = tournament.categories.find((c) => c.id === draft.id);
       if (draft.id && !current) fail('not_found', `There is no category ${draft.id}`);
       const rules = draft.rules ?? current?.rules ?? sportRules(tournament.sport, draft.discipline === 'singles' ? 'singles' : 'doubles');
@@ -244,7 +246,7 @@ export const tournaments: Handlers<'tournaments'> = {
         fail('conflict', `${current.name} has a draw: its format can no longer change`, 'categories');
       }
       return CategorySchema.parse({ ...draft, id: current?.id ?? `${tournament.id}-c${(made += 1)}`, tournamentId: tournament.id, isOffered: draft.isOffered ?? current?.isOffered ?? true, rules });
-    });
+    }), ...kept2];
     for (const category of tournament.categories) refreshRules(db, tournament, category);
     audit(ctx, 'tournament_edit', { tournamentId: tournament.id, after: { categories: tournament.categories.map((c) => c.name) } });
     updated(ctx, tournament);

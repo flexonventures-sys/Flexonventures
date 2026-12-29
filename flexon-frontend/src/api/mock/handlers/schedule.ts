@@ -103,6 +103,70 @@ const daysOf = (tournament: Tournament, firstMatchTime: string) =>
     };
   });
 
+/** A fixture as a match on a court. */
+const matchOf = (tournament: Tournament, fixture: Fixture, number: number, court: number, startsAt: string) =>
+  MatchSchema.parse({
+    id: `${tournament.id}-m${String(number).padStart(3, '0')}`,
+    tournamentId: tournament.id,
+    categoryId: fixture.category.id,
+    tieId: null,
+    tieMatchId: null,
+    round: fixture.round,
+    bracketMatchId: fixture.bracketMatchId,
+    court,
+    scheduledAt: startsAt,
+    status: 'scheduled',
+    sides: fixture.sides,
+    rules: fixture.rules,
+    firstServer: 0,
+    calledAt: null,
+    startedAt: null,
+    completedAt: null,
+    result: null,
+    movedFrom: null,
+    corrections: [],
+  });
+
+/**
+ * Production: puts the matches of a category made while the tournament is on (a second chance) on the first free court
+ * from now, inside the playing hours when they fit, each after the matches that feed it. Returns how many.
+ */
+export function placeCategory(ctx: Ctx, tournament: Tournament, category: Category): number {
+  const { db } = ctx;
+  const step = 5 * 60_000;
+  const length = tournament.format.matchMinutes * 60_000;
+  const busy = db.matches
+    .filter((m) => m.tournamentId === tournament.id && m.status !== 'completed')
+    .map((m) => ({ court: m.court, from: Date.parse(m.scheduledAt), people: m.sides.flatMap((s) => s.playerIds as string[]) }));
+  const days = daysOf(tournament, tournament.format.firstMatchTime).map((d) => [Date.parse(d.startsAt), Date.parse(d.endsAt)] as const);
+  const first = Math.ceil(Math.max(ctx.now, days[0]?.[0] ?? 0) / step) * step;
+  const endOf = new Map<string, number>();
+  const fixtures = fixturesOf(ctx, tournament).filter((f) => f.category.id === category.id);
+  let number = db.matches.filter((m) => m.tournamentId === tournament.id).length;
+  for (const fixture of fixtures) {
+    const people = fixture.sides.flatMap((s) => s.playerIds as string[]);
+    const from = Math.max(first, ...(fixture.after ?? []).map((id) => endOf.get(id) ?? first));
+    const freeCourt = (at: number) => {
+      const same = busy.filter((b) => b.from < at + length && at < b.from + length);
+      if (same.some((b) => b.people.some((p) => people.includes(p)))) return null;
+      return Array.from({ length: Math.max(1, tournament.courtCount) }, (_, i) => i + 1).find((court) => !same.some((b) => b.court === court)) ?? null;
+    };
+    const search = (allowed: (at: number) => boolean) => {
+      for (let at = from; at < from + 7 * 24 * 3_600_000; at += step) {
+        const court = allowed(at) ? freeCourt(at) : null;
+        if (court !== null) return { at, court };
+      }
+      return null;
+    };
+    const place = search((at) => days.some(([a, z]) => at >= a && at + length <= z)) ?? search(() => true) ?? { at: from, court: 1 };
+    db.matches.push(matchOf(tournament, fixture, (number += 1), place.court, iso(place.at)));
+    busy.push({ court: place.court, from: place.at, people });
+    endOf.set(fixture.id, place.at + length);
+  }
+  syncBracket(ctx, category.id);
+  return fixtures.length;
+}
+
 /** The clashes that stop a schedule from being published: a court or a person in two places at once. */
 const blocking = (draft: Draft) => findClashes(draft.slots, { minRestMinutes: draft.minRestMinutes }).find((c) => c.type === 'court' || c.type === 'participant');
 
@@ -155,29 +219,7 @@ export const schedule: Handlers<'schedule'> = {
       let number = db.matches.filter((m) => m.tournamentId === tournament.id).length;
       for (const slot of [...draft.slots].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt) || a.court - b.court)) {
         const fixture = need(fixtures.find((f) => f.id === slot.fixtureId), `match ${slot.fixtureId}`);
-        db.matches.push(
-          MatchSchema.parse({
-            id: `${tournament.id}-m${String((number += 1)).padStart(3, '0')}`,
-            tournamentId: tournament.id,
-            categoryId: fixture.category.id,
-            tieId: null,
-            tieMatchId: null,
-            round: fixture.round,
-            bracketMatchId: fixture.bracketMatchId,
-            court: slot.court,
-            scheduledAt: slot.startsAt,
-            status: 'scheduled',
-            sides: fixture.sides,
-            rules: fixture.rules,
-            firstServer: 0,
-            calledAt: null,
-            startedAt: null,
-            completedAt: null,
-            result: null,
-            movedFrom: null,
-            corrections: [],
-          }),
-        );
+        db.matches.push(matchOf(tournament, fixture, (number += 1), slot.court, slot.startsAt));
       }
       delete db.runtime.scheduleDrafts[tournament.id];
       for (const category of tournament.categories) syncBracket(ctx, category.id);

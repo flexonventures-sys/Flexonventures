@@ -13,12 +13,14 @@ import { groupName, leagueRules, leagueUi, leagueWizard, planName, pointsLine, t
 import { oc } from '@/copy/organiser-create';
 import { sportNames } from '@/copy/sports';
 import { builder } from '@/copy/builder';
+import { secondChance } from '@/copy/second-chance';
+import { easy } from '@/copy/builder-easy';
 import { clock, roundLines } from '@/copy/category';
 import { formatCopy } from '@/copy/formats';
 import { ivAi } from '@/copy/iv-ai';
 import { builderInfo } from '@/copy/organiser-create-info';
 import { formatDate, formatDateRange } from '@/lib/format';
-import { Button, Icon, InfoProvider, Sheet, Steps, Text, TextLink, TournamentTile, WithInfo, cx } from '@/ui';
+import { Button, Icon, InfoProvider, Sheet, Steps, Text, TextLink, TournamentTile, cx } from '@/ui';
 
 import {
   draftPayload,
@@ -164,11 +166,11 @@ function StepReview({ draft, go }: { draft: WizardDraft; go: (step: number) => v
           const line = r.category(
             c.name,
             c.limit.trim() ? `${c.limit} ${unitWord(c.feeUnit)}` : `${unitWord(c.feeUnit)}: ${oc.categories.noLimit.toLowerCase()}`,
-            feeText(Number(c.fee) * 100, c.feeUnit).replace(/ per \w+$/, ''),
+            Number(c.fee) > 0 ? feeText(Number(c.fee) * 100, c.feeUnit).replace(/ per \w+$/, '') : easy.categories.free,
           );
           // Everything the handbook fields hold, each in one phrase; nothing for what is left as the tournament's.
           const own = handbookSummary(c, draft, finalRules(draft, c.override));
-          const set = (['who', 'draw', 'session', 'rounds', 'prizes', 'money'] as const).flatMap((f) => (own[f] === builder.category.none[f] ? [] : [f === 'prizes' ? `${builder.category.sections.prizes}: ${own[f]}` : own[f]]));
+          const set = (['who', 'draw', 'session', 'rounds', 'prizes', 'second', 'money'] as const).flatMap((f) => (own[f] === builder.category.none[f] ? [] : [f === 'prizes' ? `${builder.category.sections.prizes}: ${own[f]}` : f === 'second' ? `${secondChance.title}: ${own[f]}` : own[f]]));
           // Its own format from the Format Library, with the rounds when they are set.
           const format = c.formatId ? r.categoryFormat(formatCopy[c.formatId].name, c.rounds.trim() ? Number(c.rounds) : null) : null;
           return [line, format, ...set].filter(Boolean).join('. ');
@@ -450,6 +452,7 @@ export function WizardScreen() {
   };
 
   const props: StepProps = { draft, update, errors };
+  const problems = [...new Set(Object.values(errors).filter((text) => !!text))].slice(0, 3);
   const title = w.steps[step] ?? '';
   return (
     <InfoProvider lookup={builderInfo}>
@@ -464,14 +467,32 @@ export function WizardScreen() {
       <View className="mt-2.5">
         <Steps testID="wizard-steps" steps={w.steps.map((s) => ({ title: s }))} current={step} />
       </View>
-      <View className="mb-4 mt-2 flex-row flex-wrap items-center justify-between gap-2">
+      <View className="mb-3 mt-2 flex-row flex-wrap items-center justify-between gap-2">
         <Text testID="wizard-step-of" variant="meta" tone="muted">
           {w.stepOf(step + 1)}
         </Text>
-        <WithInfo id="wizard-ivai" title={ivAi.builderLink}>
-          <TextLink testID="wizard-ivai" label={ivAi.builderLink} onPress={() => router.push('/organiser/iv-ai' as Href)} />
-        </WithInfo>
+        {step > 0 || draft.editing ? <TextLink testID="wizard-ivai" label={ivAi.builderLink} onPress={() => router.push('/organiser/iv-ai' as Href)} /> : null}
       </View>
+      <Text variant="body" tone="muted" className="mb-2" testID="wizard-intro">
+        {easy.steps[step]}
+      </Text>
+      {step === 0 && !draft.editing ? (
+        <Pressable
+          testID="wizard-ivai"
+          role="button"
+          accessibilityLabel={`${easy.start.title} ${easy.start.body}`}
+          onPress={() => router.push('/organiser/iv-ai' as Href)}
+          className="my-2 min-h-touch flex-row items-center gap-3 rounded-tile bg-sunken p-4"
+        >
+          <View className="min-w-0 flex-1">
+            <Text variant="body-strong">{easy.start.title}</Text>
+            <Text variant="body-sm" tone="muted">
+              {easy.start.body}
+            </Text>
+          </View>
+          <Icon name="chev" size={18} tone="muted" />
+        </Pressable>
+      ) : null}
       {draft.editing ? <Note testID="wizard-editing" text={w.editing(draft.name)} /> : null}
       {draft.fromGuide && !draft.editing ? <Note testID="wizard-from-guide" text={builder.ivAiFilled} tone="ok" /> : null}
       {state.resumed && step > 0 && !draft.editing && !draft.fromGuide ? <Note testID="wizard-resumed" text={w.resumed} /> : null}
@@ -485,9 +506,6 @@ export function WizardScreen() {
         {step === 3 ? <StepFormat {...props} /> : null}
         {step === 4 ? (
           <View testID="step-form">
-            <Text variant="body" tone="muted">
-              {oc.form.intro}
-            </Text>
             <FormBuilder
               type={draft.type}
               value={syncedForm(draft)}
@@ -504,6 +522,8 @@ export function WizardScreen() {
         {step === 5 ? <StepReview draft={draft} go={(n) => go(n, true)} /> : null}
       </View>
       <Note testID="wizard-publish-error" text={publishError} tone="live" />
+      {/* Continue is at the bottom, so what stops it is said here too. */}
+      <Note testID="wizard-fix" text={problems.length > 0 ? `${easy.fixFirst} ${problems.join(' ')}` : null} tone="live" />
       <View className="mt-6 flex-row gap-2.5 border-t border-line pt-4">
         {step > 0 ? (
           <View className="flex-1">

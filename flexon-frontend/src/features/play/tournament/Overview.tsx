@@ -2,9 +2,12 @@ import { useRouter } from 'expo-router';
 import { Pressable, View } from 'react-native';
 
 import { useApiQuery } from '@/api/hooks';
-import { categoryCopy, eligibilityLine, prizeText, sessionLine } from '@/copy/category';
+import { categoryCopy, eligibilityLine, prizeText, roundKeyName, sessionLine } from '@/copy/category';
 import { formatCopy } from '@/copy/formats';
 import { play } from '@/copy/play';
+import { bountyCopy, secondChance } from '@/copy/second-chance';
+import { ROUND_KEYS } from '@/contract';
+import { formatInr } from '@/lib/category-format';
 import { formatDateRange } from '@/lib/format';
 import { Avatar, KV, SectionHead, Text, TextLink, cx } from '@/ui';
 
@@ -67,6 +70,16 @@ function Categories({ t }: { t: TournamentView }) {
                   {eligibilityLine(c)}
                 </Text>
               ) : null}
+              {c.isInvitational ? (
+                <Text variant="meta" tone="muted" testID={`category-${c.id}-invited`}>
+                  {secondChance.invited}
+                </Text>
+              ) : null}
+              {c.reEntry ? (
+                <Text variant="meta" tone="muted" testID={`category-${c.id}-second`}>
+                  {[secondChance.play(c.reEntry.places, c.reEntry.feePaise > 0 ? formatInr(c.reEntry.feePaise) : null), c.reEntry.note].filter(Boolean).join(' ')}
+                </Text>
+              ) : null}
               {sessionLine(c) ? (
                 <Text variant="meta" tone="muted" testID={`category-${c.id}-session`}>
                   {`${categoryCopy.session} ${sessionLine(c)}`}
@@ -82,14 +95,14 @@ function Categories({ t }: { t: TournamentView }) {
                   {categoryCopy.early(c.earlyFee.until, c.feePaise)}
                 </Text>
               ) : null}
-              {open ? (
+              {open && !c.isInvitational && !c.reEntryOf ? (
                 <Text variant="meta" tone={c.places.isFull ? 'live' : 'muted'}>
                   {c.places.isFull ? play.places.full : play.tournament.categoryPlaces(c.places.left, c.places.max)}
                 </Text>
               ) : null}
             </View>
             <Text variant="body-sm" tone="muted">
-              {fee(c.feeNowPaise ?? c.feePaise, c.feeUnit)}
+              {c.isInvitational && c.feePaise === 0 ? '' : fee(c.feeNowPaise ?? c.feePaise, c.feeUnit)}
             </Text>
           </View>
         ))}
@@ -99,7 +112,7 @@ function Categories({ t }: { t: TournamentView }) {
 
 /** Production: the prize table of every category that has one. */
 function Prizes({ t }: { t: TournamentView }) {
-  const withPrizes = t.categories.filter((c) => (c.isOffered || t.type === 'league') && (c.prizes ?? []).length > 0);
+  const withPrizes = t.categories.filter((c) => (c.isOffered || t.type === 'league') && ((c.prizes ?? []).length > 0 || Object.keys(c.bounties ?? {}).length > 0));
   if (withPrizes.length === 0) return null;
   return (
     <View testID="overview-prizes" className="mb-8">
@@ -122,9 +135,41 @@ function Prizes({ t }: { t: TournamentView }) {
                 </Text>
               </View>
             ))}
+            <Bounties c={c} />
           </View>
         ))}
       </View>
+    </View>
+  );
+}
+
+/** Production: cash for every match won, by round, and who has won how much so far. */
+function Bounties({ c }: { c: TournamentView['categories'][number] }) {
+  const rounds = ROUND_KEYS.filter((k) => (c.bounties?.[k] ?? 0) > 0);
+  if (rounds.length === 0) return null;
+  const won = c.bountiesWon ?? [];
+  const row = (key: string, label: string, value: string) => (
+    <View key={key} className="min-h-[36px] flex-row items-center justify-between gap-3 py-1">
+      <Text variant="body-sm" className="min-w-0 flex-1">
+        {label}
+      </Text>
+      <Text variant="body-sm" numeric>
+        {value}
+      </Text>
+    </View>
+  );
+  return (
+    <View testID={`bounties-${c.id}`} className="mt-3 bg-surface px-3 py-2">
+      <Text variant="label-strong" className="mb-1">
+        {bountyCopy.play}
+      </Text>
+      {rounds.map((k) => row(k, roundKeyName[k], formatInr(c.bounties?.[k] ?? 0)))}
+      {won.length > 0 ? (
+        <Text variant="label-strong" className="mb-1 mt-3">
+          {bountyCopy.won}
+        </Text>
+      ) : null}
+      {won.slice(0, 10).map((w) => row(w.entryId, `${w.name}, ${bountyCopy.wins(w.wins)}`, formatInr(w.amountPaise)))}
     </View>
   );
 }

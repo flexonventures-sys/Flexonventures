@@ -18,6 +18,7 @@ import { TypedNumber } from '../create/TypedNumber';
 import { KnockoutBoard, type SlotRef } from './Knockout';
 import { LeagueDraw } from './League';
 import { PrintDraw } from './print';
+import { SecondChance } from './SecondChance';
 import { CategoryPicker, Failed, Loading, Note, TabHead, groupName, reasonOf, useAll, useCategory, useNotice, useTournament, type CategoryView, type DrawView, type TournamentView } from './shared';
 
 type Third = 'none' | 'match' | 'consolation';
@@ -174,14 +175,14 @@ function CategoryDraws({ tournament }: { tournament: TournamentView }) {
       <TabHead title={run.draw.title} trailing={<Button label={run.draw.print} size="sm" variant="outline" onPress={() => setPrinting(true)} testID="print-draw" />} />
       <EntriesGate tournament={tournament} />
       <CategoryPicker categories={tournament.categories} value={categoryId} onChange={setCategoryId} count={(c) => String(c.places.taken)} />
-      {category ? <CategoryDraw key={category.id} tournament={tournament} category={category} locked={open} show={show} /> : null}
+      {category ? <CategoryDraw key={category.id} tournament={tournament} category={category} locked={open} show={show} onPick={setCategoryId} /> : null}
       {printing ? <PrintDraw tournament={tournament} onClose={() => setPrinting(false)} /> : null}
       {notice}
     </View>
   );
 }
 
-function CategoryDraw({ tournament, category, locked, show }: { tournament: TournamentView; category: CategoryView; locked: boolean; show: Show }) {
+function CategoryDraw({ tournament, category, locked, show, onPick }: { tournament: TournamentView; category: CategoryView; locked: boolean; show: Show; onPick: (categoryId: string) => void }) {
   const drawQ = useApiQuery('draw', 'get', { categoryId: category.id });
   const entries = useAll(useApiInfiniteQuery('entries', 'list', { tournamentId: tournament.id, categoryId: category.id, status: 'confirmed', limit: 100 }));
   const seeds = useMemo(() => new Map(entries.flatMap((e) => (e.seed ? [[e.id as string, e.seed] as const] : []))), [entries]);
@@ -320,6 +321,7 @@ function CategoryDraw({ tournament, category, locked, show }: { tournament: Tour
         )}
       </View>
       {draw && !rounds ? <Knockout tournament={tournament} category={category} draw={draw} koEditing={editing} show={show} /> : null}
+      {confirmed && category.reEntry && stage === 'groups' ? <SecondChance category={category} onMade={(id, message) => (show(message), onPick(id))} /> : null}
       {draw && rounds && confirmed ? <RoundsPanel tournament={tournament} category={category} show={show} /> : null}
     </View>
   );

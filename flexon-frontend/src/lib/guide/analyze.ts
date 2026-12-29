@@ -24,7 +24,6 @@ export type GapKey =
   | 'dupr_check'
   | 'toss_order'
   | 'tag_match'
-  | 're_entry'
   | 'promotion'
   | 'late_penalty'
   | 'discounts';
@@ -194,7 +193,6 @@ export function analyzeFormat(raw: string): Plan {
   if (has(text, /\bdupr\b/i)) gaps.add('dupr_check');
   if (league && has(text, /\btoss winner\b|\btoss\b[^.]{0,60}\b(selects?|chooses?|order)\b/i)) gaps.add('toss_order');
   if (has(text, /\btag (match|game)/i)) gaps.add('tag_match');
-  if (has(text, /\bre-?entry\b/i)) gaps.add('re_entry');
   if (has(text, /\bpromotion (for|and|to)\b|\brelegat/i)) gaps.add('promotion');
   if (has(text, /\blate\b[^.]{0,80}\b(handicap|points?)\b/i)) gaps.add('late_penalty');
   if (has(text, /\bdiscount\b|\bcoupon\b|\bpromo code\b|\bcode\s*[-:]\s*[A-Z0-9]{4,}/i)) gaps.add('discounts');

@@ -39,6 +39,7 @@ import {
   type StageRules,
   type Tier,
   type TournamentType,
+  ROUND_KEYS,
 } from '@/contract';
 import { onlinePayments } from '@/api/capabilities';
 import { leagueWizard } from '@/copy/league';
@@ -111,6 +112,12 @@ const CategoryItemSchema = z.object({
   /** The day ages are counted on ('' for 1 January). */
   ageOn: z.string().default(''),
   prizes: z.array(z.object({ place: z.string().max(60), amount: z.string().max(9), note: z.string().max(160).default('') })).default([]),
+  /** Only the players the organiser adds; nobody enters by themselves. */
+  invited: z.boolean().default(false),
+  /** Cash for every match won, by round, as typed. */
+  bounties: z.partialRecord(z.enum(ROUND_KEYS), z.string().max(9)).default({}),
+  /** A second chance for those out in the groups; null for none. */
+  reEntry: z.object({ places: z.string().max(3), fee: z.string().max(9), groups: z.string().max(2), note: z.string().max(200) }).nullable().default(null),
   playsOn: z.string().default(''),
   startsAt: z.string().max(5).default(''),
   endsAt: z.string().max(5).default(''),
@@ -358,6 +365,9 @@ export const plainCategory = () => ({
   pairAge: '',
   ageOn: '',
   prizes: [],
+  invited: false,
+  bounties: {},
+  reEntry: null,
   playsOn: '',
   startsAt: '',
   endsAt: '',
@@ -659,6 +669,12 @@ function handbookErrors(draft: WizardDraft, c: CategoryItem): WizardErrors {
   else if ((c.startsAt.trim() && !isClock(c.startsAt)) || (c.endsAt.trim() && !isClock(c.endsAt))) errors[at('session')] = e.clock;
   else if (isClock(c.startsAt) && isClock(c.endsAt) && c.endsAt.trim() <= c.startsAt.trim()) errors[at('session')] = e.sessionOrder;
   if (c.prizes.some((p) => !p.place.trim() || (p.amount.trim() && !isWhole(p.amount)))) errors[at('prizes')] = e.prize;
+  else if (Object.values(c.bounties).some((v) => v?.trim() && !isWhole(v))) errors[at('prizes')] = e.whole;
+  if (c.reEntry) {
+    const [places, back] = [isWhole(c.reEntry.places) ? wholeOf(c.reEntry.places) : 0, isWhole(c.reEntry.groups) ? wholeOf(c.reEntry.groups) : -1];
+    if (places < 2 || places > 128 || back < 0 || back > 16 || (c.reEntry.fee.trim() && !isWhole(c.reEntry.fee))) errors[at('reEntry')] = e.whole;
+    else if (back * 2 > places) errors[at('reEntry')] = e.groupsFit(places);
+  }
   const groups = isWhole(c.groups) ? wholeOf(c.groups) : null;
   if ((c.groups.trim() && (groups === null || groups < 1 || groups > 32)) || (c.through.trim() && (!isWhole(c.through) || wholeOf(c.through) < 1 || wholeOf(c.through) > 16)) || (c.wildcards.trim() && !isWhole(c.wildcards)))
     errors[at('groups')] = e.whole;
@@ -693,6 +709,11 @@ function handbookFields(draft: WizardDraft, c: CategoryItem) {
     ...(c.prizes.length > 0
       ? { prizes: c.prizes.map((p) => ({ place: p.place.trim(), amountPaise: whole(p.amount) === null ? null : (whole(p.amount) ?? 0) * 100, ...(p.note.trim() ? { note: p.note.trim() } : {}) })) }
       : {}),
+    ...(Object.values(c.bounties).some((v) => (whole(v ?? '') ?? 0) > 0)
+      ? { bounties: Object.fromEntries(ROUND_KEYS.flatMap((k) => ((whole(c.bounties[k] ?? '') ?? 0) > 0 ? [[k, (whole(c.bounties[k] ?? '') ?? 0) * 100]] : []))) }
+      : {}),
+    ...(c.invited ? { isInvitational: true } : {}),
+    ...(c.reEntry ? { reEntry: { places: whole(c.reEntry.places) ?? 8, feePaise: (whole(c.reEntry.fee) ?? 0) * 100, groupCount: whole(c.reEntry.groups) ?? 0, ...(c.reEntry.note.trim() ? { note: c.reEntry.note.trim() } : {}) } } : {}),
     ...(c.playsOn ? { playsOn: c.playsOn } : {}),
     ...(isClock(c.startsAt) ? { startsAt: c.startsAt.trim() } : {}),
     ...(isClock(c.endsAt) ? { endsAt: c.endsAt.trim() } : {}),
@@ -1145,23 +1166,27 @@ type Source = {
       Pick<
         Category,
         | 'ratingCeiling' | 'ageGroup' | 'formatId' | 'formatRounds' | 'groupCount' | 'qualifiersPerGroup' | 'wildcards' | 'thirdPlace' | 'stageRules' | 'ratingFloor'
-        | 'ratingSource' | 'ageOn' | 'pairAge' | 'minEntries' | 'prizes' | 'playsOn' | 'startsAt' | 'endsAt' | 'earlyFee'
+        | 'ratingSource' | 'ageOn' | 'pairAge' | 'minEntries' | 'prizes' | 'bounties' | 'reEntry' | 'isInvitational' | 'playsOn' | 'startsAt' | 'endsAt' | 'earlyFee'
       >
-    >)[];
+    > & { reEntryOf?: string | null })[];
 };
 
 const prizeItems = (prizes: Category['prizes']) => (prizes ?? []).map((p) => ({ place: p.place, amount: p.amountPaise === null ? '' : String(Math.round(p.amountPaise / 100)), note: p.note ?? '' }));
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** What the builder builds: a second chance is made on the Draw tab from the results, so it is not among them. */
+const built = <T extends Pick<Source, 'categories'>>(source: T): T => ({ ...source, categories: source.categories.filter((c) => !c.reEntryOf) });
 
 /**
  * ORG-072: a new draft from a tournament, on step 2 with "(copy)" after the name. Categories, fees, format and the
  * form are kept; the dates (and the entry dates) and the photos are cleared, and nothing of its entries comes along.
  */
 export function draftFromTournament(
-  source: Source,
+  from: Source,
   form: RegistrationForm,
   clientId: string,
 ): WizardDraft {
+  const source = built(from);
   const base = createDraft(source.type, clientId, '', source.sport ?? 'pickleball');
   const deuceText = source.extraRules.find((l) => l.label === sportRulesLines.deuceLabel)?.text;
   const deuce = (['advantage', 'golden', 'star'] as const).find((d) => sportRulesLines.deuce[d] === deuceText) ?? base.deuce;
@@ -1236,6 +1261,9 @@ export function draftFromTournament(
             pairAge: c.pairAge ? String(c.pairAge) : '',
             ageOn: c.ageOn ?? '',
             prizes: prizeItems(c.prizes),
+            invited: c.isInvitational ?? false,
+            bounties: Object.fromEntries(Object.entries(c.bounties ?? {}).map(([k, v]) => [k, String(Math.round((v ?? 0) / 100))])),
+            reEntry: c.reEntry ? { places: String(c.reEntry.places), fee: c.reEntry.feePaise > 0 ? String(Math.round(c.reEntry.feePaise / 100)) : '', groups: String(c.reEntry.groupCount), note: c.reEntry.note ?? '' } : null,
             // A copy has new dates: its sessions keep their times, not their days.
             playsOn: '',
             startsAt: c.startsAt ?? '',
@@ -1264,7 +1292,7 @@ export function draftFromTournament(
  * photos, entry dates), each category tied to the one it saves to.
  */
 export function draftForEdit(
-  source: Source & {
+  from: Source & {
     id: string;
     startsOn: string;
     endsOn: string;
@@ -1276,6 +1304,7 @@ export function draftForEdit(
   },
   form: RegistrationForm,
 ): WizardDraft {
+  const source = built(from);
   const copy = draftFromTournament(source, form, source.id.length >= 8 ? source.id : `edit-${source.id}`);
   return {
     ...copy,

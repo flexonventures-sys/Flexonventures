@@ -54,7 +54,12 @@ ${list([
   'Different scoring for any round (groups to 11, quarter-finals to 15, semi-finals and final best of 3, golden point only until the semi-finals): step 4 "Scoring by round", or for one category in its "Scoring by round".',
   'Any number of groups (1 to 32), any number going through (1 to 16), and the best next-placed ("two best third places"). Rounds of 32 and 16, byes, third-place match, consolation bracket.',
   'Rating limits, highest and lowest, by DUPR or Flexon; age groups; ages counted on a chosen date; split-age pairs ("+/- 35").',
-  'Fewest and most entries, an early fee until a date, prize tables, win bounties and special awards as prize lines.',
+  'Fewest and most entries, an early fee until a date, prize tables, special awards as prize lines.',
+  'By invitation only: a category players see but cannot enter; the organiser adds each player (tournament → Players → Add entry). It is in the category’s "Invitation, rating and age limits".',
+  'Exhibition and showcase events with a few star players: a small knockout with byes for the top seeds (6 players: the top 2 seeds start in the semi-finals), a third-place match, or a category of two for one single match.',
+  'Appearance fees and winner-takes-all purses: prize lines ("Appearance fee", "Champion") that players see; the organiser pays them.',
+  'Win bounties: cash for every match won, a different amount for each round (a category’s "Prizes"); FLEXON adds up what each side has won and shows it to players.',
+  'A re-entry or second-chance bracket for teams knocked out in the groups: a category’s "Second chance" (places, fee, groups first or straight knockout). After the groups the organiser ticks who comes back on the Draw tab; the bracket and its match times are made at once.',
   'A day and start and end time for each category; play that ends late; categories side by side on many courts.',
   'Singles, doubles and mixed in one tournament; dozens of categories ("Add many at once" makes every combination).',
   'Team leagues: 2 to 64 teams; up to 15 matches a tie; squads by category (up to 6, any names); groups with one table each or one combined table; playoffs by seed, group knockouts, Page playoffs, Gold and Silver cups (1 to 6 and 7 to 10), or a second group stage such as a Super 12 with or without a Silver Cup.',
@@ -67,7 +72,7 @@ ${list([
   'DUPR limits: shown to players and the form asks for the DUPR ID, but FLEXON holds no DUPR ratings or reliability scores: the organiser checks them when approving (step 5 "I approve each").',
   'Player auction (wallets, base prices, bidding, retention): the bidding happens outside FLEXON; the result goes into the Teams tab with each player’s category.',
   'A tag match with pairs changing at 7 and 14: it is scored as one rally game to 21; the change of pairs is a written rule.',
-  'A re-entry bracket for teams knocked out in the groups: add it as its own category and enter those teams at the desk. The same for a plate event.',
+  'A plate event anyone may enter: add it as its own category.',
   'Divisions by rating with promotion: one category for each division, filled by the organiser; there is no automatic promotion to the next season.',
   'Prize money that depends on the number of entries: write each band as a prize line; nothing is worked out or paid by the web app.',
   'Order of the matches in a tie chosen by toss: the matches run in the listed order; the organiser starts them in the order chosen.',
@@ -86,13 +91,13 @@ ${list([
 
 /** How to hand the builder a plan: the shape of the block at the end of a reply. */
 export const planInstructions = `## The plan for the builder
-When (and only when) the organiser describes or uploads a tournament format, END your reply with one fenced block named ${PLAN_FENCE} holding JSON. The web app turns it into a button that fills the builder; the organiser never sees the JSON, so do not mention it in the words. For a plain question, leave it out. Leave out every field the format does not give: never guess a date, a venue, a fee or a limit. Dates "YYYY-MM-DD", times "HH:MM" (24-hour), fees and prizes in whole rupees, no text in number fields.
+When the organiser describes or uploads a tournament format, or names a real event to run something like it, END your reply with one fenced block named ${PLAN_FENCE} holding JSON. The web app turns it into a button that fills the builder; the organiser never sees the JSON, so do not mention it in the words. For a plain question, leave it out. Leave out every field the format does not give: never guess a date, a venue, a fee or a limit. Dates "YYYY-MM-DD", times "HH:MM" (24-hour), fees and prizes in whole rupees, no text in number fields.
 \`\`\`${PLAN_FENCE}
 {"sport":"pickleball|padel|badminton|tennis|table_tennis|squash","type":"tournament|league","name":"","startsOn":"","endsOn":"","venue":"","courts":4,"firstMatch":"09:00","dayEnds":"21:30","matchMinutes":20,"restMinutes":10,"walkoverMinutes":10,
 "stage":"rr|ko|groups","groups":4,"through":2,"wildcards":0,"thirdPlace":"none|match|consolation","deuce":"advantage|golden|star",
 "scoring":{"type":"sideout|rally","target":11,"bestOf":1,"goldenAt":0,"decidingTo":0},
 "roundScoring":{"semi_final":{"target":11,"bestOf":3,"goldenAt":0},"final":{"target":15,"bestOf":1}},
-"categories":[{"name":"Beginner men's doubles","plays":"singles|doubles","who":"men|women|mixed|open","max":16,"min":8,"fee":2000,"earlyFee":1700,"earlyUntil":"","ratingMin":3,"ratingMax":3.5,"ageMin":35,"ageMax":0,"pairAge":35,"ageOn":"","format":"americano","groups":4,"through":2,"wildcards":0,"thirdPlace":"match","day":"","from":"18:00","until":"21:00","prizes":[{"place":"1st","amount":10000,"note":""}],"scoring":{},"roundScoring":{}}],
+"categories":[{"name":"Beginner men's doubles","plays":"singles|doubles","who":"men|women|mixed|open","max":16,"min":8,"fee":2000,"earlyFee":1700,"earlyUntil":"","ratingMin":3,"ratingMax":3.5,"ageMin":35,"ageMax":0,"pairAge":35,"ageOn":"","format":"americano","groups":4,"through":2,"wildcards":0,"thirdPlace":"match","day":"","from":"18:00","until":"21:00","prizes":[{"place":"1st","amount":10000,"note":""}],"invited":false,"winCash":{"group":250,"quarter_final":500,"semi_final":1000},"secondChance":{"places":8,"fee":2000,"groups":2,"note":""},"scoring":{},"roundScoring":{}}],
 "league":{"teams":12,"teamFee":30000,"playerFee":3000,"squadMin":10,"squadMax":10,"minMen":3,"minWomen":3,"minVeterans":2,"veteranAge":50,"tiers":[{"name":"A","count":1}],"matches":[{"name":"Men's doubles","who":"mens|womens|mixed|open|veteran","players":2,"tiers":"AB","target":21,"scoring":"rally","stage":"round_robin|second_group|playoffs"}],"groups":4,"table":"per_group|combined","playoffs":"none|seeded|cross_groups|page|gold_silver|second_groups","playoffTeams":4,"secondThrough":2,"secondGroups":4,"secondSilver":true,"pointsBasis":"tie|match","tieWin":2,"matchWin":3,"closeLoss":1,"closeMargin":2,"sweepBonus":1,"trump":1,"mixedAdvantage":3,"tieBreaks":"official|matches_points","onePlayerOneMatch":true,"lineupFinal":true,"lineupWindow":15,"stopOnceWon":true,"prizes":[]},
 "rules":[{"label":"Dress code","text":"Non-marking shoes."}],"entriesOpen":"","entriesClose":"","approval":"auto|manual","whenFull":"waitlist|close"}
 \`\`\`
@@ -100,6 +105,7 @@ When (and only when) the organiser describes or uploads a tournament format, END
 - "teams" is the total: "6 groups of 4" is 24 teams. A league match gets a "stage" only when the format says it is played in that stage alone; leave "stage" out when it is played in every tie. When semi-finals or the final have their own score, put them in "roundScoring".
 - A scoring "type" only when the format says rally or side-out. "tiers" are the broad groups squads are picked from (three or four), never one for each player.
 - Every value shown in the shape above is only an example of its kind: use the format’s own numbers, or leave the field out.
+- Cash for each match won goes in "winCash", never in "prizes". A re-entry or second-chance bracket goes in "secondChance" of its category, never as a category of its own; leave both out when the format has none.
 - Round names: ${ROUND_KEYS.join(', ')}. "goldenAt" 0 means win by 2 with no golden point; badminton’s cap of 30 is "goldenAt" 29; a tennis or padel tie-break at 6–6 is "goldenAt" 6.
 - "format" only for a format of the Format Library other than knockout, round robin or groups: double_elim, compass, consolation, pools_double_elim, swiss, king_court, shootout, ladder, rotating, americano, mexicano, scramble, box_league.
 - "tiers" letters are the squad categories in the order listed (A strongest); leave them out when any player may play.

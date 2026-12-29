@@ -25,14 +25,14 @@ export const builder = {
     unlimited: 'no limit',
     free: 'free',
     sections: {
-      who: 'Rating and age limits',
+      who: 'Invitation, rating and age limits',
       draw: 'Groups and third place',
       rounds: 'Scoring by round',
       session: 'Day and time',
       prizes: 'Prizes',
       money: 'Early fee, fewest entries',
     },
-    none: { who: 'Anyone', draw: 'As step 4', rounds: 'As step 4', session: 'Any day of the tournament', prizes: 'None', money: 'None' },
+    none: { who: 'Anyone', draw: 'As step 4', rounds: 'As step 4', session: 'Any day of the tournament', prizes: 'None', money: 'None', second: 'None: out in the groups means out' },
   },
   rating: {
     source: 'Whose rating',
@@ -72,7 +72,7 @@ export const builder = {
     noteHint: 'e.g. trophy',
     podium: 'Add 1st, 2nd and 3rd',
     podiumPlaces: ['1st', '2nd', '3rd'],
-    hint: 'Players see this on the tournament page. Leave the cash empty for a medal or a voucher. Match-win bounties work too: “Semi-final win”.',
+    hint: 'Players see this on the tournament page. Leave the cash empty for a medal or a voucher.',
   },
   money: {
     early: 'Early fee (₹)',

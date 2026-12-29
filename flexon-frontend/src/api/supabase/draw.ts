@@ -77,4 +77,15 @@ export const draw = {
   nextRound: () => {
     throw new NotImplemented('draw.nextRound');
   },
+  /** Production runs it in the FLEXON backend (`/api/v1/rpc`): reads `draws`, `matches` and `entries`. Access: organiser role. Realtime: `tournament:{tournamentId}` (`standings`). */
+  getSecondChance: () => {
+    throw new NotImplemented('draw.getSecondChance');
+  },
+  /**
+   * Production runs it in the FLEXON backend (`/api/v1/rpc`): inserts the category, its `entries`, `draws` and `matches`
+   * rows; writes `audit_log` (`draw_confirm`). Access: organiser role. Realtime: `tournament:{tournamentId}` (`draw`, `schedule`).
+   */
+  makeSecondChance: () => {
+    throw new NotImplemented('draw.makeSecondChance');
+  },
 } satisfies DrawApi;

@@ -8,6 +8,7 @@ import { View } from 'react-native';
 
 import { onlinePayments } from '@/api/capabilities';
 import type { TournamentType } from '@/contract';
+import { easy } from '@/copy/builder-easy';
 import { oc } from '@/copy/organiser-create';
 import { Button, Checkbox, DateField, Field, Seg, Select, Sheet, Tag, Text } from '@/ui';
 
@@ -15,7 +16,7 @@ import { useFormErrors } from '../errors';
 
 import type { FormItem, QuestionItem } from './draft';
 import { FormPreview, type PreviewCategory } from './FormPreview';
-import { Heading, Note } from './parts';
+import { Fold, MoreOptions, Note } from './parts';
 
 type FieldState = FormItem['fields'][number]['state'];
 
@@ -178,9 +179,50 @@ export function FormBuilder({
       fields: value.fields.map((x) => (x.key === key && !x.isLocked ? { ...x, state } : x)),
     });
 
+  const count = (state: FieldState) => value.fields.filter((x) => x.state === state).length;
+
   return (
     <View testID="form-builder">
-      <Heading title={f.fieldsTitle} />
+      <View className="gap-4 pt-2">
+        <View className="gap-4 md:flex-row">
+          <View className="md:flex-1">
+            <DateField
+              testID="controls-opens"
+              label={f.opens}
+              value={controls.opensOn}
+              onChange={(opensOn) => setControls({ opensOn })}
+              error={errors.opensOn}
+            />
+          </View>
+          <View className="md:flex-1">
+            <DateField
+              testID="controls-closes"
+              label={f.closes}
+              value={controls.closesOn}
+              max={lastDay || undefined}
+              onChange={(closesOn) => setControls({ closesOn })}
+              error={errors.closesOn}
+            />
+          </View>
+        </View>
+        <View className="gap-1.5">
+          <Text variant="label-strong" className="text-[13px]">
+            {f.approval}
+          </Text>
+          <Seg
+            testID="controls-approval"
+            accessibilityLabel={f.approval}
+            value={controls.approval}
+            onChange={(approval) => setControls({ approval })}
+            options={[
+              { value: 'auto', label: f.approvals.auto },
+              { value: 'manual', label: f.approvals.manual },
+            ]}
+          />
+        </View>
+      </View>
+      <MoreOptions testID="form-more">
+        <Fold testID="form-fields-fold" title={easy.form.fields} summary={easy.form.fieldsLine(count('required'), count('optional'), count('off'))}>
       <Text variant="body-sm" tone="muted" className="mb-1">
         {f.fieldsNote}
       </Text>
@@ -220,8 +262,8 @@ export function FormBuilder({
           );
         })}
       </View>
-
-      <Heading title={f.questionsTitle} />
+        </Fold>
+        <Fold testID="form-questions-fold" title={easy.form.questions} summary={value.questions.length > 0 ? easy.form.questionsLine(value.questions.length) : easy.form.questionsNone}>
       <Text variant="body-sm" tone="muted" className="mb-1">
         {value.questions.length === 0 ? f.noQuestions : f.questionsNote}
       </Text>
@@ -260,45 +302,8 @@ export function FormBuilder({
           onPress={() => setAsking(true)}
         />
       </View>
-
-      <Heading title={f.controlsTitle} />
-      <View className="gap-4 pt-2">
-        <View className="gap-4 md:flex-row">
-          <View className="md:flex-1">
-            <DateField
-              testID="controls-opens"
-              label={f.opens}
-              value={controls.opensOn}
-              onChange={(opensOn) => setControls({ opensOn })}
-              error={errors.opensOn}
-            />
-          </View>
-          <View className="md:flex-1">
-            <DateField
-              testID="controls-closes"
-              label={f.closes}
-              value={controls.closesOn}
-              max={lastDay || undefined}
-              onChange={(closesOn) => setControls({ closesOn })}
-              error={errors.closesOn}
-            />
-          </View>
-        </View>
-        <View className="gap-1.5">
-          <Text variant="label-strong" className="text-[13px]">
-            {f.approval}
-          </Text>
-          <Seg
-            testID="controls-approval"
-            accessibilityLabel={f.approval}
-            value={controls.approval}
-            onChange={(approval) => setControls({ approval })}
-            options={[
-              { value: 'auto', label: f.approvals.auto },
-              { value: 'manual', label: f.approvals.manual },
-            ]}
-          />
-        </View>
+        </Fold>
+        <Fold testID="form-rest-fold" title={easy.form.rest} summary={[f.fullOptions[controls.whenFull], f.refundOptions[controls.refundPolicy]].join('. ')}>
         <View className="gap-1.5">
           <Text variant="label-strong" className="text-[13px]">
             {f.whenFull}
@@ -341,6 +346,9 @@ export function FormBuilder({
             label: f.refundOptions[v],
           }))}
         />
+        </Fold>
+      </MoreOptions>
+      <View className="mt-4">
         <Button
           testID="preview-open"
           label={f.preview}

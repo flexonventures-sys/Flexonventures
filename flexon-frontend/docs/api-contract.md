@@ -4,7 +4,7 @@
 
 Every view of the web app reads and writes through one typed client, `ApiClient` (`src/api/client.ts`), with two adapters: the mock (in memory, seeded with the Kolkata data) and Supabase (a stub: every method signed and documented, none written yet). This file lists every method and realtime channel with its request and response shapes. The Zod schemas in `src/contract` are the source of truth; this file is generated from them, and a test fails when it is out of date.
 
-168 methods in 19 namespaces, 1 mock-only method, 7 realtime channel families, 393 schemas, 35 error codes.
+170 methods in 19 namespaces, 1 mock-only method, 7 realtime channel families, 396 schemas, 35 error codes.
 
 ## Conventions
 
@@ -376,6 +376,8 @@ Every view of the web app reads and writes through one typed client, `ApiClient`
 | `draw.getBracket` | read | anyone | CategoryRefInput | BracketView |  |
 | `draw.setKnockoutSide` | write | organiser | SetKnockoutSideInput | BracketView | `invalid_state` |
 | `draw.nextRound` | write | organiser | CategoryRefInput | NextRound | `invalid_state` |
+| `draw.getSecondChance` | read | organiser | CategoryRefInput | SecondChance |  |
+| `draw.makeSecondChance` | write | organiser | MakeSecondChanceInput | SecondChanceMade | `invalid_state` |
 
 - **`draw.get`** A category's draw, or null before one is made. Others see it once it is confirmed.
   - Backend: Tables: `draws`, `entries`. Access: RLS select for anyone where `status = 'confirmed'`; drafts for the organiser role. Realtime: `tournament:{tournamentId}` (`draw`).
@@ -397,6 +399,10 @@ Every view of the web app reads and writes through one typed client, `ApiClient`
   - Backend: Edge Function: `set-knockout-side` (the draw engine's `setSlot`) updates the side of the `matches` row, clears results downstream; writes `audit_log` (`draw_edit`). Access: organiser role (`is_organiser()`). Realtime: `tournament:{tournamentId}` (`draw`).
 - **`draw.nextRound`** Makes the next round of a round-by-round format (Swiss, King of the Court, Americano ...) from the confirmed results, as matches on the courts. Refused while a match of the last round is unfinished, and once the format is decided. Organiser only.
   - Backend: Production runs it in the FLEXON backend (`/api/v1/rpc`, the rounds engine `src/lib/draw/rounds.ts`): inserts the round's `matches` rows; writes `audit_log` (`draw_edit`). Access: organiser role. Realtime: `tournament:{tournamentId}`.
+- **`draw.getSecondChance`** Who may come back in a category's second chance, once its groups are over. Organiser only.
+  - Backend: Production runs it in the FLEXON backend (`/api/v1/rpc`): reads `draws`, `matches` and `entries`. Access: organiser role. Realtime: `tournament:{tournamentId}` (`standings`).
+- **`draw.makeSecondChance`** Makes the second chance: a category with these entries again (their fee taken at the desk), its draw confirmed and its matches on free courts. Refused before the groups are over and when it exists. Organiser only.
+  - Backend: Production runs it in the FLEXON backend (`/api/v1/rpc`): inserts the category, its `entries`, `draws` and `matches` rows; writes `audit_log` (`draw_confirm`). Access: organiser role. Realtime: `tournament:{tournamentId}` (`draw`, `schedule`).
 
 ### schedule
 
@@ -766,6 +772,8 @@ Whether a role may call a method at all. "yes" still means the row rule in the m
 | `draw.getBracket` | yes | yes | yes | yes | yes |
 | `draw.setKnockoutSide` | no | no | no | no | yes |
 | `draw.nextRound` | no | no | no | no | yes |
+| `draw.getSecondChance` | no | no | no | no | yes |
+| `draw.makeSecondChance` | no | no | no | no | yes |
 | `schedule.getDraft` | no | no | no | no | yes |
 | `schedule.build` | no | no | no | no | yes |
 | `schedule.moveSlot` | no | no | no | no | yes |
@@ -1293,6 +1301,10 @@ string
   pairAge?: number | null;
   minEntries?: number | null;
   prizes?: Prize[];
+  bounties?: Record<'group' | 'second_group' | 'round_of_32' | 'round_of_16' | 'qualifier' | 'quarter_final' | 'semi_final' | 'third_place' | 'final', Paise>;
+  reEntry?: { places: number; feePaise: Paise; groupCount: number; note?: string } | null;
+  isInvitational?: boolean;
+  reEntryOf?: CategoryId | null;
   playsOn?: LocalDate | null;
   startsAt?: LocalTime | null;
   endsAt?: LocalTime | null;
@@ -1343,6 +1355,10 @@ string
   pairAge?: number | null;
   minEntries?: number | null;
   prizes?: Prize[];
+  bounties?: Record<'group' | 'second_group' | 'round_of_32' | 'round_of_16' | 'qualifier' | 'quarter_final' | 'semi_final' | 'third_place' | 'final', Paise>;
+  reEntry?: { places: number; feePaise: Paise; groupCount: number; note?: string } | null;
+  isInvitational?: boolean;
+  reEntryOf?: CategoryId | null;
   playsOn?: LocalDate | null;
   startsAt?: LocalTime | null;
   endsAt?: LocalTime | null;
@@ -1379,6 +1395,10 @@ string
   pairAge?: number | null;
   minEntries?: number | null;
   prizes?: Prize[];
+  bounties?: Record<'group' | 'second_group' | 'round_of_32' | 'round_of_16' | 'qualifier' | 'quarter_final' | 'semi_final' | 'third_place' | 'final', Paise>;
+  reEntry?: { places: number; feePaise: Paise; groupCount: number; note?: string } | null;
+  isInvitational?: boolean;
+  reEntryOf?: CategoryId | null;
   playsOn?: LocalDate | null;
   startsAt?: LocalTime | null;
   endsAt?: LocalTime | null;
@@ -1387,6 +1407,7 @@ string
   offer: EntryOffer;
   hasDraw: boolean;
   feeNowPaise?: Paise;
+  bountiesWon?: { entryId: EntryId; name: string; wins: number; amountPaise: Paise }[];
   ineligibleReason: IneligibleReason | null;
   isInviteOnly?: boolean;
 }
@@ -2386,6 +2407,15 @@ string
 }
 ```
 
+#### `MakeSecondChanceInput`
+
+```ts
+{
+  categoryId: CategoryId;
+  entryIds: EntryId[];
+}
+```
+
 #### `MarkEnquiriesReadInput`
 
 ```ts
@@ -3049,6 +3079,9 @@ string
   from?: LocalTime | null;
   until?: LocalTime | null;
   prizes?: ({ place: string; amount?: number | null; note?: string | null })[] | null;
+  invited?: boolean | null;
+  winCash?: Record<'group' | 'second_group' | 'round_of_32' | 'round_of_16' | 'qualifier' | 'quarter_final' | 'semi_final' | 'third_place' | 'final', number | null> | null;
+  secondChance?: { places?: number | null; fee?: number | null; groups?: number | null; note?: string | null } | null;
   scoring?: { type?: ScoringType | null; target?: number | null; bestOf?: number | null; goldenAt?: number | null; decidingTo?: number | null } | null;
   roundScoring?: Record<'group' | 'second_group' | 'round_of_32' | 'round_of_16' | 'qualifier' | 'quarter_final' | 'semi_final' | 'third_place' | 'final', { type?: ScoringType | null; target?: number | null; bestOf?: number | null; goldenAt?: number | null; decidingTo?: number | null } | null> | null;
 }
@@ -3547,7 +3580,7 @@ string
 ```ts
 {
   tournamentId: TournamentId;
-  categories: ({ name: string; discipline: Discipline; eligibility: Eligibility; maxEntries: number; feePaise: Paise; feeUnit: FeeUnit; isOffered?: boolean; rules?: ScoringRules; ratingCeiling?: number | null; ageGroup?: AgeGroup | null; formatId?: FormatId | null; formatRounds?: number | null; groupCount?: GroupCount | null; qualifiersPerGroup?: Qualifiers | null; wildcards?: number | null; thirdPlace?: ThirdPlace | null; stageRules?: StageRules | null; ratingFloor?: number | null; ratingSource?: 'flexon' | 'dupr' | null; ageOn?: LocalDate | null; pairAge?: number | null; minEntries?: number | null; prizes?: Prize[]; playsOn?: LocalDate | null; startsAt?: LocalTime | null; endsAt?: LocalTime | null; earlyFee?: { feePaise: Paise; until: LocalDate } | null; id?: CategoryId })[];
+  categories: ({ name: string; discipline: Discipline; eligibility: Eligibility; maxEntries: number; feePaise: Paise; feeUnit: FeeUnit; isOffered?: boolean; rules?: ScoringRules; ratingCeiling?: number | null; ageGroup?: AgeGroup | null; formatId?: FormatId | null; formatRounds?: number | null; groupCount?: GroupCount | null; qualifiersPerGroup?: Qualifiers | null; wildcards?: number | null; thirdPlace?: ThirdPlace | null; stageRules?: StageRules | null; ratingFloor?: number | null; ratingSource?: 'flexon' | 'dupr' | null; ageOn?: LocalDate | null; pairAge?: number | null; minEntries?: number | null; prizes?: Prize[]; bounties?: Record<'group' | 'second_group' | 'round_of_32' | 'round_of_16' | 'qualifier' | 'quarter_final' | 'semi_final' | 'third_place' | 'final', Paise>; reEntry?: { places: number; feePaise: Paise; groupCount: number; note?: string } | null; isInvitational?: boolean; reEntryOf?: CategoryId | null; playsOn?: LocalDate | null; startsAt?: LocalTime | null; endsAt?: LocalTime | null; earlyFee?: { feePaise: Paise; until: LocalDate } | null; id?: CategoryId })[];
 }
 ```
 
@@ -3606,6 +3639,26 @@ string
 
 ```ts
 string
+```
+
+#### `SecondChanceMade`
+
+```ts
+{
+  categoryId: CategoryId;
+  matchCount: number;
+}
+```
+
+#### `SecondChance`
+
+```ts
+{
+  categoryId: CategoryId;
+  isReady: boolean;
+  madeCategoryId: CategoryId | null;
+  candidates: { entryId: EntryId; name: string; group: number; rank: number }[];
+}
 ```
 
 #### `ServerClock`

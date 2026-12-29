@@ -94,6 +94,7 @@ export const entries: Handlers<'entries'> = {
     const photo = db.media.find((m) => m.id === photoId);
     if (photoId && fields.some((f) => f.key === 'photo' && f.state !== 'off') && (photo?.purpose !== 'entry_photo' || photo.ownerId !== me.id)) fail('validation', 'Upload your photo first', 'answers.photo');
 
+    if (category.isInvitational || category.reEntryOf) fail('invalid_state', 'This category is by invitation: the organiser adds its entries');
     if (category.discipline === 'team') {
       const name = input.team?.name.trim() ?? fail('validation', 'Give the team a name', 'team.name');
       if (db.teams.some((t) => t.tournamentId === tournament.id && t.name.toLowerCase() === name.toLowerCase() && !isOver(entryOf(db, t.entryId)))) {

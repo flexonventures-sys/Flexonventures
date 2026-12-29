@@ -90,6 +90,11 @@ export const PlanCategorySchema = z.object({
   from: maybe(LocalTimeSchema),
   until: maybe(LocalTimeSchema),
   prizes: maybe(z.array(PlanPrizeSchema).max(30)),
+  /** Only players the organiser invites. */
+  invited: maybe(z.boolean()),
+  /** Cash for every match won, by round, in rupees. */
+  winCash: maybe(z.partialRecord(z.enum(ROUND_KEYS), whole(0, 9_999_999).nullish().catch(undefined))),
+  secondChance: maybe(z.object({ places: maybe(whole(2, 128)), fee: maybe(whole(0, 9_999_999)), groups: maybe(whole(0, 16)), note: maybe(text(200)) })),
   scoring: maybe(PlanScoringSchema),
   roundScoring: maybe(PlanRoundsSchema),
 });

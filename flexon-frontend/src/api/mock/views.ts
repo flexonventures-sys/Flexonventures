@@ -40,6 +40,7 @@ import { type Ctx, categoryOf, formOf, isOnCourt, isOrganiser, logOf, notStarted
 import type { Db } from './db';
 import { captainKeyOf, isInviteOnly, keyOpens } from './domain/invite';
 import { mediaRefById, photoUrlOf } from './domain/media';
+import { bountiesWon } from './domain/second-chance';
 import { daysBetween, venueDate } from './time';
 
 type In<S extends z.ZodType> = z.input<S>;
@@ -386,7 +387,9 @@ export function tournamentView(ctx: Ctx, tournament: Tournament, inviteKey?: str
       isInviteOnly: inviteOnly,
       feeNowPaise: feeAt(category, ctx.now),
       places: place,
-      offer: isOffered ? entryOffer(phase, place.isFull, controls.whenFull) : ('closed' as const),
+      // Nobody enters a second chance by themselves: the organiser brings its entries back.
+      offer: isOffered && !category.reEntryOf && !category.isInvitational ? entryOffer(phase, place.isFull, controls.whenFull) : ('closed' as const),
+      ...(category.bounties ? { bountiesWon: bountiesWon(db, tournament, category) } : {}),
       // A league's standings and bracket are its ties (C-19): they exist once the ties are made.
       hasDraw: tournament.type === 'league' ? db.ties.some((t) => t.tournamentId === tournament.id) : db.draws.some((d) => d.categoryId === category.id && d.status === 'confirmed'),
       ineligibleReason: me ? ineligibility(db, category.id, [me], tournament.startsOn) : null,

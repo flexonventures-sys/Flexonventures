@@ -76,7 +76,10 @@ import {
   ForfeitInputSchema,
   FormatCountSchema,
   GenerateDrawInputSchema,
+  MakeSecondChanceInputSchema,
   NextRoundSchema,
+  SecondChanceMadeSchema,
+  SecondChanceSchema,
   GstInvoiceSchema,
   HeartbeatInputSchema,
   LeagueTableSchema,
@@ -632,6 +635,10 @@ export const apiSpec = {
     setKnockoutSide: write(SetKnockoutSideInputSchema, BracketViewSchema, organiser, ['invalid_state']),
     /** Makes the next round of a round-by-round format (Swiss, King of the Court, Americano ...) from the confirmed results, as matches on the courts. Refused while a match of the last round is unfinished, and once the format is decided. Organiser only. */
     nextRound: write(CategoryRefInputSchema, NextRoundSchema, organiser, ['invalid_state']),
+    /** Who may come back in a category's second chance, once its groups are over. Organiser only. */
+    getSecondChance: read(CategoryRefInputSchema, SecondChanceSchema, organiser),
+    /** Makes the second chance: a category with these entries again (their fee taken at the desk), its draw confirmed and its matches on free courts. Refused before the groups are over and when it exists. Organiser only. */
+    makeSecondChance: write(MakeSecondChanceInputSchema, SecondChanceMadeSchema, organiser, ['invalid_state']),
   },
 
   schedule: {

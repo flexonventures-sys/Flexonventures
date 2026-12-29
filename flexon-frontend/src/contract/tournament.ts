@@ -23,6 +23,7 @@ import {
   LeaguePointsSchema,
   PlacesSchema,
   PlayoffPlanSchema,
+  ROUND_KEYS,
   ScoringRulesSchema,
   StageRulesSchema,
   ThirdPlaceSchema,
@@ -124,6 +125,14 @@ export const CategorySchema = z.object({
   /** The fewest entries it needs to be played; shown to players and to the organiser before the draw. */
   minEntries: z.number().int().min(2).max(512).nullable().optional(),
   prizes: z.array(PrizeSchema).max(30).optional(),
+  /** Cash for the winner of every match of a round ("win bounties"). Rounds left out pay none. */
+  bounties: z.partialRecord(z.enum(ROUND_KEYS), PaiseSchema).optional(),
+  /** A second chance: up to `places` of those knocked out in the groups may come back for `feePaise`, in `groupCount` groups first (0: straight to a knockout). */
+  reEntry: z.object({ places: z.number().int().min(2).max(128), feePaise: PaiseSchema, groupCount: z.number().int().min(0).max(16), note: z.string().trim().max(200).optional() }).nullable().optional(),
+  /** By invitation: players see it but cannot enter; the organiser adds each entry (Players → Add entry). */
+  isInvitational: z.boolean().optional(),
+  /** This category is the second chance of that one. The backend makes it (`draw.makeSecondChance`); nobody enters it by themselves. */
+  reEntryOf: CategoryIdSchema.nullable().optional(),
   /** Its own session: the day it is played, from and until when. Absent: any day of the tournament. */
   playsOn: LocalDateSchema.nullable().optional(),
   startsAt: LocalTimeSchema.nullable().optional(),
@@ -146,6 +155,8 @@ export const CategoryViewSchema = CategorySchema.extend({
   hasDraw: z.boolean(),
   /** Production: what an entry made now costs: the early fee while it lasts, else `feePaise`. */
   feeNowPaise: PaiseSchema.optional(),
+  /** Production: the cash won for matches so far, most first; absent when the category pays none. */
+  bountiesWon: z.array(z.object({ entryId: EntryIdSchema, name: z.string(), wins: z.number().int(), amountPaise: PaiseSchema })).optional(),
   /**
    * Why the logged-in player may not enter this category (gender, rating ceiling, age group), for the greyed
    * row and its reason; null when they may, and for anyone who is not a logged-in player.

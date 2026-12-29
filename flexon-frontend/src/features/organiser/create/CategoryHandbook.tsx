@@ -3,47 +3,21 @@
  * age limits, groups and third place, scoring by round, its session, prizes, an early fee and the fewest entries.
  * Everything is optional.
  */
-import { useState, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
-import { CATEGORY_FORMATS, type ScoringRules } from '@/contract';
+import { CATEGORY_FORMATS, type RoundKey, type ScoringRules } from '@/contract';
 import { builder as b } from '@/copy/builder';
-import { eligibilityLine, groupsLine, roundLines, sessionLine } from '@/copy/category';
+import { eligibilityLine, groupsLine, roundKeyName, roundLines, sessionLine } from '@/copy/category';
 import { oc } from '@/copy/organiser-create';
-import { Button, DateField, Field, Icon, Seg, Select, Text } from '@/ui';
+import { bountyCopy, secondChance } from '@/copy/second-chance';
+import { Button, Checkbox, DateField, Field, Seg, Select, Text } from '@/ui';
 
 import { ageOf, ceilingOf, type CategoryItem, type WizardDraft, type WizardErrors } from './draft';
+import { Fold } from './parts';
 import { RoundScoring, roundKeysFor } from './RoundScoring';
 
 const numeric = { inputMode: 'numeric', keyboardType: 'number-pad' } as const;
 const whole = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text) : null);
-
-/** A closed row that opens to its controls, with what is set in one line: the card stays short until it is needed. */
-export function Fold({ title, summary, hasError = false, children, testID }: { title: string; summary: string; hasError?: boolean; children: ReactNode; testID: string }) {
-  const [open, setOpen] = useState(false);
-  const shown = open || hasError;
-  return (
-    <View testID={testID} className="border-t border-line-soft">
-      <Pressable
-        role="button"
-        aria-expanded={shown}
-        accessibilityLabel={`${title}: ${summary}`}
-        onPress={() => setOpen(!shown)}
-        testID={`${testID}-toggle`}
-        className="min-h-touch flex-row items-center gap-3 py-2"
-      >
-        <View className="min-w-0 flex-1">
-          <Text variant="label-strong">{title}</Text>
-          <Text variant="body-sm" tone={hasError ? 'live' : 'muted'} numberOfLines={shown ? 1 : 3}>
-            {summary}
-          </Text>
-        </View>
-        <Icon name={shown ? 'down' : 'chev'} size={18} tone="muted" />
-      </Pressable>
-      {shown ? <View className="gap-3 pb-4 pt-1">{children}</View> : null}
-    </View>
-  );
-}
 
 const Problem = ({ text, testID }: { text: string | undefined; testID: string }) =>
   text ? (
@@ -116,14 +90,16 @@ export function handbookSummary(c: CategoryItem, draft: WizardDraft, base: Scori
   ];
   const money = [c.minEntries.trim() ? `At least ${c.minEntries} entries` : null, c.earlyFee.trim() ? `${rupees(c.earlyFee)} early` : null];
   return {
-    who: who || none.who,
+    who: [c.invited ? secondChance.invited : null, who || null].filter(Boolean).join('. ') || none.who,
     draw: draw.filter(Boolean).join('. ') || none.draw,
     rounds:
       roundLines(base, c.stageRules, draft.sport)
         .map((l) => `${l.label}: ${l.text}`)
         .join('. ') || none.rounds,
     session: sessionLine({ playsOn: c.playsOn || null, startsAt: c.startsAt || null, endsAt: c.endsAt || null }) || none.session,
-    prizes: c.prizes.map((p) => [p.place || '…', p.amount ? rupees(p.amount) : null].filter(Boolean).join(' ')).join(', ') || none.prizes,
+    prizes:
+      [...c.prizes.map((p) => [p.place || '…', p.amount ? rupees(p.amount) : null].filter(Boolean).join(' ')), ...(Object.values(c.bounties).some((v) => (whole(v ?? '') ?? 0) > 0) ? [bountyCopy.summary] : [])].join(', ') || none.prizes,
+    second: c.reEntry ? secondChance.foldLine(c.reEntry.places, whole(c.reEntry.fee) ? rupees(c.reEntry.fee) : secondChance.free) : none.second,
     money: money.filter(Boolean).join(', ') || none.money,
   };
 }
@@ -137,6 +113,7 @@ function Limits({ c, errors, onChange }: Pick<Props, 'c' | 'errors' | 'onChange'
   const aged = !!(c.minAge.trim() || c.maxAge.trim() || c.pairAge.trim());
   return (
     <>
+      <Checkbox testID={`${id}-invited`} label={secondChance.invite} detail={secondChance.inviteDetail} checked={c.invited} onChange={(invited) => onChange({ invited })} />
       <View className="gap-1.5">
         <Text variant="label-strong" className="text-[13px]">
           {b.rating.source}
@@ -214,6 +191,61 @@ function DrawFields({ c, draft, errors, onChange, stage }: Omit<Props, 'base'> &
   );
 }
 
+/** Cash for every match won: one box for each round this category has. */
+function Bounties({ c, rounds, onChange }: Pick<Props, 'c' | 'onChange'> & { rounds: readonly RoundKey[] }) {
+  return (
+    <View className="gap-1.5" testID={`cat-${c.key}-bounties`}>
+      <Text variant="label-strong" className="text-[13px]">
+        {bountyCopy.title}
+      </Text>
+      <Text variant="meta" tone="muted">
+        {bountyCopy.hint}
+      </Text>
+      <View className="flex-row flex-wrap gap-2.5">
+        {rounds.map((round) => (
+          <View key={round} className="min-w-[130px] flex-1 basis-[30%]">
+            <Field
+              testID={`cat-${c.key}-bounty-${round}`}
+              label={roundKeyName[round]}
+              value={c.bounties[round] ?? ''}
+              onChangeText={(v) => onChange({ bounties: { ...c.bounties, [round]: v.replace(/[,\s]/g, '') } })}
+              maxLength={7}
+              {...numeric}
+            />
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** A second chance for those knocked out in the groups: how many come back, what it costs, and how they play. */
+function SecondChanceFields({ c, error, onChange }: Pick<Props, 'c' | 'onChange'> & { error: string | undefined }) {
+  const id = `cat-${c.key}`;
+  const second = c.reEntry;
+  const set = (patch: Partial<NonNullable<CategoryItem['reEntry']>>) => (second ? onChange({ reEntry: { ...second, ...patch } }) : undefined);
+  return (
+    <>
+      <Checkbox testID={`${id}-second-on`} label={secondChance.on} detail={secondChance.onDetail} checked={!!second} onChange={(on) => onChange({ reEntry: on ? { places: '8', fee: c.fee, groups: '0', note: '' } : null })} />
+      {second ? (
+        <>
+          <View className="flex-row gap-2.5">
+            <View className="flex-1">
+              <Field testID={`${id}-second-places`} label={secondChance.places} value={second.places} onChangeText={(places) => set({ places })} maxLength={3} {...numeric} />
+            </View>
+            <View className="flex-1">
+              <Field testID={`${id}-second-fee`} label={secondChance.fee} value={second.fee} onChangeText={(fee) => set({ fee })} maxLength={7} {...numeric} />
+            </View>
+          </View>
+          <Field testID={`${id}-second-groups`} label={secondChance.groups} hint={secondChance.groupsHint} value={second.groups} onChangeText={(groups) => set({ groups })} maxLength={2} {...numeric} />
+          <Field testID={`${id}-second-note`} label={secondChance.note} placeholder={secondChance.notePlaceholder} value={second.note} onChangeText={(note) => set({ note })} maxLength={200} />
+          <Problem text={error} testID={`${id}-second-error`} />
+        </>
+      ) : null}
+    </>
+  );
+}
+
 export function CategoryHandbook({ c, draft, base, errors, onChange }: Props) {
   const k = `cat.${c.key}`;
   const id = `cat-${c.key}`;
@@ -257,7 +289,13 @@ export function CategoryHandbook({ c, draft, base, errors, onChange }: Props) {
       </Fold>
       <Fold testID={`${id}-prizes-fold`} title={s.prizes} summary={line.prizes} hasError={!!errors[`${k}.prizes`]}>
         <PrizeEditor testID={`${id}-prize`} value={c.prizes} onChange={(prizes) => onChange({ prizes })} error={errors[`${k}.prizes`]} />
+        {rounds.length > 0 ? <Bounties c={c} rounds={rounds} onChange={onChange} /> : null}
       </Fold>
+      {stage === 'groups' ? (
+        <Fold testID={`${id}-second-fold`} title={secondChance.fold} summary={line.second} hasError={!!errors[`${k}.reEntry`]}>
+          <SecondChanceFields c={c} error={errors[`${k}.reEntry`]} onChange={onChange} />
+        </Fold>
+      ) : null}
       <Fold testID={`${id}-money-fold`} title={s.money} summary={line.money} hasError={!!(errors[`${k}.early`] ?? errors[`${k}.min`])}>
         <View className="gap-2.5 md:flex-row">
           <View className="md:flex-1">
